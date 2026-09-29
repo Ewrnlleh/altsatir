@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#f7f5ef" />
-  <meta name="description" content="İngilizce ve Türkçe altyazılarını eşleştirerek İngilizce cümleleri kendi hızında çalış." />
+  <meta name="description" content="İngilizce altyazı yükle, cümleleri dinle ve Türkçe çevirileriyle kendi hızında çalış." />
   <title>AltSatır — Altyazıyla İngilizce çalış</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="stylesheet" href="./styles.css" />
@@ -21,13 +21,13 @@
       <section class="intro" aria-labelledby="page-title">
         <div class="eyebrow"><span class="eyebrow-line"></span> SENİN ÇALIŞMA ALANIN</div>
         <h1 id="page-title">Her altyazı satırı,<br><em>yeni bir cümle.</em></h1>
-        <p>İngilizce ve Türkçe altyazılarını ekle. Cümleleri karşılaştır, dinle ve öğrendiklerini işaretle.</p>
+        <p>İngilizce altyazını ekle. Cümleleri dinle, Türkçe çevirisini gör ve öğrendiklerini işaretle.</p>
       </section>
 
       <section class="workspace" aria-label="Altyazı çalışma alanı">
         <div class="workspace-head">
-          <div><span class="step-label">01 / DOSYALAR</span><h2>Altyazılarını ekle</h2></div>
-          <p>SRT veya VTT dosyaları · Dosyalar yalnızca bu oturumda kullanılır</p>
+          <div><span class="step-label">01 / DOSYA</span><h2>İngilizce altyazını ekle</h2></div>
+          <p>SRT veya VTT · Dosya yalnızca bu oturumda kullanılır</p>
         </div>
         <div class="upload-grid">
           <label class="upload-card" id="english-drop" for="english-file">
@@ -36,24 +36,21 @@
             <span class="upload-copy"><strong>İngilizce altyazı</strong><span id="english-name">Dosya seç veya buraya bırak</span></span>
             <span class="upload-plus" aria-hidden="true">+</span>
           </label>
-          <label class="upload-card" id="turkish-drop" for="turkish-file">
-            <input id="turkish-file" type="file" accept=".srt,.vtt,text/plain,text/vtt" />
-            <span class="upload-icon tr" aria-hidden="true">TR</span>
-            <span class="upload-copy"><strong>Türkçe altyazı</strong><span id="turkish-name">Dosya seç veya buraya bırak</span></span>
-            <span class="upload-plus" aria-hidden="true">+</span>
-          </label>
         </div>
-        <div class="upload-actions"><span id="upload-message" role="status">İki dosyayı yüklediğinde çalışmaya başlayabilirsin.</span><button class="primary-button" id="start-button" type="button" disabled>Çalışmaya başla <span>↗</span></button></div>
-        <div class="sync-panel hidden" id="sync-panel">
-          <div class="sync-heading"><div><strong>Zamanları hizala</strong><p>Satırlar kayıksa otomatik tahmin et veya Türkçe altyazının zamanını elle değiştir. Tahmin yalnızca zaman kodlarını kullanır; birkaç çeviriyi kontrol et.</p></div><button class="auto-button" id="auto-sync" type="button">Otomatik hizala</button></div>
-          <div class="sync-controls"><label for="sync-offset">Türkçe zaman kayması (saniye)</label><div class="sync-input-wrap"><input id="sync-offset" type="number" step="0.1" min="-3600" max="3600" value="0" inputmode="decimal" /><button id="apply-sync" type="button">Uygula</button></div><span>+ değer Türkçe satırları ileri alır</span></div>
-          <p class="sync-status" id="sync-status" role="status"></p>
-        </div>
+        <div class="upload-actions"><span id="upload-message" role="status">Dosyanı yüklediğinde çalışmaya başlayabilirsin.</span><button class="primary-button" id="start-button" type="button" disabled>Çalışmaya başla <span>↗</span></button></div>
+        <p class="privacy-note">Çeviri istediğinde yalnızca seçtiğin İngilizce cümle çevrimiçi çeviri hizmetine gönderilebilir.</p>
       </section>
 
       <section class="study hidden" id="study" aria-label="Çalışma ekranı">
-        <div class="study-topline"><div><span class="step-label">02 / ÇALIŞMA</span><h2>Cümle cümle ilerle</h2></div><button class="text-button" id="new-files" type="button">Dosyalar ve zaman ayarı <span>↗</span></button></div>
-        <div class="study-layout">
+        <div class="study-topline"><div><span class="step-label">02 / ÇALIŞMA</span><h2>Altyazıya göz at</h2></div><button class="text-button" id="new-files" type="button">Dosyayı değiştir <span>↗</span></button></div>
+        <div class="browse-tools">
+          <label class="search-field"><span>Ara</span><input id="subtitle-search" type="search" placeholder="Altyazıda kelime veya cümle ara" autocomplete="off" /></label>
+          <form class="jump-form" id="jump-form"><label for="jump-time">Dakikaya git</label><input id="jump-time" type="text" inputmode="numeric" placeholder="12:30" aria-describedby="jump-help" /><button type="submit">Git</button></form>
+          <div class="view-switch" aria-label="Görünüm"><button id="browse-view" type="button" aria-pressed="true">Tüm satırlar</button><button id="detail-view" type="button" aria-pressed="false">Cümle çalış</button></div>
+        </div>
+        <p class="browse-status" id="browse-status" role="status"></p><span class="visually-hidden" id="jump-help">Dakika:saniye veya saat:dakika:saniye yaz.</span>
+        <div class="transcript" id="transcript" role="list" aria-label="Altyazı satırları"></div>
+        <div class="study-layout hidden" id="study-layout">
           <aside class="lesson-sidebar">
             <div class="progress-title"><span>İlerlemen</span><strong id="progress-count">0 / 0</strong></div>
             <div class="progress-track"><div id="progress-bar"></div></div>
@@ -67,11 +64,11 @@
             <div class="card-section-label">İNGİLİZCE</div>
             <p class="english-line" id="english-line"></p>
             <button class="listen-button" id="listen-button" type="button"><span aria-hidden="true">▶</span> Cümleyi dinle</button>
-            <div class="translation-area" id="translation-area"><div class="translation-head"><span>TÜRKÇE KARŞILIĞI</span><button class="reveal-button" id="reveal-button" type="button" aria-expanded="false">Çeviriyi göster <span>↓</span></button></div><p class="turkish-line hidden" id="turkish-line"></p></div>
+            <div class="translation-area" id="translation-area"><div class="translation-head"><span>TÜRKÇE ÇEVİRİ</span><button class="reveal-button" id="reveal-button" type="button" aria-expanded="false">Türkçeye çevir <span>↓</span></button></div><p class="turkish-line hidden" id="turkish-line" role="status"></p><p class="translation-note hidden" id="translation-note"></p><a class="translation-fallback hidden" id="translation-fallback" href="#" target="_blank" rel="noopener noreferrer">Google Çeviri'de aç ↗</a></div>
             <div class="study-card-footer"><button class="secondary-button" id="prev-button" type="button">← Önceki</button><button class="learn-button" id="learn-button" type="button">✓ Öğrendim</button><button class="secondary-button" id="next-button" type="button">Sonraki →</button></div>
           </div>
         </div>
-        <p class="keyboard-hint">İpucu: ← → ile gezin · Boşluk ile dinle · T ile çeviriyi aç</p>
+        <p class="keyboard-hint">İpucu: Aramak için / · Cümle ekranında ← → ile gezin · Boşluk ile dinle · T ile çeviriyi aç</p>
       </section>
     </main>
     <footer><span>altsatır © 2026</span><span>Bir cümle, bir adım.</span></footer>

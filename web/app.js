@@ -1,6 +1,18 @@
-const state = { english: null, turkish: null, pairs: [], current: 0, learned: new Set(), revealed: false, offset: 0 };
-const $ = (id) => document.getElementById(id);
-const fmt = (seconds) => { const n = Math.floor(seconds); return `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`; };
+const state = {
+  english: null,
+  current: 0,
+  mode: 'browse',
+  learned: new Set(),
+  revealed: false,
+  translations: new Map(),
+  inFlight: new Map(),
+  errors: new Map()
+};
+const $ = id => document.getElementById(id);
+const fmt = seconds => {
+  const n = Math.floor(seconds);
+  return `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
+};
 
 function parseTimestamp(value) {
   const match = value.trim().match(/^(?:(\d+):)?(\d{1,2}):(\d{2})[,.](\d{1,3})$/);
@@ -12,8 +24,8 @@ function parseSubtitles(content) {
   const blocks = content.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim().split(/\n\s*\n/);
   const cues = [];
   for (const block of blocks) {
-    const lines = block.split('\n').map(x => x.trim());
-    const timingIndex = lines.findIndex(x => x.includes('-->'));
+    const lines = block.split('\n').map(line => line.trim());
+    const timingIndex = lines.findIndex(line => line.includes('-->'));
     if (timingIndex < 0) continue;
     const parts = lines[timingIndex].split(/\s*-->\s*/);
     if (parts.length !== 2) continue;
@@ -29,59 +41,7 @@ function parseSubtitles(content) {
   return cues.sort((a, b) => a.start - b.start);
 }
 
-function pairCues(english, turkish, offset = 0) {
-  return english.map(en => {
-    let best = null, bestScore = -Infinity;
-    for (const tr of turkish) {
-      const trStart = tr.start + offset, trEnd = tr.end + offset;
-      if (trStart > en.end + 5) break;
-      if (trEnd < en.start - 5) continue;
-      const overlap = Math.max(0, Math.min(en.end, trEnd) - Math.max(en.start, trStart));
-      const midpointDistance = Math.abs((en.start + en.end) / 2 - (trStart + trEnd) / 2);
-      const score = overlap * 3 - midpointDistance;
-      if (score > bestScore) { best = tr; bestScore = score; }
-    }
-    return { ...en, translation: best && bestScore > -4 ? best.text : '' };
-  });
-}
-
-function alignmentScore(english, turkish, offset) {
-  let score = 0, j = 0;
-  for (const en of english) {
-    while (j + 1 < turkish.length && turkish[j + 1].start + offset <= en.start) j++;
-    const distance = Math.min(
-      Math.abs(en.start - (turkish[j].start + offset)),
-      j + 1 < turkish.length ? Math.abs(en.start - (turkish[j + 1].start + offset)) : Infinity
-    );
-    score += Math.max(0, 1 - distance / 1.2);
-  }
-  return score;
-}
-
-function estimateOffset(english, turkish) {
-  const sample = cues => cues.filter((_, i) => i % Math.max(1, Math.floor(cues.length / 350)) === 0);
-  const en = sample(english), tr = turkish;
-  let bestOffset = 0, bestScore = -1;
-  for (let offset = -180; offset <= 180; offset += 0.5) {
-    const score = alignmentScore(en, tr, offset);
-    if (score > bestScore) { bestScore = score; bestOffset = offset; }
-  }
-  for (let offset = bestOffset - 0.5; offset <= bestOffset + 0.501; offset += 0.1) {
-    const score = alignmentScore(en, tr, offset);
-    if (score > bestScore) { bestScore = score; bestOffset = offset; }
-  }
-  return { offset: Math.round(bestOffset * 10) / 10, score: bestScore, baseline: alignmentScore(en, tr, 0), sampleSize: en.length };
-}
-
-function updateSyncStatus(message = '') {
-  if (!state.english || !state.turkish) return;
-  const pairs = pairCues(state.english, state.turkish, state.offset);
-  const matched = pairs.filter(pair => pair.translation).length;
-  $('sync-status').textContent = `${message}${message ? ' · ' : ''}${matched} / ${pairs.length} İngilizce satırın Türkçe karşılığı bulundu.`;
-  if (state.pairs.length) { state.pairs = pairs; render(); }
-}
-
-async function handleFile(kind, file) {
+async function handleFile(file) {
   if (!file) return;
   if (!/\.(srt|vtt)$/i.test(file.name)) {
     $('upload-message').textContent = 'Lütfen .srt veya .vtt uzantılı bir dosya seç.';
@@ -90,127 +50,306 @@ async function handleFile(kind, file) {
   try {
     const cues = parseSubtitles(await file.text());
     if (!cues.length) throw new Error('Dosyada okunabilir altyazı satırı bulunamadı.');
-    state[kind] = cues;
-    state.offset = 0;
-    $('sync-offset').value = '0';
-    $(`${kind}-name`).textContent = `${file.name} · ${cues.length} satır`;
-    $(`${kind}-drop`).classList.add('ready');
-    $('upload-message').textContent = state.english && state.turkish
-      ? 'Dosyalar hazır. Çalışmaya başlayabilirsin.'
-      : 'Güzel! Şimdi diğer dilin altyazısını ekle.';
-    $('start-button').disabled = !(state.english && state.turkish);
-    $('sync-panel').classList.toggle('hidden', !(state.english && state.turkish));
-    updateSyncStatus();
+    state.english = cues;
+    state.current = 0;
+    state.learned.clear();
+    state.revealed = false;
+    state.translations.clear();
+    state.errors.clear();
+    $('study').classList.add('hidden');
+    $('english-name').textContent = `${file.name} · ${cues.length} satır`;
+    $('english-drop').classList.add('ready');
+    $('upload-message').textContent = 'Dosya hazır. Çalışmaya başlayabilirsin.';
+    $('start-button').disabled = false;
   } catch (error) {
-    state[kind] = null;
-    $(`${kind}-drop`).classList.remove('ready');
-    $(`${kind}-name`).textContent = 'Dosya seç veya buraya bırak';
+    state.english = null;
+    $('study').classList.add('hidden');
+    $('english-drop').classList.remove('ready');
+    $('english-name').textContent = 'Dosya seç veya buraya bırak';
     $('upload-message').textContent = error.message || 'Dosya okunamadı.';
     $('start-button').disabled = true;
-    $('sync-panel').classList.add('hidden');
   }
 }
 
-$('apply-sync').addEventListener('click', () => {
-  const offset = Number($('sync-offset').value);
-  if (!Number.isFinite(offset) || Math.abs(offset) > 3600) {
-    $('sync-status').textContent = 'Lütfen -3600 ile 3600 arasında bir saniye değeri gir.';
-    return;
-  }
-  state.offset = offset;
-  updateSyncStatus(`Türkçe altyazı ${offset > 0 ? '+' : ''}${offset.toFixed(1)} saniye kaydırıldı`);
-});
-$('sync-offset').addEventListener('keydown', e => { if (e.key === 'Enter') $('apply-sync').click(); });
-$('auto-sync').addEventListener('click', () => {
-  if (!state.english || !state.turkish) return;
-  const result = estimateOffset(state.english, state.turkish);
-  const minScore = Math.max(3, result.sampleSize * 0.05);
-  if (result.score < minScore) {
-    $('sync-status').textContent = 'Güvenilir bir otomatik kayma bulunamadı. Saniye değerini elle ayarlayabilirsin.';
-    return;
-  }
-  state.offset = result.offset;
-  $('sync-offset').value = String(result.offset);
-  updateSyncStatus(`Otomatik tahmin: ${result.offset > 0 ? '+' : ''}${result.offset.toFixed(1)} saniye. Birkaç satırı kontrol et`);
+$('english-file').addEventListener('change', event => handleFile(event.target.files[0]));
+const dropZone = $('english-drop');
+dropZone.addEventListener('dragover', event => { event.preventDefault(); dropZone.classList.add('dragging'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragging'));
+dropZone.addEventListener('drop', event => {
+  event.preventDefault();
+  dropZone.classList.remove('dragging');
+  handleFile(event.dataTransfer.files[0]);
 });
 
-for (const [kind, prefix] of [['english', 'english'], ['turkish', 'turkish']]) {
-  $(`${prefix}-file`).addEventListener('change', e => handleFile(kind, e.target.files[0]));
-  const zone = $(`${prefix}-drop`);
-  zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('dragging'); });
-  zone.addEventListener('dragleave', () => zone.classList.remove('dragging'));
-  zone.addEventListener('drop', e => {
-    e.preventDefault(); zone.classList.remove('dragging');
-    handleFile(kind, e.dataTransfer.files[0]);
-  });
+function splitForTranslation(text) {
+  const words = text.split(/\s+/);
+  const chunks = [];
+  let chunk = '';
+  const encoder = new TextEncoder();
+  for (const word of words) {
+    const next = chunk ? `${chunk} ${word}` : word;
+    if (encoder.encode(next).length > 450 && chunk) {
+      chunks.push(chunk);
+      chunk = word;
+    } else {
+      chunk = next;
+    }
+    if (encoder.encode(chunk).length > 450) throw new Error('Bu satır çevrimiçi çeviri için çok uzun.');
+  }
+  if (chunk) chunks.push(chunk);
+  return chunks;
+}
+
+async function translateOnline(text) {
+  const results = [];
+  for (const chunk of splitForTranslation(text)) {
+    const url = new URL('https://api.mymemory.translated.net/get');
+    url.searchParams.set('q', chunk);
+    url.searchParams.set('langpair', 'en|tr');
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 12000);
+    let data;
+    try {
+      const response = await fetch(url, { signal: controller.signal });
+      if (!response.ok) throw new Error(`Çeviri servisi yanıt vermedi (${response.status}).`);
+      data = await response.json();
+    } finally {
+      clearTimeout(timeout);
+    }
+    if (Number(data.responseStatus) !== 200 || !data.responseData?.translatedText) {
+      throw new Error('Çeviri servisi şu anda yanıt veremiyor.');
+    }
+    const decoder = document.createElement('textarea');
+    decoder.innerHTML = data.responseData.translatedText;
+    results.push(decoder.value.trim());
+  }
+  return results.join(' ');
+}
+
+async function translateSentence(text) {
+  if (typeof globalThis.Translator === 'function') {
+    try {
+      const availability = await Translator.availability({ sourceLanguage: 'en', targetLanguage: 'tr' });
+      if (availability === 'available') {
+        const translator = await Translator.create({ sourceLanguage: 'en', targetLanguage: 'tr' });
+        return { text: await translator.translate(text), source: 'device' };
+      }
+    } catch { /* Fall back to online translation. */ }
+  }
+  return { text: await translateOnline(text), source: 'online' };
+}
+
+function ensureTranslation(text) {
+  if (state.translations.has(text)) return Promise.resolve(state.translations.get(text));
+  if (state.inFlight.has(text)) return state.inFlight.get(text);
+  state.errors.delete(text);
+  const request = translateSentence(text)
+    .then(result => { state.translations.set(text, result); return result; })
+    .catch(error => { state.errors.set(text, error); throw error; })
+    .finally(() => {
+      state.inFlight.delete(text);
+      if (state.english?.[state.current]?.text === text && state.revealed) renderTranslation();
+    });
+  state.inFlight.set(text, request);
+  return request;
+}
+
+function renderTranslation() {
+  const text = state.english?.[state.current]?.text;
+  const line = $('turkish-line');
+  const note = $('translation-note');
+  const fallback = $('translation-fallback');
+  $('reveal-button').setAttribute('aria-expanded', String(state.revealed));
+  $('reveal-button').innerHTML = state.revealed ? 'Çeviriyi gizle <span>↑</span>' : 'Türkçeye çevir <span>↓</span>';
+  line.classList.toggle('hidden', !state.revealed);
+  note.classList.add('hidden');
+  fallback.classList.add('hidden');
+  if (!state.revealed || !text) return;
+  const result = state.translations.get(text);
+  if (result) {
+    line.textContent = result.text;
+    note.textContent = result.source === 'device'
+      ? 'Tarayıcının yerel çeviri modeli kullanıldı.'
+      : 'MyMemory üzerinden çevrildi; yalnızca bu cümle gönderildi.';
+    note.classList.remove('hidden');
+  } else if (state.errors.has(text)) {
+    line.textContent = 'Çeviri alınamadı. Tekrar denemek için çeviriyi kapatıp aç.';
+    fallback.href = `https://translate.google.com/?sl=en&tl=tr&text=${encodeURIComponent(text)}&op=translate`;
+    fallback.classList.remove('hidden');
+  } else {
+    line.textContent = 'Çevriliyor…';
+  }
 }
 
 function render() {
-  const cue = state.pairs[state.current];
+  const cue = state.english?.[state.current];
   if (!cue) return;
-  $('line-number').textContent = `CÜMLE ${String(state.current + 1).padStart(2, '0')} / ${state.pairs.length}`;
+  $('line-number').textContent = `CÜMLE ${String(state.current + 1).padStart(2, '0')} / ${state.english.length}`;
   $('line-time').textContent = fmt(cue.start);
   $('english-line').textContent = cue.text;
-  $('turkish-line').textContent = cue.translation || 'Bu zaman aralığı için Türkçe çeviri bulunamadı.';
-  $('turkish-line').classList.toggle('hidden', !state.revealed);
-  $('reveal-button').setAttribute('aria-expanded', String(state.revealed));
-  $('reveal-button').innerHTML = state.revealed ? 'Çeviriyi gizle <span>↑</span>' : 'Çeviriyi göster <span>↓</span>';
+  renderTranslation();
   $('prev-button').disabled = state.current === 0;
-  $('next-button').disabled = state.current === state.pairs.length - 1;
+  $('next-button').disabled = state.current === state.english.length - 1;
   const learned = state.learned.has(state.current);
   $('learn-button').textContent = learned ? '✓ Öğrenildi' : '✓ Öğrendim';
   $('learn-button').classList.toggle('learned', learned);
   $('learn-button').setAttribute('aria-pressed', String(learned));
-  $('progress-count').textContent = `${state.learned.size} / ${state.pairs.length}`;
-  $('progress-bar').style.width = `${state.learned.size / state.pairs.length * 100}%`;
+  $('progress-count').textContent = `${state.learned.size} / ${state.english.length}`;
+  $('progress-bar').style.width = `${state.learned.size / state.english.length * 100}%`;
   const list = $('sentence-list');
   list.replaceChildren();
-  state.pairs.forEach((pair, index) => {
-    const item = document.createElement('button');
-    item.type = 'button'; item.className = 'sentence-item'; item.setAttribute('role', 'listitem');
-    if (index === state.current) item.classList.add('active');
-    if (state.learned.has(index)) item.classList.add('done');
-    const number = document.createElement('span'); number.className = 'sentence-index'; number.textContent = state.learned.has(index) ? '✓' : String(index + 1);
-    const preview = document.createElement('span'); preview.className = 'sentence-preview'; preview.textContent = pair.text;
-    item.append(number, preview);
-    item.addEventListener('click', () => goTo(index));
-    list.append(item);
+  state.english.forEach((item, index) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'sentence-item';
+    button.setAttribute('role', 'listitem');
+    if (index === state.current) button.classList.add('active');
+    if (state.learned.has(index)) button.classList.add('done');
+    const number = document.createElement('span');
+    number.className = 'sentence-index';
+    number.textContent = state.learned.has(index) ? '✓' : String(index + 1);
+    const preview = document.createElement('span');
+    preview.className = 'sentence-preview';
+    preview.textContent = item.text;
+    button.append(number, preview);
+    button.addEventListener('click', () => goTo(index));
+    list.append(button);
   });
   list.querySelector('.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
+function renderTranscript() {
+  const list = $('transcript');
+  const query = $('subtitle-search').value.trim().toLocaleLowerCase('en');
+  const matches = state.english.map((cue, index) => ({ cue, index }))
+    .filter(({ cue }) => cue.text.toLocaleLowerCase('en').includes(query));
+  const fragment = document.createDocumentFragment();
+  for (const { cue, index } of matches) {
+    const row = document.createElement('div');
+    row.setAttribute('role', 'listitem');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'transcript-row';
+    button.dataset.index = index;
+    if (index === state.current) button.classList.add('active');
+    const time = document.createElement('span');
+    time.className = 'transcript-time';
+    time.textContent = fmt(cue.start);
+    const line = document.createElement('span');
+    line.className = 'transcript-text';
+    line.textContent = cue.text;
+    const mark = document.createElement('span');
+    mark.className = 'transcript-mark';
+    mark.textContent = state.learned.has(index) ? '✓' : '↗';
+    button.append(time, line, mark);
+    button.addEventListener('click', () => { goTo(index); setMode('detail'); });
+    row.append(button);
+    fragment.append(row);
+  }
+  if (!matches.length) {
+    const empty = document.createElement('p');
+    empty.className = 'transcript-empty';
+    empty.textContent = 'Bu aramayla eşleşen altyazı bulunamadı.';
+    fragment.append(empty);
+  }
+  list.replaceChildren(fragment);
+  $('browse-status').textContent = query
+    ? `${matches.length} sonuç / ${state.english.length} satır`
+    : `${state.english.length} satır · Bir satıra dokunarak ayrıntısını aç`;
+}
+
+function setMode(mode) {
+  state.mode = mode;
+  $('transcript').classList.toggle('hidden', mode !== 'browse');
+  $('study-layout').classList.toggle('hidden', mode !== 'detail');
+  $('browse-view').setAttribute('aria-pressed', String(mode === 'browse'));
+  $('detail-view').setAttribute('aria-pressed', String(mode === 'detail'));
+  if (mode === 'browse') renderTranscript();
+  else render();
+}
+
+function parseJumpTime(value) {
+  const parts = value.trim().split(':');
+  if (parts.length < 2 || parts.length > 3 || !/^\d{1,3}$/.test(parts[0]) || parts.slice(1).some(part => !/^\d{1,2}$/.test(part))) return null;
+  const numbers = parts.map(Number);
+  if (numbers.at(-1) > 59 || (parts.length === 3 && numbers[1] > 59)) return null;
+  return parts.length === 2 ? numbers[0] * 60 + numbers[1] : numbers[0] * 3600 + numbers[1] * 60 + numbers[2];
+}
+
+function jumpToTime(seconds) {
+  const index = state.english.findIndex(cue => cue.end >= seconds);
+  goTo(index < 0 ? state.english.length - 1 : index);
+  $('subtitle-search').value = '';
+  setMode('browse');
+  $('transcript').querySelector(`[data-index="${state.current}"]`)?.scrollIntoView({ block: 'center' });
+  $('browse-status').textContent = `${fmt(seconds)} için en yakın satır: ${fmt(state.english[state.current].start)}`;
+}
+
 function goTo(index) {
-  if (index < 0 || index >= state.pairs.length) return;
+  if (!state.english || index < 0 || index >= state.english.length) return;
   if ('speechSynthesis' in window) speechSynthesis.cancel();
-  state.current = index; state.revealed = false; render();
+  state.current = index;
+  state.revealed = false;
+  render();
+}
+
+function toggleTranslation() {
+  state.revealed = !state.revealed;
+  if (state.revealed) ensureTranslation(state.english[state.current].text).catch(() => {});
+  renderTranslation();
 }
 
 $('start-button').addEventListener('click', () => {
-  state.pairs = pairCues(state.english, state.turkish, state.offset);
-  if (!state.pairs.length) return;
-  state.current = 0; state.learned.clear(); state.revealed = false;
-  $('study').classList.remove('hidden'); render();
+  if (!state.english?.length) return;
+  state.current = 0;
+  state.learned.clear();
+  state.revealed = false;
+  $('study').classList.remove('hidden');
+  $('subtitle-search').value = '';
+  $('jump-time').value = '';
+  setMode('browse');
   $('study').scrollIntoView({ behavior: 'smooth', block: 'start' });
 });
+$('subtitle-search').addEventListener('input', () => { if (state.english) renderTranscript(); });
+$('jump-form').addEventListener('submit', event => {
+  event.preventDefault();
+  if (!state.english?.length) return;
+  const seconds = parseJumpTime($('jump-time').value);
+  if (seconds === null) { $('browse-status').textContent = 'Dakikayı 12:30 veya 01:12:30 biçiminde yaz.'; return; }
+  jumpToTime(seconds);
+});
+$('browse-view').addEventListener('click', () => setMode('browse'));
+$('detail-view').addEventListener('click', () => setMode('detail'));
 $('new-files').addEventListener('click', () => document.querySelector('.workspace').scrollIntoView({ behavior: 'smooth' }));
 $('prev-button').addEventListener('click', () => goTo(state.current - 1));
 $('next-button').addEventListener('click', () => goTo(state.current + 1));
-$('learn-button').addEventListener('click', () => { state.learned.has(state.current) ? state.learned.delete(state.current) : state.learned.add(state.current); render(); });
-$('reveal-button').addEventListener('click', () => { state.revealed = !state.revealed; render(); });
+$('learn-button').addEventListener('click', () => {
+  state.learned.has(state.current) ? state.learned.delete(state.current) : state.learned.add(state.current);
+  render();
+});
+$('reveal-button').addEventListener('click', toggleTranslation);
 $('listen-button').addEventListener('click', speak);
+
 function speak() {
-  if (!('speechSynthesis' in window)) { $('listen-button').textContent = 'Bu tarayıcıda seslendirme yok'; return; }
+  if (!('speechSynthesis' in window)) {
+    $('listen-button').textContent = 'Bu tarayıcıda seslendirme yok';
+    return;
+  }
   speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(state.pairs[state.current].text);
-  utterance.lang = 'en-US'; utterance.rate = 0.85;
-  const voice = speechSynthesis.getVoices().find(v => v.lang.toLowerCase().startsWith('en'));
+  const utterance = new SpeechSynthesisUtterance(state.english[state.current].text);
+  utterance.lang = 'en-US';
+  utterance.rate = 0.85;
+  const voice = speechSynthesis.getVoices().find(item => item.lang.toLowerCase().startsWith('en'));
   if (voice) utterance.voice = voice;
   speechSynthesis.speak(utterance);
 }
-document.addEventListener('keydown', e => {
+
+document.addEventListener('keydown', event => {
   if ($('study').classList.contains('hidden') || ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
-  if (e.key === 'ArrowRight') { e.preventDefault(); goTo(state.current + 1); }
-  if (e.key === 'ArrowLeft') { e.preventDefault(); goTo(state.current - 1); }
-  if (e.key.toLowerCase() === 't') { state.revealed = !state.revealed; render(); }
-  if (e.code === 'Space' && document.activeElement.tagName !== 'BUTTON') { e.preventDefault(); speak(); }
+  if (event.key === '/') { event.preventDefault(); $('subtitle-search').focus(); return; }
+  if (state.mode !== 'detail') return;
+  if (event.key === 'ArrowRight') { event.preventDefault(); goTo(state.current + 1); }
+  if (event.key === 'ArrowLeft') { event.preventDefault(); goTo(state.current - 1); }
+  if (event.key.toLowerCase() === 't') toggleTranslation();
+  if (event.code === 'Space' && document.activeElement.tagName !== 'BUTTON') { event.preventDefault(); speak(); }
 });
