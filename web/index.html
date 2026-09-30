@@ -9,6 +9,7 @@
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="stylesheet" href="./styles.css" />
   <script defer src="./idioms.js"></script>
+  <script defer src="./study-tools.js"></script>
   <script defer src="./app.js"></script>
 </head>
 <body>
@@ -40,7 +41,8 @@
           </label>
         </div>
         <div class="upload-actions"><span id="upload-message" role="status">Dosyanı yüklediğinde çalışmaya başlayabilirsin.</span><button class="primary-button" id="start-button" type="button" disabled>Çalışmaya başla <span>↗</span></button></div>
-        <p class="privacy-note">Çalışırken seçilen cümle ve dokunduğun kelime çeviri için çevrimiçi hizmete gönderilebilir.</p>
+        <p class="privacy-note" id="save-status">Son dosyan ve ilerlemen bu tarayıcıda kaydedilir. Çeviri için seçili satır ve sonraki iki satır çevrimiçi hizmete gönderilebilir.</p>
+        <button class="text-button hidden" id="forget-session" type="button">Kaydı sil</button>
       </section>
 
       <section class="study hidden" id="study" aria-label="Çalışma ekranı">

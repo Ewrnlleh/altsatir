@@ -92,5 +92,11 @@ globalThis.SUBTITLE_IDIOMS = [
   ['go down in flames', 'büyük bir başarısızlığa uğramak'],
   ['go for broke', 'her şeyi göze almak'],
   ['great minds think alike', 'akıllı insanlar aynı düşünür'],
-  ['hard nut to crack', 'çözmesi zor mesele veya kişi']
+  ['hard nut to crack', 'çözmesi zor mesele veya kişi'],
+  // Additional common phrasal verbs, with app-authored Turkish meanings.
+  ['give up', 'pes etmek / vazgeçmek'],
+  ['figure out', 'çözmek / anlamak'],
+  ['put off', 'ertelemek'],
+  ['get over', 'atlatmak / üstesinden gelmek'],
+  ['look up', 'bilgisini arayıp bulmak']
 ];
