@@ -1,10 +1,48 @@
 globalThis.StudyTools = {
   sessionKey: 'altsatir-session-v1',
+  vocabularyKey: 'altsatir-vocabulary-v1',
+  settingsKey: 'altsatir-reading-v1',
+  validCues(cues) {
+    return Array.isArray(cues) && cues.length > 0 && cues.length <= 30000 &&
+      cues.every(c => typeof c.text === 'string' && Number.isFinite(c.start) && Number.isFinite(c.end) && c.end > c.start);
+  },
+  groupCues(cues, enabled = true) {
+    const result = [];
+    cues.forEach((cue, index) => {
+      const previous = result[result.length - 1];
+      const unfinished = previous && !/[.!?…]["'’”)]*$/.test(previous.text.trim());
+      const continues = /^[a-z]/.test(cue.text) || /\b(and|or|but|because|that|which|to|of|in|at|with|a|an|the)$/i.test(previous?.text || '');
+      const sameSpeaker = previous && !/^\s*[-–—]|^\s*[A-Z][A-Z ]{1,20}:/.test(cue.text) && !/^\s*[-–—]/.test(previous.text);
+      if (enabled && previous && unfinished && continues && sameSpeaker && cue.start - previous.end <= 2 &&
+          cue.start >= previous.start && previous.sourceIndices.length < 4 && previous.text.length + cue.text.length < 280) {
+        previous.text += ` ${cue.text}`;
+        previous.end = Math.max(previous.end, cue.end);
+        previous.sourceIndices.push(index);
+      } else result.push({ start: cue.start, end: cue.end, text: cue.text, sourceIndices: [index] });
+    });
+    return result;
+  },
+  readVocabulary(storage) {
+    try {
+      const entries = JSON.parse(storage.getItem(this.vocabularyKey));
+      return Array.isArray(entries) ? entries.filter(e => e && typeof e.term === 'string' && typeof e.meaning === 'string' &&
+        typeof e.sentence === 'string' && typeof e.fileName === 'string' && Number.isFinite(e.start)).slice(-2000) : [];
+    } catch { return []; }
+  },
+  readSettings(storage) {
+    const defaults = { theme: 'light', fontSize: 17, lineHeight: 1.8 };
+    try {
+      const saved = JSON.parse(storage.getItem(this.settingsKey)) || {};
+      return { theme: ['light', 'dark', 'system'].includes(saved.theme) ? saved.theme : defaults.theme,
+        fontSize: Number.isFinite(saved.fontSize) ? Math.max(14, Math.min(24, saved.fontSize)) : defaults.fontSize,
+        lineHeight: [1.6, 1.8, 2.2].includes(saved.lineHeight) ? saved.lineHeight : defaults.lineHeight };
+    } catch { return defaults; }
+  },
   readSession(storage) {
     try {
       const data = JSON.parse(storage.getItem(this.sessionKey));
-      if (!data || !Array.isArray(data.cues) || !data.cues.length || data.cues.length > 30000) return null;
-      if (!data.cues.every(c => typeof c.text === 'string' && Number.isFinite(c.start) && Number.isFinite(c.end) && c.end > c.start)) return null;
+      if (!data || !this.validCues(data.cues)) return null;
+      if (data.rawCues && !this.validCues(data.rawCues)) return null;
       return { ...data, current: Math.max(0, Math.min(Number.isInteger(data.current) ? data.current : 0, data.cues.length - 1)),
         visited: (Array.isArray(data.visited) ? data.visited : []).filter(i => Number.isInteger(i) && i >= 0 && i < data.cues.length) };
     } catch { return null; }

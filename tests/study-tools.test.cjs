@@ -6,11 +6,11 @@ const path = require('node:path');
 function app() {
   const items = new Map();
   const storage = new Map();
-  const element = () => ({ textContent: '', value: '', disabled: false, style: {},
+  const element = () => ({ textContent: '', value: '', disabled: false, dataset: {}, style: { setProperty() {} },
     classList: { add() {}, remove() {}, contains() { return false; } },
-    addEventListener() {}, querySelector() { return null; }, querySelectorAll() { return []; } });
+    append() {}, replaceChildren() {}, setAttribute() {}, addEventListener() {}, querySelector() { return null; }, querySelectorAll() { return []; } });
   const context = vm.createContext({ console, setTimeout, clearTimeout, TextEncoder, URL,
-    document: { body: element(), addEventListener() {}, getElementById(id) { if (!items.has(id)) items.set(id, element()); return items.get(id); } },
+    document: { body: element(), documentElement: element(), createElement: element, addEventListener() {}, getElementById(id) { if (!items.has(id)) items.set(id, element()); return items.get(id); } },
     window: { addEventListener() {} }, localStorage: {
       getItem(key) { return storage.get(key) || null; }, setItem(key, value) { storage.set(key, value); }, removeItem(key) { storage.delete(key); }
     } });
@@ -56,7 +56,47 @@ test('sonraki iki cümle hazırlanır ve hazır çeviriler tekrar istenmez', asy
   assert.deepEqual(Array.from(c.calls), ['second', 'third']);
   await vm.runInContext('ensureTranslation("second")', c);
   assert.equal(c.calls.length, 2);
-  vm.runInContext('clearTimeout(saveTimer);clearTimeout(prefetchTimer);state.current=2;state.visited.add(2);saveSession();state.english=null;state.current=0;restoreSession();', c);
+  vm.runInContext('clearTimeout(saveTimer);clearTimeout(prefetchTimer);state.combined=false;state.current=2;state.visited.add(2);saveSession();state.english=null;state.current=0;restoreSession();', c);
   assert.equal(vm.runInContext('state.current', c), 2);
   assert.equal(vm.runInContext('state.english.length', c), 4);
+});
+test('bölünmüş cümle birleşir; konuşmacı ve zaman boşluğu korunur', () => {
+  const c = app();
+  const cues = [
+    {start:0,end:1,text:'I would like'}, {start:1.2,end:2,text:'to go home.'},
+    {start:2.2,end:3,text:'- No, wait'}, {start:3.2,end:4,text:'please.'},
+    {start:5,end:6,text:'I wanted'}, {start:10,end:11,text:'to ask you.'}
+  ];
+  const grouped = c.StudyTools.groupCues(cues);
+  assert.equal(grouped.length, 5);
+  assert.equal(grouped[0].text, 'I would like to go home.');
+  assert.deepEqual(Array.from(grouped[0].sourceIndices), [0, 1]);
+  assert.equal(c.StudyTools.groupCues(cues, false).length, 6);
+});
+test('işaretler birleşik cümlede filtrelenir ve kayıttan geri gelir', () => {
+  const c = app();
+  vm.runInContext('state.rawCues=[{start:0,end:1,text:"I wanted"},{start:1,end:2,text:"to go."},{start:3,end:4,text:"Hello."}];state.english=StudyTools.groupCues(state.rawCues,true);state.bookmarks.add(1);state.onlyBookmarks=true;state.current=1;saveSession();', c);
+  assert.deepEqual(Array.from(vm.runInContext('visibleIndices()', c)), [0]);
+  vm.runInContext('state.bookmarks.clear();restoreSession();', c);
+  assert.equal(vm.runInContext('state.bookmarks.has(1)', c), true);
+  assert.equal(vm.runInContext('state.english[0].sourceIndices.length', c), 2);
+  assert.equal(vm.runInContext('state.current', c), 1);
+});
+test('kelime listesi çalışma kaydından bağımsız saklanır; ayarlar doğrulanır', () => {
+  const c = app();
+  vm.runInContext('vocabulary=[{term:"bank",meaning:"nehir kıyısı",sentence:"We sat on the river bank.",start:2,fileName:"film.srt"}];persistVocabulary();localStorage.removeItem(StudyTools.sessionKey);localStorage.setItem(StudyTools.settingsKey,JSON.stringify({theme:"bad",fontSize:100,lineHeight:99}));', c);
+  assert.equal(vm.runInContext('StudyTools.readVocabulary(localStorage)[0].meaning', c), 'nehir kıyısı');
+  const settings = vm.runInContext('StudyTools.readSettings(localStorage)', c);
+  assert.equal(settings.theme, 'light');
+  assert.equal(settings.fontSize, 24);
+  assert.equal(settings.lineHeight, 1.8);
+});
+test('ileri geri yalnızca filtrede kalan cümlelerde ilerler', () => {
+  const c = app();
+  vm.runInContext('state.english=[{text:"one",sourceIndices:[0]},{text:"two",sourceIndices:[1]},{text:"three",sourceIndices:[2]},{text:"four",sourceIndices:[3]}];state.bookmarks=new Set([1,3]);state.onlyBookmarks=true;state.current=1;selectLine=index=>{globalThis.chosen=index};moveLine(1);', c);
+  assert.equal(c.chosen, 3);
+  vm.runInContext('state.current=3;moveLine(-1)', c);
+  assert.equal(c.chosen, 1);
+  vm.runInContext('state.onlyBookmarks=false;document.getElementById("subtitle-search").value="three";state.current=1;moveLine(1)', c);
+  assert.equal(c.chosen, 2);
 });

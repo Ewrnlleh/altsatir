@@ -1,5 +1,9 @@
 const state = {
   english: null,
+  rawCues: null,
+  combined: true,
+  bookmarks: new Set(),
+  onlyBookmarks: false,
   current: 0,
   visited: new Set(),
   expandedIndex: null,
@@ -16,11 +20,15 @@ let sessionVersion = 0;
 let prefetchBusy = false;
 let loadVersion = 0;
 let fileName = '';
+let vocabulary = [];
+let readingSettings = { theme: 'light', fontSize: 17, lineHeight: 1.8 };
 function saveSession() {
   if (!state.english) return;
   try {
     localStorage.setItem(StudyTools.sessionKey, JSON.stringify({ fileName, current: state.current, visited: [...state.visited],
       cues: state.english.map(({ start, end, text }) => ({ start, end, text })),
+      rawCues: state.rawCues || state.english.map(({ start, end, text }) => ({ start, end, text })),
+      combined: state.combined, bookmarks: [...state.bookmarks],
       translations: [...state.translations].slice(-300) }));
     $('forget-session').classList.remove('hidden');
   } catch {
@@ -144,7 +152,10 @@ async function handleFile(file) {
     const cues = parseSubtitles(await file.text());
     if (loading !== loadVersion) return;
     if (!cues.length) throw new Error('Dosyada okunabilir altyazı satırı bulunamadı.');
-    state.english = cues.map(cue => ({ ...cue, idioms: findIdiomMatches(cue.text) }));
+    state.rawCues = cues;
+    state.english = StudyTools.groupCues(cues, state.combined).map(cue => ({ ...cue, idioms: findIdiomMatches(cue.text) }));
+    state.bookmarks.clear();
+    state.onlyBookmarks = false;
     sessionVersion++;
     state.inFlight.clear();
     fileName = file.name;
@@ -159,11 +170,11 @@ async function handleFile(file) {
     state.translations.clear();
     state.errors.clear();
     const saved = (() => { try { return StudyTools.readSession(localStorage); } catch { return null; } })();
-    if (saved && JSON.stringify(saved.cues) === JSON.stringify(cues)) {
-      state.current = saved.current;
-      state.visited = new Set(saved.visited);
+    if (saved && JSON.stringify(saved.rawCues || saved.cues) === JSON.stringify(cues)) {
+      adoptSavedStudy(saved);
       restoreTranslations(saved);
     }
+    syncStudyOptions();
     $('study').classList.add('hidden');
     $('english-name').textContent = `${file.name} · ${cues.length} satır`;
     $('english-drop').classList.add('ready');
@@ -280,14 +291,80 @@ function updateProgress() {
   progress.setAttribute('aria-valuemin', '0');
   progress.setAttribute('aria-valuemax', String(state.english.length));
   progress.setAttribute('aria-valuenow', String(state.visited.size));
-  $('prev-button').disabled = state.current === 0;
-  $('next-button').disabled = state.current === state.english.length - 1;
+  const visible = visibleIndices();
+  $('prev-button').disabled = !visible.some(index => index < state.current);
+  $('next-button').disabled = !visible.some(index => index > state.current);
+}
+
+function isBookmarked(cue) { return cue.sourceIndices?.some(index => state.bookmarks.has(index)); }
+function visibleIndices() {
+  const query = $('subtitle-search').value.trim().toLocaleLowerCase('en');
+  return state.english.map((cue, index) => ({ cue, index }))
+    .filter(({ cue }) => (!state.onlyBookmarks || isBookmarked(cue)) && cue.text.toLocaleLowerCase('en').includes(query))
+    .map(({ index }) => index);
+}
+function moveLine(direction) {
+  const visible = visibleIndices();
+  const index = direction > 0 ? visible.find(i => i > state.current) : visible.filter(i => i < state.current).at(-1);
+  if (index !== undefined) selectLine(index);
+}
+function syncStudyOptions() {
+  $('combine-sentences').checked = state.combined;
+  $('all-lines').setAttribute('aria-pressed', String(!state.onlyBookmarks));
+  $('marked-lines').setAttribute('aria-pressed', String(state.onlyBookmarks));
+  $('marked-count').textContent = state.english ? state.english.filter(isBookmarked).length : 0;
+}
+function setFilter(onlyBookmarks) {
+  state.onlyBookmarks = onlyBookmarks;
+  syncStudyOptions();
+  renderTranscript();
+  const visible = visibleIndices();
+  if (visible.length && !visible.includes(state.current)) selectLine(visible[0], false);
+  updateProgress();
+}
+function toggleBookmark(index) {
+  const cue = state.english[index];
+  const marked = isBookmarked(cue);
+  for (const source of cue.sourceIndices) {
+    if (marked) state.bookmarks.delete(source); else state.bookmarks.add(source);
+  }
+  syncStudyOptions();
+  renderTranscript();
+  const visible = visibleIndices();
+  if (state.onlyBookmarks && !visible.includes(state.current)) {
+    state.selectedWord = null;
+    if (visible.length) selectLine(visible.find(i => i >= index) ?? visible.at(-1), false);
+  }
+  updateProgress();
+  scheduleSave();
+}
+function changeGrouping(enabled) {
+  if (!state.english) return;
+  const currentSource = state.english[state.current].sourceIndices[0];
+  const visitedSources = new Set([...state.visited].flatMap(i => state.english[i]?.sourceIndices || []));
+  state.combined = enabled;
+  state.english = StudyTools.groupCues(state.rawCues, enabled).map(cue => ({ ...cue, idioms: findIdiomMatches(cue.text) }));
+  state.current = Math.max(0, state.english.findIndex(cue => cue.sourceIndices.includes(currentSource)));
+  state.visited = new Set(state.english.flatMap((cue, index) => cue.sourceIndices.every(i => visitedSources.has(i)) ? [index] : []));
+  state.selectedWord = null;
+  state.expandedIndex = state.current;
+  state.phraseMode = false;
+  sessionVersion++;
+  state.inFlight.clear();
+  state.errors.clear();
+  clearTimeout(wordTranslationTimer);
+  syncStudyOptions();
+  renderTranscript();
+  const visible = visibleIndices();
+  if (visible.length) selectLine(visible.includes(state.current) ? state.current : visible[0], false);
+  updateProgress();
+  scheduleSave();
 }
 
 function updateBrowseStatus() {
   const query = $('subtitle-search').value.trim().toLocaleLowerCase('en');
-  const matchCount = query ? state.english.filter(cue => cue.text.toLocaleLowerCase('en').includes(query)).length : state.english.length;
-  $('browse-status').textContent = `${matchCount}${query ? ' sonuç' : ' satır'} · ${state.visited.size} görüldü · Satıra dokun veya İlerle ile devam et`;
+  const matchCount = visibleIndices().length;
+  $('browse-status').textContent = `${matchCount}${query ? ' sonuç' : state.onlyBookmarks ? ' işaretli cümle' : ' cümle'} · ${state.visited.size} görüldü${state.combined ? ' · Bölünmüş cümleler birleştiriliyor' : ''}`;
 }
 
 function renderInlineTranslation(index) {
@@ -326,6 +403,8 @@ function selectLine(index, scroll = true) {
   let row = $('transcript').querySelector(`[data-index="${index}"]`);
   if (!row) {
     $('subtitle-search').value = '';
+    if (state.onlyBookmarks && !isBookmarked(state.english[index])) state.onlyBookmarks = false;
+    syncStudyOptions();
     renderTranscript();
     row = $('transcript').querySelector(`[data-index="${index}"]`);
   } else {
@@ -375,6 +454,15 @@ function renderWordSelection() {
     ? `${selected.text} — ${selected.idiom.meaning} · Deyim adayı`
     : contextual ? `${selected.text} — ${contextual} · Cümledeki ipuçlarına göre olası anlam`
     : `${selected.text} — ${result ? result.text : state.errors.has(selected.text) ? 'Çeviri alınamadı. Seçimi tekrar yap.' : 'Çevriliyor…'} · Bağlam için aşağıdaki cümle çevirisini incele.`;
+  const meaning = selected.idiom?.meaning || contextual || result?.text;
+  const save = document.createElement('button');
+  save.type = 'button';
+  save.className = 'save-word';
+  const exists = vocabulary.some(entry => entry.term.toLowerCase() === selected.text.toLowerCase() && entry.sentence === state.english[selected.index].text);
+  save.textContent = exists ? '✓ Listemde' : '+ Kelime listeme ekle';
+  save.disabled = exists || !meaning;
+  save.addEventListener('click', () => addVocabulary(selected, meaning));
+  panel.append(document.createElement('br'), save);
 }
 
 function selectIdiom(index, offset, idiom) {
@@ -443,8 +531,7 @@ function appendSelectableWords(line, text, index) {
 function renderTranscript() {
   const list = $('transcript');
   const query = $('subtitle-search').value.trim().toLocaleLowerCase('en');
-  const matches = state.english.map((cue, index) => ({ cue, index }))
-    .filter(({ cue }) => cue.text.toLocaleLowerCase('en').includes(query));
+  const matches = visibleIndices().map(index => ({ cue: state.english[index], index }));
   const fragment = document.createDocumentFragment();
   for (const { cue, index } of matches) {
     const row = document.createElement('div');
@@ -488,7 +575,13 @@ function renderTranscript() {
       }
       renderWordSelection();
     });
-    actions.append(listen, phrase);
+    const bookmark = document.createElement('button');
+    bookmark.type = 'button';
+    bookmark.className = 'bookmark-button';
+    bookmark.textContent = isBookmarked(cue) ? '★ İşaretli' : '☆ Sonra bak';
+    bookmark.setAttribute('aria-pressed', String(Boolean(isBookmarked(cue))));
+    bookmark.addEventListener('click', () => toggleBookmark(index));
+    actions.append(listen, phrase, bookmark);
     const answer = document.createElement('p');
     answer.className = 'inline-translation hidden';
     answer.setAttribute('role', 'status');
@@ -506,7 +599,7 @@ function renderTranscript() {
   if (!matches.length) {
     const empty = document.createElement('p');
     empty.className = 'transcript-empty';
-    empty.textContent = 'Bu aramayla eşleşen altyazı bulunamadı.';
+    empty.textContent = state.onlyBookmarks ? 'Bu filtrede işaretli cümle yok. Tüm cümlelere dönüp Sonra bak ile işaretleyebilirsin.' : 'Bu aramayla eşleşen altyazı bulunamadı.';
     fragment.append(empty);
   }
   list.replaceChildren(fragment);
@@ -544,7 +637,10 @@ $('start-button').addEventListener('click', () => {
   selectLine(state.current, false);
   $('study').scrollIntoView({ behavior: 'smooth', block: 'start' });
 });
-$('subtitle-search').addEventListener('input', () => { if (state.english) renderTranscript(); });
+$('subtitle-search').addEventListener('input', () => { if (state.english) { renderTranscript(); updateProgress(); } });
+$('all-lines').addEventListener('click', () => { if (state.english) setFilter(false); });
+$('marked-lines').addEventListener('click', () => { if (state.english) setFilter(true); });
+$('combine-sentences').addEventListener('change', event => changeGrouping(event.target.checked));
 $('jump-form').addEventListener('submit', event => {
   event.preventDefault();
   if (!state.english?.length) return;
@@ -558,8 +654,8 @@ $('new-files').addEventListener('click', () => {
   $('english-file').focus({ preventScroll: true });
   $('start-button').textContent = 'Çalışmaya dön →';
 });
-$('prev-button').addEventListener('click', () => selectLine(state.current - 1));
-$('next-button').addEventListener('click', () => selectLine(state.current + 1));
+$('prev-button').addEventListener('click', () => moveLine(-1));
+$('next-button').addEventListener('click', () => moveLine(1));
 
 function speak() {
   const row = $('transcript').querySelector(`[data-index="${state.current}"]`);
@@ -604,8 +700,8 @@ document.addEventListener('keydown', event => {
     if (event.repeat && ['ArrowDown', 'ArrowUp'].includes(event.key)) return;
     if (event.key === 'ArrowRight') moveWord(1, event.shiftKey);
     if (event.key === 'ArrowLeft') moveWord(-1, event.shiftKey);
-    if (event.key === 'ArrowDown') selectLine(state.current + 1);
-    if (event.key === 'ArrowUp') selectLine(state.current - 1);
+    if (event.key === 'ArrowDown') moveLine(1);
+    if (event.key === 'ArrowUp') moveLine(-1);
   }
   if (event.code === 'Space' && document.activeElement.tagName !== 'BUTTON') { event.preventDefault(); speak(); }
 });
@@ -619,9 +715,7 @@ function restoreSession() {
   let saved;
   try { saved = StudyTools.readSession(localStorage); } catch { return; }
   if (!saved) return;
-  state.english = saved.cues.map(cue => ({ ...cue, idioms: findIdiomMatches(cue.text) }));
-  state.current = saved.current;
-  state.visited = new Set(saved.visited);
+  adoptSavedStudy(saved);
   fileName = typeof saved.fileName === 'string' ? saved.fileName : 'Son altyazı';
   restoreTranslations(saved);
   $('study-filename').textContent = fileName;
@@ -631,6 +725,15 @@ function restoreSession() {
   $('start-button').textContent = 'Kaldığın yerden devam et →';
   $('upload-message').textContent = `Son çalışman hazır. ${state.current + 1}. satırdan devam edebilirsin.`;
   $('forget-session').classList.remove('hidden');
+  syncStudyOptions();
+}
+function adoptSavedStudy(saved) {
+  state.rawCues = saved.rawCues || saved.cues;
+  state.combined = saved.rawCues ? saved.combined !== false : false;
+  state.english = StudyTools.groupCues(state.rawCues, state.combined).map(cue => ({ ...cue, idioms: findIdiomMatches(cue.text) }));
+  state.current = Math.min(saved.current, state.english.length - 1);
+  state.visited = new Set(saved.visited.filter(i => i < state.english.length));
+  state.bookmarks = new Set((Array.isArray(saved.bookmarks) ? saved.bookmarks : []).filter(i => Number.isInteger(i) && i >= 0 && i < state.rawCues.length));
 }
 $('forget-session').addEventListener('click', () => {
   clearTimeout(saveTimer);
@@ -650,4 +753,84 @@ $('forget-session').addEventListener('click', () => {
   $('upload-message').textContent = 'Kayıt silindi. Yeni bir altyazı yükleyebilirsin.';
 });
 window.addEventListener('pagehide', saveSession);
+function persistVocabulary() {
+  try {
+    localStorage.setItem(StudyTools.vocabularyKey, JSON.stringify(vocabulary));
+    $('vocabulary-status').textContent = 'Kelime listen bu tarayıcıda kaydedildi.';
+  } catch { $('vocabulary-status').textContent = 'Kayıt kullanılamıyor. Kelime listendeki değişiklikler yalnızca bu oturumda tutuluyor.'; }
+}
+function addVocabulary(selected, meaning) {
+  const cue = state.english[selected.index];
+  if (!meaning || vocabulary.some(entry => entry.term.toLowerCase() === selected.text.toLowerCase() && entry.sentence === cue.text)) return;
+  if (vocabulary.length >= 2000) {
+    $('vocabulary-status').textContent = 'Liste 2000 kayda ulaştı. Yeni kelime eklemek için bazı kayıtları kaldır.';
+    $('vocabulary-panel').open = true;
+    return;
+  }
+  vocabulary.push({ term: selected.text, meaning, sentence: cue.text, start: cue.start, fileName });
+  persistVocabulary();
+  renderVocabulary();
+  renderWordSelection();
+}
+function renderVocabulary() {
+  $('vocabulary-count').textContent = vocabulary.length;
+  const query = $('vocabulary-search').value.trim().toLocaleLowerCase('tr');
+  const matches = vocabulary.filter(entry => `${entry.term} ${entry.meaning} ${entry.sentence}`.toLocaleLowerCase('tr').includes(query));
+  const children = [];
+  for (const entry of [...matches].reverse()) {
+    const item = document.createElement('article');
+    item.className = 'vocabulary-entry';
+    const title = document.createElement('strong');
+    title.textContent = entry.term;
+    const meaning = document.createElement('p');
+    meaning.className = 'vocabulary-meaning';
+    meaning.textContent = entry.meaning;
+    const sentence = document.createElement('blockquote');
+    sentence.textContent = entry.sentence;
+    const source = document.createElement('p');
+    source.className = 'vocabulary-source';
+    source.textContent = `${entry.fileName} · ${fmt(entry.start)}`;
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.textContent = 'Kaldır';
+    remove.setAttribute('aria-label', `${entry.term} kaydını kelime listesinden kaldır`);
+    remove.addEventListener('click', () => {
+      vocabulary = vocabulary.filter(item => item !== entry);
+      persistVocabulary();
+      renderVocabulary();
+      if (state.english) renderWordSelection();
+    });
+    item.append(title, meaning, sentence, source, remove);
+    children.push(item);
+  }
+  if (!children.length) {
+    const empty = document.createElement('p');
+    empty.className = 'vocabulary-empty';
+    empty.textContent = query ? 'Bu aramayla eşleşen kayıt yok.' : 'Bir kelime veya ifade seçip Kelime listeme ekle düğmesine dokun. Anlamı ve cümlesi burada saklanır.';
+    children.push(empty);
+  }
+  $('vocabulary-list').replaceChildren(...children);
+}
+function applyReadingSettings() {
+  const dark = readingSettings.theme === 'dark' || (readingSettings.theme === 'system' && window.matchMedia?.('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.documentElement.style.setProperty('--reading-size', `${readingSettings.fontSize}px`);
+  document.documentElement.style.setProperty('--reading-leading', String(readingSettings.lineHeight));
+  $('reading-theme').value = readingSettings.theme;
+  $('reading-size').value = readingSettings.fontSize;
+  $('reading-size-value').textContent = `${readingSettings.fontSize} px`;
+  $('reading-spacing').value = String(readingSettings.lineHeight);
+}
+function saveReadingSettings() {
+  readingSettings = { theme: $('reading-theme').value, fontSize: Number($('reading-size').value), lineHeight: Number($('reading-spacing').value) };
+  applyReadingSettings();
+  try { localStorage.setItem(StudyTools.settingsKey, JSON.stringify(readingSettings)); $('settings-status').textContent = ''; }
+  catch { $('settings-status').textContent = 'Ayarlar yalnızca bu oturumda uygulanıyor.'; }
+}
+$('vocabulary-search').addEventListener('input', renderVocabulary);
+for (const id of ['reading-theme', 'reading-size', 'reading-spacing']) $(id).addEventListener('input', saveReadingSettings);
+window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener('change', () => { if (readingSettings.theme === 'system') applyReadingSettings(); });
+try { vocabulary = StudyTools.readVocabulary(localStorage); readingSettings = StudyTools.readSettings(localStorage); } catch { /* Use session defaults if storage is unavailable. */ }
+renderVocabulary();
+applyReadingSettings();
 restoreSession();

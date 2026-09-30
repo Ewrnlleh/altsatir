@@ -16,6 +16,10 @@ Uygulama HTML, CSS ve JavaScript ile hazırlanmıştır. Derleme, hesap oluştur
 - Açılan cümleleri otomatik sayma, son dosyayı ve kaldığın yeri tarayıcıda saklama.
 - Sonraki iki cümlenin çevirisini önceden hazırlama.
 - 12 çok anlamlı kelimede cümledeki ipuçlarına göre olası Türkçe anlam gösterme.
+- **Sonra bak** ile cümle işaretleme ve yalnızca işaretli cümlelerde gezinme.
+- Kelime ve ifadeleri Türkçe anlamı, kullanım cümlesi, dosya adı ve zamanı ile kişisel listeye ekleme; listede arama ve kayıt kaldırma.
+- Bölünmüş cümleleri açılıp kapatılabilir biçimde birleştirerek birlikte çevirme.
+- Açık, koyu veya sistem teması; yazı boyutu ve satır aralığı ayarları.
 - Mobil ekranlara uyumlu arayüz ve klavye kısayolları.
 - Çalışma sırasında yükleme alanını kapatan odaklı ekran, sabit gezinme çubuğu ve seçili satırda açılan işlemler.
 
@@ -50,6 +54,9 @@ Depoyu Vercel'e bağlarken **Root Directory** olarak proje kökünü (`.`) seçi
    Noktalı alt çizgili bir deyim adayına dokunursanız bütün ifade seçilir ve Türkçe deyim anlamı hemen gösterilir.
 5. Bir satırın zamanına dokunarak o cümleye geçin; **Dinle** düğmesiyle cümleyi seslendirin.
 6. Arama alanıyla istediğiniz kelime veya cümleyi bulun. **Dakikaya git** alanına `12:30` veya `01:12:30` gibi bir zaman girin.
+7. Anlamadığınız cümlede **Sonra bak** düğmesine dokunun. **İşaretliler** filtresiyle bu cümleleri görüntüleyin. İleri/geri düğmeleri ve yukarı/aşağı okları filtredeki cümleler arasında gezer.
+8. Kelime veya ifade anlamı açıldığında **Kelime listeme ekle** düğmesiyle kaydedin. **Kelime listem** bölümünde kayıtları arayabilir veya kaldırabilirsiniz. Çeviri henüz alınmadıysa ekleme düğmesi bekler.
+9. **Bölünmüş cümleleri birleştir** seçeneğini kapatıp orijinal satırlara dönebilirsiniz. **Okuma ayarları** bölümünden tema, yazı boyutu ve satır aralığını değiştirin.
 
 İlerleme, açılan benzersiz cümlelerin sayısını gösterir; öğrenme düzeyini ölçmez. Aynı cümleye tekrar dönmek sayacı artırmaz.
 
@@ -73,9 +80,14 @@ Metin alanlarında yazarken kısayollar çalışmaz. Bir düğme odaktayken Boş
 - Çeviri için önce tarayıcının `Translator` API'si kontrol edilir. İngilizce–Türkçe modeli kullanıma hazırsa yerel model kullanılır.
 - Yerel çeviri kullanılamazsa seçilen cümle veya kelime **MyMemory** hizmetine gönderilir. Uzun cümleler daha küçük parçalara ayrılır.
 - Alınan çeviriler bellekte tutulur; son 300 çeviri son çalışma kaydıyla birlikte tarayıcıda saklanır.
-- Son altyazı, kaldığın satır ve görülen satırlar `localStorage` içinde saklanır. Sayfa yenilendiğinde **Kaldığın yerden devam et** düğmesiyle dosyayı tekrar yüklemeden devam edebilirsin. Yeni dosya önceki kaydın yerini alır. **Kaydı sil** düğmesi yerel kaydı kaldırır. Tarayıcı verileri silinirse kayıt kaybolur; kayıt engellendiğinde veya depolama alanı dolduğunda uyarı gösterilir.
+- Son altyazı, kaldığın satır, işaretler, birleştirme tercihi ve görülen satırlar `localStorage` içinde saklanır. Sayfa yenilendiğinde **Kaldığın yerden devam et** düğmesiyle dosyayı tekrar yüklemeden devam edebilirsin. Yeni dosya önceki çalışma kaydının yerini alır. **Kaydı sil** düğmesi çalışma kaydını kaldırır; kişisel kelime listesi ve okuma ayarları ayrı saklanır. Tarayıcı verileri silinirse kayıtlar kaybolur; kayıt engellendiğinde veya depolama alanı dolduğunda uyarı gösterilir.
+- Kişisel kelime listesi yeni dosya yüklenince korunur. En fazla 2000 kelime/ifade kaydı tutulur. Aynı ifade aynı cümleyle tekrar eklenmez; farklı kullanım cümleleri ayrı saklanabilir.
 - Seçili cümleye ek olarak sonraki iki cümle sırayla çevrilir. Dosya veya konum değişince eski hazırlık turu durur. Daha önce alınmış çeviriler yeniden istenmez.
-- Yazı tipleri Google Fonts üzerinden yüklenir; yüklenemezse sistem yazı tipleri kullanılır.
+- Yazı için cihazın sistem yazı tipleri kullanılır.
+
+### Cümle birleştirme
+
+Yeni dosyalarda birleştirme varsayılan olarak açıktır. Bitiş noktalaması olmayan bir satır, sonraki satır küçük harfle devam ediyorsa veya önceki satır bağlantı sözcüğüyle bitiyorsa birleştirilebilir. Aradaki boşluk en fazla iki saniye olmalıdır. Konuşmacı işaretleri, dört satır veya 280 karakter sınırı birleştirmeyi durdurur. Zaman bilgileri ilk ve son parçayı kapsar; orijinal satırlar saklanır. Birleştirme dilbilimsel olarak kusursuz değildir; yanlış birleşmede seçeneği kapatabilirsiniz. İşaretler orijinal satırlara bağlı tutulduğu için görünüm değişince korunur.
 
 ### Deyim verisi
 
@@ -102,7 +114,7 @@ pestil-app/
 
 ## Geliştirme ve kontrol
 
-Dosyalarda değişiklik yaptıktan sonra tarayıcıyı yenileyin. Paket kurulumu ve derleme gerekmez. Node.js ile işlev testleri çalıştırılabilir: `node --test tests/study-tools.test.cjs`. Testler kayıt geri yükleme, çeviri hazırlığı, dosya değişimindeki yanıtlar, deyim çekimleri ve bağlam ipuçlarını kontrol eder; tarayıcıda görsel kontrol yerine geçmez.
+Dosyalarda değişiklik yaptıktan sonra tarayıcıyı yenileyin. Paket kurulumu ve derleme gerekmez. Node.js ile işlev testleri çalıştırılabilir: `node --test tests/study-tools.test.cjs`. Testler kayıt geri yükleme, çeviri hazırlığı, dosya değişimindeki yanıtlar, deyim çekimleri, bağlam ipuçları, cümle birleştirme, işaretler, kelime listesi ve okuma ayarlarını kontrol eder; tarayıcıda görsel kontrol yerine geçmez.
 
 Node.js kuruluysa JavaScript sözdizimini kontrol edebilirsiniz:
 
