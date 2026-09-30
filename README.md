@@ -21,6 +21,7 @@ Uygulama HTML, CSS ve JavaScript ile hazırlanmıştır. Derleme, hesap oluştur
 - Bölünmüş cümleleri açılıp kapatılabilir biçimde birleştirerek birlikte çevirme.
 - Açık, koyu veya sistem teması; yazı boyutu ve satır aralığı ayarları.
 - Mobil ekranlara uyumlu arayüz ve klavye kısayolları.
+- Büyük listelerde 200 cümlelik parçalar; ileri/geri gezinme diğer parçaya otomatik geçer.
 - Çalışma sırasında yükleme alanını kapatan odaklı ekran, sabit gezinme çubuğu ve seçili satırda açılan işlemler.
 
 ## Çalıştırma
@@ -125,6 +126,9 @@ node --check web/app.js
 Arayüz değişikliklerinde örnek bir altyazıyla dosya yükleme, ileri/geri gezinme, otomatik çeviri, kelime seçimi, arama ve dakikaya atlama akışlarını kontrol edin. Sözdizimi kontrolü tarayıcı davranışını doğrulamaz.
 
 ## Sınırlar ve sorun giderme
+
+- Dosya sınırları: 2 MB, 6000 satır, satır başına 1000 karakter ve toplam 500000 karakter. Geçersiz dakika/saniye değerleri kabul edilmez.
+- Güvenlik incelemesinin bulguları, düzeltmeler ve doğrulama sınırları [SECURITY_REVIEW.md](SECURITY_REVIEW.md) içinde açıklanır. Vercel güvenlik başlıkları yeniden yayınlandıktan sonra uygulanır; yerel dosya açılışında bu HTTP başlıkları kullanılmaz.
 
 - **Çeviri gelmiyorsa:** İnternet bağlantısını kontrol edin ve cümleyi yeniden seçin. Cümle çevirisi başarısız olduğunda Google Çeviri bağlantısı da gösterilir. Kelime çevirisini tekrar denemek için kelimeye yeniden dokunun.
 - **Ses çıkmıyorsa:** Seslendirme desteği ve kullanılabilir İngilizce sesler tarayıcıya ve işletim sistemine bağlıdır.

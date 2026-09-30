@@ -6,10 +6,10 @@ const path = require('node:path');
 function app() {
   const items = new Map();
   const storage = new Map();
-  const element = () => ({ textContent: '', value: '', disabled: false, dataset: {}, style: { setProperty() {} },
+  const element = () => ({ textContent: '', value: '', disabled: false, dataset: {}, listeners: {}, style: { setProperty() {} },
     classList: { add() {}, remove() {}, contains() { return false; } },
-    append() {}, replaceChildren() {}, setAttribute() {}, addEventListener() {}, querySelector() { return null; }, querySelectorAll() { return []; } });
-  const context = vm.createContext({ console, setTimeout, clearTimeout, TextEncoder, URL,
+    append() {}, replaceChildren() {}, setAttribute() {}, addEventListener(event, callback) { this.listeners[event] = callback; }, querySelector() { return null; }, querySelectorAll() { return []; } });
+  const context = vm.createContext({ console, setTimeout, clearTimeout, TextEncoder, TextDecoder, AbortController, URL,
     document: { body: element(), documentElement: element(), createElement: element, addEventListener() {}, getElementById(id) { if (!items.has(id)) items.set(id, element()); return items.get(id); } },
     window: { addEventListener() {} }, localStorage: {
       getItem(key) { return storage.get(key) || null; }, setItem(key, value) { storage.set(key, value); }, removeItem(key) { storage.delete(key); }
@@ -99,4 +99,67 @@ test('ileri geri yalnızca filtrede kalan cümlelerde ilerler', () => {
   assert.equal(c.chosen, 1);
   vm.runInContext('state.onlyBookmarks=false;document.getElementById("subtitle-search").value="three";state.current=1;moveLine(1)', c);
   assert.equal(c.chosen, 2);
+});
+test('hatalı zaman ve büyük dosyalar reddedilir; dosya okunmadan boyut kontrol edilir', async () => {
+  const c = app();
+  assert.equal(vm.runInContext('parseTimestamp("00:99:99,000")', c), null);
+  assert.equal(vm.runInContext('parseTimestamp("00:02:03,004")', c), 123.004);
+  assert.throws(() => vm.runInContext('parseSubtitles("x".repeat(StudyTools.limits.fileBytes+1))', c), /çok büyük/);
+  await vm.runInContext('handleFile({name:"big.srt",size:3000000,text:()=>{throw new Error("must not read")}})', c);
+  assert.match(vm.runInContext('document.getElementById("upload-message").textContent', c), /çok büyük/);
+  assert.equal(c.StudyTools.validCues([{start:-1,end:1,text:'text'}]), false);
+  assert.equal(c.StudyTools.validCues([{start:0,end:1,text:'x'.repeat(1001)}]), false);
+});
+test('kaydı silme, okunmakta olan dosyanın sonradan geri gelmesini engeller', async () => {
+  const c = app();
+  const loading = vm.runInContext('handleFile({name:"film.srt",size:100,text:()=>new Promise(resolve=>{globalThis.finishRead=resolve})})', c);
+  vm.runInContext('document.getElementById("forget-session").listeners.click(); finishRead("1\\n00:00:00,000 --> 00:00:01,000\\nHello.")', c);
+  await loading;
+  assert.equal(vm.runInContext('state.english', c), null);
+  assert.doesNotThrow(() => vm.runInContext('renderInlineTranslation(0)', c));
+});
+test('çeviri yanıtı tür ve boyut kontrolünden geçer; HTML metin olarak kalır', async () => {
+  const c = app();
+  vm.runInContext('globalThis.fetch=async()=>({ok:true,text:async()=>JSON.stringify({responseStatus:200,responseData:{translatedText:{bad:true}}})})', c);
+  await assert.rejects(vm.runInContext('translateOnline("hello")', c), /yanıt veremiyor/);
+  c.response = { text: async () => 'x'.repeat(65537) };
+  await assert.rejects(vm.runInContext('readTranslationResponse(response)', c), /büyük/);
+  assert.equal(c.StudyTools.decodeEntities('&lt;img src=x onerror=alert(1)&gt; &amp; &#39;'), "<img src=x onerror=alert(1)> & '");
+});
+test('eşzamanlı çeviri sayısı ikiyle sınırlıdır', async () => {
+  const c = app();
+  vm.runInContext('globalThis.finishers=[];translateSentence=text=>new Promise(resolve=>finishers.push(()=>resolve({text,source:"test"})))', c);
+  const requests = ['one', 'two', 'three', 'four'].map(text => vm.runInContext(`ensureTranslation(${JSON.stringify(text)})`, c));
+  assert.equal(c.finishers.length, 2);
+  c.finishers[0](); c.finishers[1]();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(c.finishers.length, 4);
+  c.finishers[2](); c.finishers[3]();
+  await Promise.all(requests);
+  vm.runInContext('clearTimeout(saveTimer)', c);
+});
+test('büyük listede yalnız 200 satır çizilir; sonraki parça seçili konumu içerir', () => {
+  const c = app();
+  const create = c.document.createElement;
+  const nodes = [];
+  c.document.createElement = tag => { const node = create(tag); nodes.push(node); return node; };
+  c.document.createTextNode = create;
+  c.document.createDocumentFragment = create;
+  vm.runInContext('state.english=Array.from({length:450},(_,i)=>({start:i,end:i+1,text:"Hello",sourceIndices:[i],idioms:[]}));renderTranscript()', c);
+  assert.equal(nodes.filter(n => n.className === 'transcript-entry').length, 200);
+  nodes.length = 0;
+  vm.runInContext('state.current=200;renderTranscript()', c);
+  const rows = nodes.filter(n => n.className === 'transcript-entry');
+  assert.equal(rows.length, 200);
+  assert.equal(rows[0].dataset.index, 200);
+});
+test('aşırı büyük yanıt akışı durdurulur ve okuyucu serbest bırakılır', async () => {
+  const c = app();
+  let cancelled = false;
+  let released = false;
+  c.response = { body: { getReader: () => ({ read: async () => ({done:false,value:new Uint8Array(65537)}),
+    cancel: async () => { cancelled=true; }, releaseLock: () => { released=true; } }) } };
+  await assert.rejects(vm.runInContext('readTranslationResponse(response)', c), /büyük/);
+  assert.equal(cancelled, true);
+  assert.equal(released, true);
 });

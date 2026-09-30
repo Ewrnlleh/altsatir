@@ -2,9 +2,25 @@ globalThis.StudyTools = {
   sessionKey: 'altsatir-session-v1',
   vocabularyKey: 'altsatir-vocabulary-v1',
   settingsKey: 'altsatir-reading-v1',
+  limits: { fileBytes: 2 * 1024 * 1024, cues: 6000, cueText: 1000, totalText: 500000, maxTime: 7 * 24 * 3600 },
+  decodeEntities(text) {
+    const named = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+    return text.replace(/&(#x[\da-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi, (entity, key) => {
+      if (!key.startsWith('#')) return named[key.toLowerCase()];
+      const value = key[1].toLowerCase() === 'x' ? parseInt(key.slice(2), 16) : Number(key.slice(1));
+      return value > 0 && value <= 0x10ffff && !(value >= 0xd800 && value <= 0xdfff) ? String.fromCodePoint(value) : entity;
+    });
+  },
   validCues(cues) {
-    return Array.isArray(cues) && cues.length > 0 && cues.length <= 30000 &&
-      cues.every(c => typeof c.text === 'string' && Number.isFinite(c.start) && Number.isFinite(c.end) && c.end > c.start);
+    if (!Array.isArray(cues) || !cues.length || cues.length > this.limits.cues) return false;
+    let total = 0;
+    return cues.every((c, index) => {
+      if (!c || typeof c.text !== 'string' || !c.text.trim() || c.text.length > this.limits.cueText ||
+          !Number.isFinite(c.start) || !Number.isFinite(c.end) || c.start < 0 || c.end <= c.start ||
+          c.end > this.limits.maxTime || (index && c.start < cues[index - 1].start)) return false;
+      total += c.text.length;
+      return total <= this.limits.totalText;
+    });
   },
   groupCues(cues, enabled = true) {
     const result = [];
@@ -26,7 +42,8 @@ globalThis.StudyTools = {
     try {
       const entries = JSON.parse(storage.getItem(this.vocabularyKey));
       return Array.isArray(entries) ? entries.filter(e => e && typeof e.term === 'string' && typeof e.meaning === 'string' &&
-        typeof e.sentence === 'string' && typeof e.fileName === 'string' && Number.isFinite(e.start)).slice(-2000) : [];
+        typeof e.sentence === 'string' && typeof e.fileName === 'string' && Number.isFinite(e.start) && e.start >= 0 &&
+        e.term.length <= 1000 && e.meaning.length <= 10000 && e.sentence.length <= this.limits.cueText && e.fileName.length <= 512).slice(-2000) : [];
     } catch { return []; }
   },
   readSettings(storage) {
