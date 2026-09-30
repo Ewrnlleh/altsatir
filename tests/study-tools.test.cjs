@@ -42,6 +42,36 @@ test('deyim çekimleri bulunur, cümle sınırı geçilmez', () => {
   }
   assert.equal(vm.runInContext('findIdiomMatches("give. Up").length', c), 0);
 });
+test('çeviri önbelleği yeniden açılışta ve dosyalar arasında ağ isteğini önler; silme temizler', async () => {
+  const c = app();
+  vm.runInContext(`
+    cacheTranslation('Hello',{text:'Merhaba',source:'online'});
+    persistTranslationCache();translationCache.clear();restoreTranslationCache();
+    state.english=[{text:'Hello',start:0,end:1}];
+    translateSentence=()=>{throw new Error('ağ kullanılmamalı')};
+  `, c);
+  assert.equal((await vm.runInContext('ensureTranslation("Hello")', c)).text, 'Merhaba');
+  vm.runInContext('state.translations.clear()', c);
+  assert.equal((await vm.runInContext('ensureTranslation("Hello")', c)).text, 'Merhaba');
+  vm.runInContext('$("forget-session").listeners.click()', c);
+  assert.equal(vm.runInContext('translationCache.size', c), 0);
+  assert.equal(vm.runInContext('localStorage.getItem(translationCacheKey)', c), null);
+});
+test('ses hızı uygulanır; önceki sesin bitişi yeni sesin durdurma kontrolünü bozmaz', () => {
+  const c = app();
+  vm.runInContext(`
+    globalThis.utterances=[];
+    globalThis.speechSynthesis={cancel(){},getVoices(){return []},speak(u){utterances.push(u)}};
+    window.speechSynthesis=speechSynthesis;
+    globalThis.SpeechSynthesisUtterance=function(text){this.text=text};
+    $('speech-rate').value='1.15';
+    speakText('Hello');speakText('World');utterances[0].onend();
+  `, c);
+  assert.equal(c.utterances[1].rate, 1.15);
+  assert.equal(vm.runInContext('$("stop-speech").disabled', c), false);
+  vm.runInContext('stopSpeech()', c);
+  assert.equal(vm.runInContext('$("stop-speech").disabled', c), true);
+});
 test('çeviri yeniden denenir; oturum değişince eski yanıt ekranı güncellemez', async () => {
   const c = app();
   vm.runInContext(`

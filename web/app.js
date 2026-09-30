@@ -79,8 +79,9 @@ function queueTranslation(task, version) {
 }
 function saveSession() {
   if (!state.english) return;
+  try { persistTranslationCache(); }
+  catch { $('save-status').textContent = 'Çeviri önbelleği saklanamadı. Çeviriler bu oturumda kullanılabilir.'; }
   try {
-    persistTranslationCache();
     localStorage.setItem(StudyTools.sessionKey, JSON.stringify({ fileName, current: state.current, visited: [...state.visited],
       cues: state.english.map(({ start, end, text }) => ({ start, end, text })),
       rawCues: state.rawCues || state.english.map(({ start, end, text }) => ({ start, end, text })),
@@ -643,6 +644,8 @@ function positionWordMeaning() {
   if (!word?.getBoundingClientRect || !panel?.getBoundingClientRect) return;
   const bounds = list.getBoundingClientRect();
   const anchor = word.getBoundingClientRect();
+  panel.style.visibility = anchor.bottom < bounds.top || anchor.top > bounds.bottom ? 'hidden' : 'visible';
+  if (panel.style.visibility === 'hidden') return;
   const entry = row.getBoundingClientRect();
   panel.style.maxHeight = `${Math.max(100, list.clientHeight - 20)}px`;
   const box = panel.getBoundingClientRect();
@@ -850,6 +853,7 @@ $('jump-form').addEventListener('submit', event => {
   jumpToTime(seconds);
 });
 $('new-files').addEventListener('click', () => {
+  stopSpeech();
   document.body.classList.remove('studying');
   updateResumeCard();
   $('study').classList.add('hidden');

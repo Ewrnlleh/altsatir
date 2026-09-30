@@ -11,7 +11,8 @@ Uygulama HTML, CSS ve JavaScript ile hazırlanmıştır. Derleme, hesap oluştur
 - Önceki ve sonraki cümleye geçiş; seçili cümlenin Türkçe çevirisini otomatik açma.
 - Cümledeki bir kelimeye dokunarak kelimeyi vurgulama ve Türkçe karşılığını görme.
 - Altyazıdaki yaygın deyim adaylarını noktalı alt çizgiyle işaretleme; dokununca gözden geçirilmiş Türkçe anlamını çevrimdışı gösterme.
-- Tarayıcının seslendirme özelliğiyle İngilizce cümleleri dinleme.
+- Tarayıcının seslendirme özelliğiyle cümleleri ve seçilen kelime/ifadeyi dinleme; 0,65×–1,15× hız seçimi ve durdurma.
+- Seçilen kelimenin yanında açılan, kapatılabilen anlam kutusu.
 - Altyazı metninde arama ve belirli bir dakikaya atlama.
 - Açılan cümleleri otomatik sayma, son dosyayı ve kaldığın yeri tarayıcıda saklama.
 - Sonraki iki cümlenin çevirisini önceden hazırlama.
@@ -80,7 +81,8 @@ Metin alanlarında yazarken kısayollar çalışmaz. Bir düğme odaktayken Boş
 - Altyazı dosyası tarayıcıda okunur; uygulama dosyanın tamamını bir sunucuya yüklemez.
 - Çeviri için önce tarayıcının `Translator` API'si kontrol edilir. İngilizce–Türkçe modeli kullanıma hazırsa yerel model kullanılır.
 - Yerel çeviri kullanılamazsa seçilen cümle veya kelime **MyMemory** hizmetine gönderilir. Uzun cümleler daha küçük parçalara ayrılır.
-- Alınan çeviriler bellekte tutulur; son 300 çeviri son çalışma kaydıyla birlikte tarayıcıda saklanır.
+- Son 300 çeviri çalışma kaydıyla birlikte tutulur. Ayrıca dosyalar arasında kullanılabilen önbellek en fazla 2000 çeviriyi ve 500.000 karakterlik JSON verisini tarayıcıda saklar; sınır aşılınca en eski kullanılan kayıtlar çıkarılır. Hazır çeviriler için tekrar ağ isteği yapılmaz. Yeni çeviriler internet gerektirir.
+- **Kaydı sil** çalışma kaydıyla birlikte çeviri önbelleğini de temizler. Kelime listesi ve okuma ayarları korunur.
 - Son altyazı, kaldığın satır, işaretler, birleştirme tercihi ve görülen satırlar `localStorage` içinde saklanır. Sayfa yenilendiğinde **Kaldığın yerden devam et** düğmesiyle dosyayı tekrar yüklemeden devam edebilirsin. Yeni dosya önceki çalışma kaydının yerini alır. **Kaydı sil** düğmesi çalışma kaydını kaldırır; kişisel kelime listesi ve okuma ayarları ayrı saklanır. Tarayıcı verileri silinirse kayıtlar kaybolur; kayıt engellendiğinde veya depolama alanı dolduğunda uyarı gösterilir.
 - Kişisel kelime listesi yeni dosya yüklenince korunur. En fazla 2000 kelime/ifade kaydı tutulur. Aynı ifade aynı cümleyle tekrar eklenmez; farklı kullanım cümleleri ayrı saklanabilir.
 - Seçili cümleye ek olarak sonraki iki cümle sırayla çevrilir. Dosya veya konum değişince eski hazırlık turu durur. Daha önce alınmış çeviriler yeniden istenmez.
