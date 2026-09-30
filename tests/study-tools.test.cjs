@@ -7,7 +7,7 @@ function app() {
   const items = new Map();
   const storage = new Map();
   const element = () => ({ textContent: '', value: '', disabled: false, dataset: {}, listeners: {}, style: { setProperty() {} },
-    classList: { add() {}, remove() {}, contains() { return false; } },
+    classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
     append() {}, replaceChildren() {}, setAttribute() {}, addEventListener(event, callback) { this.listeners[event] = callback; }, querySelector() { return null; }, querySelectorAll() { return []; } });
   const context = vm.createContext({ console, setTimeout, clearTimeout, TextEncoder, TextDecoder, AbortController, URL,
     document: { body: element(), documentElement: element(), createElement: element, addEventListener() {}, getElementById(id) { if (!items.has(id)) items.set(id, element()); return items.get(id); } },
@@ -17,12 +17,46 @@ function app() {
   for (const file of ['idioms.js', 'study-tools.js', 'app.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'web', file), 'utf8'), context);
   return context;
 }
+test('panel yüksekliği değişince cümle konumu korunur; bilinçli ilerleme engellenmez', () => {
+  const c = app();
+  vm.runInContext(`
+    const list = $('transcript');
+    list.scrollTop = 100;
+    let sentenceTop = 240;
+    list.querySelector = () => ({ getBoundingClientRect: () => ({ top: sentenceTop - list.scrollTop }) });
+    preserveSentencePosition(0, () => { sentenceTop += 80; });
+    globalThis.anchoredTop = sentenceTop - list.scrollTop;
+    globalThis.anchoredScroll = list.scrollTop;
+    updateSelectedLine = () => { list.scrollTop = 400; };
+    selectLine(1, true);
+    globalThis.navigationScroll = list.scrollTop;
+  `, c);
+  assert.equal(c.anchoredTop, 140);
+  assert.equal(c.anchoredScroll, 180);
+  assert.equal(c.navigationScroll, 400);
+});
 test('deyim çekimleri bulunur, cümle sınırı geçilmez', () => {
   const c = app();
   for (const phrase of ['gave up', 'giving up', 'spilled the beans', 'broke the ice', 'no pain, no gain']) {
     assert.equal(vm.runInContext(`findIdiomMatches(${JSON.stringify(phrase)}).length`, c), 1, phrase);
   }
   assert.equal(vm.runInContext('findIdiomMatches("give. Up").length', c), 0);
+});
+test('çeviri yeniden denenir; oturum değişince eski yanıt ekranı güncellemez', async () => {
+  const c = app();
+  vm.runInContext(`
+    state.english = [{text:'Hello',start:0,end:2}];
+    state.errors.set('Hello',new Error('timeout'));
+    globalThis.refreshes = 0;
+    translateSentence = () => new Promise(resolve => { globalThis.finishRetry = resolve; });
+    const retry = createTranslationRetry('Hello', () => { refreshes++; });
+    retry.listeners.click();
+  `, c);
+  assert.equal(vm.runInContext('state.errors.has("Hello")', c), false);
+  assert.equal(c.refreshes, 1);
+  vm.runInContext('sessionVersion++;finishRetry({text:"Merhaba",source:"test"})', c);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(c.refreshes, 1);
 });
 test('kayıt geri okunur, hatalı konum ve kayıtlar temizlenir', () => {
   const c = app();
@@ -59,6 +93,7 @@ test('sonraki iki cümle hazırlanır ve hazır çeviriler tekrar istenmez', asy
   vm.runInContext('clearTimeout(saveTimer);clearTimeout(prefetchTimer);state.combined=false;state.current=2;state.visited.add(2);saveSession();state.english=null;state.current=0;restoreSession();', c);
   assert.equal(vm.runInContext('state.current', c), 2);
   assert.equal(vm.runInContext('state.english.length', c), 4);
+  assert.match(vm.runInContext('$("resume-position").textContent', c), /3 \/ 4/);
 });
 test('bölünmüş cümle birleşir; konuşmacı ve zaman boşluğu korunur', () => {
   const c = app();

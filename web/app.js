@@ -214,6 +214,7 @@ async function handleFile(file) {
     $('upload-message').textContent = 'Dosya hazır. Çalışmaya başlayabilirsin.';
     $('start-button').disabled = false;
     $('start-button').textContent = state.visited.size ? 'Kaldığın yerden devam et →' : 'Çalışmaya başla →';
+    updateResumeCard();
     scheduleSave();
   } catch (error) {
     if (loading !== loadVersion) return;
@@ -227,6 +228,7 @@ async function handleFile(file) {
     $('english-name').textContent = 'Dosya seç veya buraya bırak';
     $('upload-message').textContent = error.message || 'Dosya okunamadı.';
     $('start-button').disabled = true;
+    updateResumeCard();
   }
 }
 
@@ -341,11 +343,12 @@ function ensureTranslation(text) {
 
 function updateProgress() {
   $('current-position').textContent = `${state.current + 1} / ${state.english.length}`;
-  $('progress-count').textContent = `${state.visited.size} görüldü`;
+  $('progress-count').textContent = `${state.visited.size} cümle gezildi`;
+  $('current-position').setAttribute('aria-label', `Bulunduğun cümle: ${state.current + 1} / ${state.english.length}`);
   $('progress-bar').style.width = `${state.visited.size / state.english.length * 100}%`;
   const progress = $('progress-bar').parentElement;
   progress.setAttribute('role', 'progressbar');
-  progress.setAttribute('aria-label', 'Görülen altyazı satırları');
+  progress.setAttribute('aria-label', 'Gezilen cümle sayısı');
   progress.setAttribute('aria-valuemin', '0');
   progress.setAttribute('aria-valuemax', String(state.english.length));
   progress.setAttribute('aria-valuenow', String(state.visited.size));
@@ -422,10 +425,27 @@ function changeGrouping(enabled) {
 function updateBrowseStatus() {
   const query = $('subtitle-search').value.trim().toLocaleLowerCase('en');
   const matchCount = visibleIndices().length;
-  $('browse-status').textContent = `${matchCount}${query ? ' sonuç' : state.onlyBookmarks ? ' işaretli cümle' : ' cümle'} · ${state.visited.size} görüldü${state.combined ? ' · Bölünmüş cümleler birleştiriliyor' : ''}`;
+  $('browse-status').textContent = `${matchCount}${query ? ' sonuç' : state.onlyBookmarks ? ' işaretli cümle' : ' cümle'}${state.combined ? ' · Bölünmüş cümleler birleştiriliyor' : ''}`;
+}
+
+// Keep the sentence itself in place when panels above it change height.
+function preserveSentencePosition(index, update) {
+  const list = $('transcript');
+  const anchor = list.querySelector(`[data-index="${index}"] .transcript-row`);
+  const top = anchor?.getBoundingClientRect?.().top;
+  try { return update(); }
+  finally {
+    const next = list.querySelector(`[data-index="${index}"] .transcript-row`);
+    if (Number.isFinite(top) && next?.getBoundingClientRect) {
+      list.scrollTop += next.getBoundingClientRect().top - top;
+    }
+  }
 }
 
 function renderInlineTranslation(index) {
+  return preserveSentencePosition(state.current, () => updateInlineTranslation(index));
+}
+function updateInlineTranslation(index) {
   if (!state.english?.[index]) return;
   const row = $('transcript').querySelector(`[data-index="${index}"]`);
   if (!row) return;
@@ -439,13 +459,36 @@ function renderInlineTranslation(index) {
   const result = state.translations.get(text);
   if (result) answer.textContent = result.text;
   else if (state.errors.has(text)) {
-    answer.textContent = 'Çeviri alınamadı.';
+    answer.textContent = navigatorIsOffline() ? 'İnternet bağlantısı yok. Bağlandıktan sonra tekrar deneyebilirsin.' : 'Çeviri hizmetinden yanıt alınamadı. Tekrar deneyebilirsin.';
+    answer.append(createTranslationRetry(text, () => renderInlineTranslation(index)));
     fallback.href = `https://translate.google.com/?sl=en&tl=tr&text=${encodeURIComponent(text)}&op=translate`;
     fallback.classList.remove('hidden');
   } else answer.textContent = 'Çevriliyor…';
 }
 
+function navigatorIsOffline() { return typeof navigator !== 'undefined' && navigator.onLine === false; }
+function createTranslationRetry(text, refresh) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'translation-retry';
+  button.textContent = 'Tekrar dene';
+  button.addEventListener('click', () => {
+    if (!state.english) return;
+    state.errors.delete(text);
+    const pending = ensureTranslation(text);
+    refresh();
+    const version = sessionVersion;
+    const finish = () => { if (version === sessionVersion) refresh(); };
+    pending.then(finish).catch(finish);
+  });
+  return button;
+}
+
 function selectLine(index, scroll = true) {
+  if (scroll) return updateSelectedLine(index, true);
+  return preserveSentencePosition(index, () => updateSelectedLine(index, false));
+}
+function updateSelectedLine(index, scroll = true) {
   if (!state.english || index < 0 || index >= state.english.length) return;
   if ('speechSynthesis' in window) speechSynthesis.cancel();
   const previous = state.current;
@@ -485,10 +528,18 @@ function selectLine(index, scroll = true) {
   ensureTranslation(text).then(refresh).catch(refresh);
   scheduleSave();
   schedulePrefetch();
-  if (scroll) row?.scrollIntoView({ block: 'center' });
+  if (scroll && row?.getBoundingClientRect) {
+    const list = $('transcript');
+    const sentence = row.querySelector('.transcript-row');
+    const sentenceRect = sentence.getBoundingClientRect();
+    list.scrollTop += sentenceRect.top - list.getBoundingClientRect().top - list.clientTop - (list.clientHeight - sentenceRect.height) / 2;
+  }
 }
 
 function renderWordSelection() {
+  return preserveSentencePosition(state.current, updateWordSelection);
+}
+function updateWordSelection() {
   $('transcript').querySelectorAll('.subtitle-word[aria-pressed="true"]').forEach(button => button.setAttribute('aria-pressed', 'false'));
   $('transcript').querySelectorAll('.word-meaning:not(.hidden)').forEach(panel => panel.classList.add('hidden'));
   $('transcript').querySelectorAll('.phrase-select.is-active').forEach(button => {
@@ -517,8 +568,11 @@ function renderWordSelection() {
   panel.textContent = selected.idiom
     ? `${selected.text} — ${selected.idiom.meaning} · Deyim adayı`
     : contextual ? `${selected.text} — ${contextual} · Cümledeki ipuçlarına göre olası anlam`
-    : `${selected.text} — ${result ? result.text : state.errors.has(selected.text) ? 'Çeviri alınamadı. Seçimi tekrar yap.' : 'Çevriliyor…'} · Bağlam için aşağıdaki cümle çevirisini incele.`;
+    : `${selected.text} — ${result ? result.text : state.errors.has(selected.text) ? navigatorIsOffline() ? 'İnternet bağlantısı yok.' : 'Çeviri hizmetinden yanıt alınamadı.' : 'Çevriliyor…'} · Bağlam için aşağıdaki cümle çevirisini incele.`;
   const meaning = selected.idiom?.meaning || contextual || result?.text;
+  if (!meaning && state.errors.has(selected.text)) {
+    panel.append(createTranslationRetry(selected.text, () => { if (state.selectedWord === selected) renderWordSelection(); }));
+  }
   const save = document.createElement('button');
   save.type = 'button';
   save.className = 'save-word';
@@ -713,6 +767,7 @@ $('start-button').addEventListener('click', () => {
   selectLine(state.current, false);
   $('study').scrollIntoView({ behavior: 'smooth', block: 'start' });
 });
+$('resume-button').addEventListener('click', () => $('start-button').click());
 $('subtitle-search').addEventListener('input', () => { if (state.english) { renderTranscript(); updateProgress(); } });
 $('all-lines').addEventListener('click', () => { if (state.english) setFilter(false); });
 $('marked-lines').addEventListener('click', () => { if (state.english) setFilter(true); });
@@ -726,6 +781,8 @@ $('jump-form').addEventListener('submit', event => {
 });
 $('new-files').addEventListener('click', () => {
   document.body.classList.remove('studying');
+  updateResumeCard();
+  $('study').classList.add('hidden');
   document.querySelector('.workspace').scrollIntoView({ behavior: 'smooth', block: 'center' });
   $('english-file').focus({ preventScroll: true });
   $('start-button').textContent = 'Çalışmaya dön →';
@@ -770,7 +827,13 @@ function moveWord(direction, extend = false) {
 
 document.addEventListener('keydown', event => {
   if ($('study').classList.contains('hidden') || ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName) || document.activeElement.isContentEditable || event.altKey || event.ctrlKey || event.metaKey) return;
-  if (event.key === '/') { event.preventDefault(); $('subtitle-search').focus(); return; }
+  if (event.key === '/') {
+    event.preventDefault();
+    const tools = document.querySelector('.study-tools');
+    if (tools) tools.open = true;
+    $('subtitle-search').focus();
+    return;
+  }
   if (['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].includes(event.key)) {
     event.preventDefault();
     if (event.repeat && ['ArrowDown', 'ArrowUp'].includes(event.key)) return;
@@ -802,6 +865,14 @@ function restoreSession() {
   $('upload-message').textContent = `Son çalışman hazır. ${state.current + 1}. satırdan devam edebilirsin.`;
   $('forget-session').classList.remove('hidden');
   syncStudyOptions();
+  updateResumeCard();
+}
+function updateResumeCard() {
+  const ready = Boolean(state.english?.length);
+  $('resume-card').classList.toggle('hidden', !ready);
+  if (!ready) return;
+  $('resume-filename').textContent = fileName;
+  $('resume-position').textContent = `${state.current + 1} / ${state.english.length}. cümle · ${fmt(state.english[state.current].start)} · ${state.visited.size} cümle gezildi`;
 }
 function adoptSavedStudy(saved) {
   state.rawCues = saved.rawCues || saved.cues;
@@ -836,6 +907,7 @@ $('forget-session').addEventListener('click', () => {
   $('english-name').textContent = 'Dosya seç veya buraya bırak';
   $('start-button').disabled = true;
   $('upload-message').textContent = 'Kayıt silindi. Yeni bir altyazı yükleyebilirsin.';
+  updateResumeCard();
 });
 window.addEventListener('pagehide', saveSession);
 function persistVocabulary() {
