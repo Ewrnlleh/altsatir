@@ -340,6 +340,10 @@ function renderTranscript() {
     phrase.addEventListener('click', () => {
       selectLine(index, false);
       state.phraseMode = !state.phraseMode;
+      if (state.phraseMode) {
+        clearTimeout(wordTranslationTimer);
+        state.selectedWord = null;
+      }
       renderWordSelection();
     });
     actions.append(listen, phrase);
