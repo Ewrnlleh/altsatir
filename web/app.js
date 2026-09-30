@@ -11,6 +11,38 @@ const state = {
 };
 let wordTranslationTimer = null;
 const $ = id => document.getElementById(id);
+const wordPattern = /[A-Za-z]+(?:['’-][A-Za-z]+)*/g;
+const normalizeWord = word => word.toLowerCase().replace(/’/g, "'");
+const idiomsByFirstWord = new Map();
+for (const [phrase, meaning] of globalThis.SUBTITLE_IDIOMS || []) {
+  const words = [...phrase.matchAll(wordPattern)].map(match => normalizeWord(match[0]));
+  if (!words.length) continue;
+  const candidates = idiomsByFirstWord.get(words[0]) || [];
+  candidates.push({ words, meaning, allowComma: phrase.includes(',') });
+  candidates.sort((a, b) => b.words.length - a.words.length);
+  idiomsByFirstWord.set(words[0], candidates);
+}
+
+function findIdiomMatches(text) {
+  const words = [...text.matchAll(wordPattern)];
+  const matches = [];
+  for (let i = 0; i < words.length;) {
+    const candidates = idiomsByFirstWord.get(normalizeWord(words[i][0])) || [];
+    const found = candidates.find(candidate => candidate.words.every((word, j) => {
+      const current = words[i + j];
+      if (!current || normalizeWord(current[0]) !== word) return false;
+      if (j === 0) return true;
+      const previous = words[i + j - 1];
+      const separator = text.slice(previous.index + previous[0].length, current.index);
+      return (candidate.allowComma ? /^[\s,-]+$/ : /^[\s-]+$/).test(separator);
+    }));
+    if (!found) { i++; continue; }
+    const last = words[i + found.words.length - 1];
+    matches.push({ startOffset: words[i].index, endOffset: last.index, end: last.index + last[0].length, meaning: found.meaning });
+    i += found.words.length;
+  }
+  return matches;
+}
 const fmt = seconds => {
   const n = Math.floor(seconds);
   return `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
@@ -52,7 +84,7 @@ async function handleFile(file) {
   try {
     const cues = parseSubtitles(await file.text());
     if (!cues.length) throw new Error('Dosyada okunabilir altyazı satırı bulunamadı.');
-    state.english = cues;
+    state.english = cues.map(cue => ({ ...cue, idioms: findIdiomMatches(cue.text) }));
     state.current = 0;
     state.visited.clear();
     state.expandedIndex = null;
@@ -249,7 +281,20 @@ function renderWordSelection() {
   const panel = row.querySelector('.word-meaning');
   panel.classList.remove('hidden');
   const result = state.translations.get(selected.text);
-  panel.textContent = `${selected.text} — ${result ? result.text : state.errors.has(selected.text) ? 'Çeviri alınamadı. Seçimi tekrar yap.' : 'Çevriliyor…'}`;
+  panel.textContent = selected.idiom
+    ? `${selected.text} — ${selected.idiom.meaning} · Deyim adayı`
+    : `${selected.text} — ${result ? result.text : state.errors.has(selected.text) ? 'Çeviri alınamadı. Seçimi tekrar yap.' : 'Çevriliyor…'}`;
+}
+
+function selectIdiom(index, offset, idiom) {
+  selectLine(index, false);
+  clearTimeout(wordTranslationTimer);
+  state.selectedWord = {
+    index, offset, anchorOffset: idiom.startOffset,
+    startOffset: idiom.startOffset, endOffset: idiom.endOffset,
+    text: state.english[index].text.slice(idiom.startOffset, idiom.end), idiom
+  };
+  renderWordSelection();
 }
 
 function selectWord(index, offset, text, translationDelay = 0, extend = false) {
@@ -275,20 +320,25 @@ function selectWord(index, offset, text, translationDelay = 0, extend = false) {
 
 function appendSelectableWords(line, text, index) {
   let end = 0;
+  const idioms = state.english[index].idioms;
   for (const match of text.matchAll(/[A-Za-z]+(?:['’-][A-Za-z]+)*/g)) {
     line.append(document.createTextNode(text.slice(end, match.index)));
     const word = document.createElement('button');
     word.type = 'button';
     word.className = 'subtitle-word';
+    const idiom = idioms.find(item => match.index >= item.startOffset && match.index <= item.endOffset);
+    if (idiom) word.classList.add('idiom-candidate');
     word.dataset.offset = match.index;
     word.textContent = match[0];
     word.setAttribute('aria-pressed', 'false');
-    word.setAttribute('aria-label', `${match[0]} kelimesinin Türkçe anlamı`);
+    word.setAttribute('aria-label', idiom ? `${text.slice(idiom.startOffset, idiom.end)} deyim adayının Türkçe anlamı` : `${match[0]} kelimesinin Türkçe anlamı`);
     word.addEventListener('click', event => {
       event.stopPropagation();
       if (state.phraseMode && state.selectedWord?.index === index) {
         state.phraseMode = false;
         selectWord(index, match.index, match[0], 0, true);
+      } else if (idiom && !event.shiftKey && !state.phraseMode) {
+        selectIdiom(index, match.index, idiom);
       } else {
         selectWord(index, match.index, match[0], 0, event.shiftKey);
       }
@@ -417,7 +467,7 @@ $('next-button').addEventListener('click', () => selectLine(state.current + 1));
 
 function speak() {
   const row = $('transcript').querySelector(`[data-index="${state.current}"]`);
-  if (row) speakText(state.english[state.current].text, row.querySelector('.inline-actions button:last-child'));
+  if (row) speakText(state.english[state.current].text, row.querySelector('.inline-actions button:first-child'));
 }
 
 function speakText(text, button) {

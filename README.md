@@ -10,6 +10,7 @@ Uygulama HTML, CSS ve JavaScript ile hazırlanmıştır. Derleme, hesap oluştur
 - Zaman bilgileriyle birlikte tüm altyazı satırlarını tek listede görüntüleme.
 - Önceki ve sonraki cümleye geçiş; seçili cümlenin Türkçe çevirisini otomatik açma.
 - Cümledeki bir kelimeye dokunarak kelimeyi vurgulama ve Türkçe karşılığını görme.
+- Altyazıdaki yaygın deyim adaylarını noktalı alt çizgiyle işaretleme; dokununca gözden geçirilmiş Türkçe anlamını çevrimdışı gösterme.
 - Tarayıcının seslendirme özelliğiyle İngilizce cümleleri dinleme.
 - Altyazı metninde arama ve belirli bir dakikaya atlama.
 - Açılan cümleleri otomatik sayma ve oturum içi ilerleme göstergesi.
@@ -43,6 +44,7 @@ Depoyu Vercel'e bağlarken **Root Directory** olarak proje kökünü (`.`) seçi
 2. **Çalışmaya başla** düğmesine basın. İlk cümle seçilir ve çevirisi otomatik açılır.
 3. **İlerle** ve **Önceki** düğmeleriyle cümleler arasında gezinin. Yeni cümle seçildiğinde onun çevirisi açılır.
 4. Bir kelimenin üzerine dokunarak Türkçe karşılığını görün. Birkaç kelime için **İfade seç** düğmesine, ardından ilk ve son kelimeye dokunun. Seçilen ifade birlikte çevrilir.
+   Noktalı alt çizgili bir deyim adayına dokunursanız bütün ifade seçilir ve Türkçe deyim anlamı hemen gösterilir.
 5. Bir satırın zamanına dokunarak o cümleye geçin; **Dinle** düğmesiyle cümleyi seslendirin.
 6. Arama alanıyla istediğiniz kelime veya cümleyi bulun. **Dakikaya git** alanına `12:30` veya `01:12:30` gibi bir zaman girin.
 
@@ -71,6 +73,12 @@ Metin alanlarında yazarken kısayollar çalışmaz. Bir düğme odaktayken Boş
 - Altyazı, kelime seçimi ve ilerleme kalıcı kaydedilmez. **Sayfa yenilendiğinde dosyayı yeniden yüklemek gerekir.** Yeni dosya yükleme veya çalışmayı yeniden başlatma, ilerlemeyi sıfırlar.
 - Yazı tipleri Google Fonts üzerinden yüklenir; yüklenemezse sistem yazı tipleri kullanılır.
 
+### Deyim verisi
+
+`web/idioms.js`, [baiango/english_idioms](https://github.com/baiango/english_idioms) listesindeki yaygın ifadelerden seçilmiş 91 deyim ve uygulama için gözden geçirilmiş Türkçe karşılıklarını içerir. Kaynak depo [Unlicense](https://github.com/baiango/english_idioms/blob/main/LICENSE.md) lisansıyla yayımlanmıştır. Kaynak listeyi bütünüyle eklemedik: depo sahibi bazı girdilerin hatalı veya uydurma olabileceğini belirtiyor.
+
+Eşleştirme, altyazı satırında deyimin sözcüklerinin aynı sırayla ve aynı biçimde geçmesine bakar. Çekim, araya giren sözcükler ve farklı deyim varyantları kaçabilir; aynı sözcükler düz anlamda kullanılmışsa işaretleme yanlış aday olabilir. Bu nedenle arayüz **deyim adayı** der. İşaretlenmeyen ifadeleri **İfade seç** ile çevirip cümle bağlamıyla birlikte değerlendirebilirsiniz.
+
 ## Proje yapısı
 
 ```text
@@ -81,6 +89,7 @@ pestil-app/
     ├── index.html   # Sayfa yapısı ve kontroller
     ├── styles.css   # Görsel tasarım ve mobil yerleşim
     ├── app.js       # Altyazı ayrıştırma, gezinme, çeviri ve kelime seçimi
+    ├── idioms.js    # Seçilmiş deyimler ve Türkçe anlamları
     └── favicon.svg  # Sekme simgesi
 ```
 
