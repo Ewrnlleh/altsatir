@@ -11,8 +11,8 @@ globalThis.StudyTools = {
   },
   contextMeaning(word, sentence) {
     const rules = {
-      bank: [[/river|stream|shore|water/i, 'nehir kıyısı'], [/money|account|deposit|loan/i, 'banka']],
-      fine: [[/pay|parking|speeding|ticket/i, 'para cezası'], [/\b(i am|i'm|feel|feeling|doing) fine\b/i, 'iyi']],
+      bank: [[/\b(river|stream) bank\b|\bbank of (the )?(river|stream)\b/i, 'nehir kıyısı'], [/money|account|deposit|loan/i, 'banka']],
+      fine: [[/\b(i am|i'm|feel|feeling|doing) fine\b/i, 'iyi'], [/\b(pay|paid|parking|speeding) (a )?fine\b/i, 'para cezası']],
       right: [[/turn|left|direction/i, 'sağ'], [/\b(you are|you're|that's|that is|was) right\b/i, 'haklı / doğru']],
       light: [[/switch|lamp|room|bulb/i, 'ışık'], [/bag|weight|heavy/i, 'hafif']],
       match: [[/football|tennis|game|team/i, 'maç'], [/fire|candle|strike/i, 'kibrit']],

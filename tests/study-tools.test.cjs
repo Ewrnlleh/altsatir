@@ -49,3 +49,14 @@ test('kelime için cümledeki ipuçları kullanılır; belirsizde anlam uydurulm
   assert.equal(c.StudyTools.contextMeaning('bank', 'I opened a bank account.'), 'banka');
   assert.equal(c.StudyTools.contextMeaning('bank', 'Look at that bank.'), null);
 });
+test('sonraki iki cümle hazırlanır ve hazır çeviriler tekrar istenmez', async () => {
+  const c = app();
+  vm.runInContext('state.english=[{text:"first",start:0,end:1},{text:"second",start:1,end:2},{text:"third",start:2,end:3},{text:"fourth",start:3,end:4}]; globalThis.calls=[];translateSentence=async text=>{calls.push(text);return {text:"TR "+text,source:"test"}};schedulePrefetch();', c);
+  await new Promise(resolve => setTimeout(resolve, 850));
+  assert.deepEqual(Array.from(c.calls), ['second', 'third']);
+  await vm.runInContext('ensureTranslation("second")', c);
+  assert.equal(c.calls.length, 2);
+  vm.runInContext('clearTimeout(saveTimer);clearTimeout(prefetchTimer);state.current=2;state.visited.add(2);saveSession();state.english=null;state.current=0;restoreSession();', c);
+  assert.equal(vm.runInContext('state.current', c), 2);
+  assert.equal(vm.runInContext('state.english.length', c), 4);
+});

@@ -13,7 +13,9 @@ Uygulama HTML, CSS ve JavaScript ile hazırlanmıştır. Derleme, hesap oluştur
 - Altyazıdaki yaygın deyim adaylarını noktalı alt çizgiyle işaretleme; dokununca gözden geçirilmiş Türkçe anlamını çevrimdışı gösterme.
 - Tarayıcının seslendirme özelliğiyle İngilizce cümleleri dinleme.
 - Altyazı metninde arama ve belirli bir dakikaya atlama.
-- Açılan cümleleri otomatik sayma ve oturum içi ilerleme göstergesi.
+- Açılan cümleleri otomatik sayma, son dosyayı ve kaldığın yeri tarayıcıda saklama.
+- Sonraki iki cümlenin çevirisini önceden hazırlama.
+- 12 çok anlamlı kelimede cümledeki ipuçlarına göre olası Türkçe anlam gösterme.
 - Mobil ekranlara uyumlu arayüz ve klavye kısayolları.
 - Çalışma sırasında yükleme alanını kapatan odaklı ekran, sabit gezinme çubuğu ve seçili satırda açılan işlemler.
 
@@ -70,15 +72,18 @@ Metin alanlarında yazarken kısayollar çalışmaz. Bir düğme odaktayken Boş
 - Altyazı dosyası tarayıcıda okunur; uygulama dosyanın tamamını bir sunucuya yüklemez.
 - Çeviri için önce tarayıcının `Translator` API'si kontrol edilir. İngilizce–Türkçe modeli kullanıma hazırsa yerel model kullanılır.
 - Yerel çeviri kullanılamazsa seçilen cümle veya kelime **MyMemory** hizmetine gönderilir. Uzun cümleler daha küçük parçalara ayrılır.
-- Alınan çeviriler aynı oturumda bellekte tutulur; aynı metin için gereksiz tekrar istekleri azaltılır.
-- Altyazı, kelime seçimi ve ilerleme kalıcı kaydedilmez. **Sayfa yenilendiğinde dosyayı yeniden yüklemek gerekir.** Yeni dosya yükleme veya çalışmayı yeniden başlatma, ilerlemeyi sıfırlar.
+- Alınan çeviriler bellekte tutulur; son 300 çeviri son çalışma kaydıyla birlikte tarayıcıda saklanır.
+- Son altyazı, kaldığın satır ve görülen satırlar `localStorage` içinde saklanır. Sayfa yenilendiğinde **Kaldığın yerden devam et** düğmesiyle dosyayı tekrar yüklemeden devam edebilirsin. Yeni dosya önceki kaydın yerini alır. **Kaydı sil** düğmesi yerel kaydı kaldırır. Tarayıcı verileri silinirse kayıt kaybolur; kayıt engellendiğinde veya depolama alanı dolduğunda uyarı gösterilir.
+- Seçili cümleye ek olarak sonraki iki cümle sırayla çevrilir. Dosya veya konum değişince eski hazırlık turu durur. Daha önce alınmış çeviriler yeniden istenmez.
 - Yazı tipleri Google Fonts üzerinden yüklenir; yüklenemezse sistem yazı tipleri kullanılır.
 
 ### Deyim verisi
 
-`web/idioms.js`, [baiango/english_idioms](https://github.com/baiango/english_idioms) listesindeki yaygın ifadelerden seçilmiş 91 deyim ve uygulama için gözden geçirilmiş Türkçe karşılıklarını içerir. Kaynak depo [Unlicense](https://github.com/baiango/english_idioms/blob/main/LICENSE.md) lisansıyla yayımlanmıştır. Kaynak listeyi bütünüyle eklemedik: depo sahibi bazı girdilerin hatalı veya uydurma olabileceğini belirtiyor.
+`web/idioms.js`, [baiango/english_idioms](https://github.com/baiango/english_idioms) listesinden seçilmiş 91 deyim ve uygulama için eklenmiş 5 yaygın fiil kalıbını içerir. Türkçe karşılıkları uygulama için hazırlanmıştır. Kaynak depo [Unlicense](https://github.com/baiango/english_idioms/blob/main/LICENSE.md) lisansıyla yayımlanmıştır. Kaynak listeyi bütünüyle eklemedik: depo sahibi bazı girdilerin hatalı veya uydurma olabileceğini belirtiyor.
 
-Eşleştirme, altyazı satırında deyimin sözcüklerinin aynı sırayla ve aynı biçimde geçmesine bakar. Çekim, araya giren sözcükler ve farklı deyim varyantları kaçabilir; aynı sözcükler düz anlamda kullanılmışsa işaretleme yanlış aday olabilir. Bu nedenle arayüz **deyim adayı** der. İşaretlenmeyen ifadeleri **İfade seç** ile çevirip cümle bağlamıyla birlikte değerlendirebilirsiniz.
+Eşleştirme, sözcük sırasını ve ilk fiilin desteklenen çekimlerini kullanır (`give up / gave up / giving up` gibi). Araya giren sözcükler, bazı çekimler ve farklı deyim varyantları kaçabilir; düz anlamdaki kullanımlar yanlış aday olabilir. Bu nedenle arayüz **deyim adayı** der. Ok tuşlarıyla bu kelimelere geldiğinde deyimin tamamının anlamı açılır.
+
+`web/study-tools.js`, 12 çok anlamlı kelime için cümledeki belirli ipuçlarından olası anlam seçer. Bu, bütün kelimeleri bağlama göre çözümleyen bir dil modeli değildir. Eşleşmeyen kelimelerde genel çeviri ile cümle çevirisi birlikte değerlendirilmelidir.
 
 ## Proje yapısı
 
@@ -91,12 +96,13 @@ pestil-app/
     ├── styles.css   # Görsel tasarım ve mobil yerleşim
     ├── app.js       # Altyazı ayrıştırma, gezinme, çeviri ve kelime seçimi
     ├── idioms.js    # Seçilmiş deyimler ve Türkçe anlamları
+    ├── study-tools.js # Kayıt doğrulama ve bağlam ipuçları
     └── favicon.svg  # Sekme simgesi
 ```
 
 ## Geliştirme ve kontrol
 
-Dosyalarda değişiklik yaptıktan sonra tarayıcıyı yenileyin. Projede paket yöneticisi, derleme adımı veya otomatik test paketi bulunmaz.
+Dosyalarda değişiklik yaptıktan sonra tarayıcıyı yenileyin. Paket kurulumu ve derleme gerekmez. Node.js ile işlev testleri çalıştırılabilir: `node --test tests/study-tools.test.cjs`. Testler kayıt geri yükleme, çeviri hazırlığı, dosya değişimindeki yanıtlar, deyim çekimleri ve bağlam ipuçlarını kontrol eder; tarayıcıda görsel kontrol yerine geçmez.
 
 Node.js kuruluysa JavaScript sözdizimini kontrol edebilirsiniz:
 
@@ -113,4 +119,4 @@ Arayüz değişikliklerinde örnek bir altyazıyla dosya yükleme, ileri/geri ge
 - **Dosya okunmuyorsa:** Dosyanın geçerli SRT/VTT zaman satırları içerdiğini kontrol edin. Yalnızca düz metin içeren dosyalar desteklenmez.
 - **Çeviri anlamı:** Otomatik çeviriler hatalı olabilir. Tek kelime çevirisi cümle bağlamını kullanmaz; bağlamdaki anlam için cümle çevirisini de inceleyin.
 - Uygulama video oynatmaz ve videoyla otomatik eşzamanlama yapmaz. Dakikaya atlama, yüklenen altyazının zamanlarını kullanır.
-- Türkçe altyazı yükleme, metin yapıştırma, altyazı dışa aktarma ve kalıcı çalışma geçmişi mevcut sürümde bulunmaz.
+- Türkçe altyazı yükleme, metin yapıştırma, altyazı dışa aktarma ve birden fazla dosya için çalışma arşivi mevcut sürümde bulunmaz. Yalnızca son çalışma saklanır.
