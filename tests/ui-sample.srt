@@ -1,0 +1,15 @@
+1
+00:00:01,000 --> 00:00:04,000
+We should break the ice before the meeting.
+
+2
+00:00:05,000 --> 00:00:08,000
+I opened a bank account yesterday.
+
+3
+00:00:09,000 --> 00:00:13,000
+This is a deliberately long sentence to check how the subtitle wraps on a narrow screen without hiding the navigation buttons or making the text difficult to read.
+
+4
+00:00:14,000 --> 00:00:17,000
+Never give up.

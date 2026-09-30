@@ -22,6 +22,36 @@ let loadVersion = 0;
 let fileName = '';
 let vocabulary = [];
 let readingSettings = { theme: 'light', fontSize: 17, lineHeight: 1.8 };
+const translationCacheKey = 'altsatir-translations-v1';
+const translationCache = new Map();
+let speechVersion = 0;
+function restoreTranslationCache() {
+  try {
+    const raw = localStorage.getItem(translationCacheKey);
+    if (!raw || raw.length > 1000000) return;
+    const entries = JSON.parse(raw);
+    if (!Array.isArray(entries)) return;
+    for (const entry of entries.slice(-2000)) {
+      if (Array.isArray(entry) && typeof entry[0] === 'string' && entry[0].length > 0 && entry[0].length <= 1000 && typeof entry[1]?.text === 'string' && entry[1].text.length > 0 && entry[1].text.length <= 10000) {
+        translationCache.set(entry[0], {text:entry[1].text,source:entry[1].source === 'device' ? 'device' : 'online'});
+      }
+    }
+  } catch { /* A malformed cache never blocks studying. */ }
+}
+function cacheTranslation(text, result) {
+  translationCache.delete(text);
+  translationCache.set(text, result);
+  while (translationCache.size > 2000) translationCache.delete(translationCache.keys().next().value);
+}
+function persistTranslationCache() {
+  let entries = [...translationCache];
+  let raw = JSON.stringify(entries);
+  while (raw.length > 500000 && entries.length) {
+    translationCache.delete(entries.shift()[0]);
+    raw = JSON.stringify(entries);
+  }
+  localStorage.setItem(translationCacheKey, raw);
+}
 const networkControllers = new Set();
 const translationQueue = [];
 let activeTranslations = 0;
@@ -50,6 +80,7 @@ function queueTranslation(task, version) {
 function saveSession() {
   if (!state.english) return;
   try {
+    persistTranslationCache();
     localStorage.setItem(StudyTools.sessionKey, JSON.stringify({ fileName, current: state.current, visited: [...state.visited],
       cues: state.english.map(({ start, end, text }) => ({ start, end, text })),
       rawCues: state.rawCues || state.english.map(({ start, end, text }) => ({ start, end, text })),
@@ -327,11 +358,17 @@ async function translateSentence(text) {
 
 function ensureTranslation(text) {
   if (state.translations.has(text)) return Promise.resolve(state.translations.get(text));
+  if (translationCache.has(text)) {
+    const result = translationCache.get(text);
+    cacheTranslation(text, result);
+    state.translations.set(text, result);
+    return Promise.resolve(result);
+  }
   if (state.inFlight.has(text)) return state.inFlight.get(text);
   state.errors.delete(text);
   const version = sessionVersion;
   const request = queueTranslation(() => translateSentence(text), version)
-    .then(result => { if (version === sessionVersion) { state.translations.set(text, result); scheduleSave(); } return result; })
+    .then(result => { if (version === sessionVersion) { state.translations.set(text, result); cacheTranslation(text, result); scheduleSave(); } return result; })
     .catch(error => { if (version === sessionVersion) state.errors.set(text, error); throw error; })
     .finally(() => {
       if (state.inFlight.get(text) === request) state.inFlight.delete(text);
@@ -490,7 +527,7 @@ function selectLine(index, scroll = true) {
 }
 function updateSelectedLine(index, scroll = true) {
   if (!state.english || index < 0 || index >= state.english.length) return;
-  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  stopSpeech();
   const previous = state.current;
   if (previous !== index) {
     clearTimeout(wordTranslationTimer);
@@ -581,6 +618,39 @@ function updateWordSelection() {
   save.disabled = exists || !meaning;
   save.addEventListener('click', () => addVocabulary(selected, meaning));
   panel.append(document.createElement('br'), save);
+  const listen = document.createElement('button');
+  listen.type = 'button';
+  listen.className = 'save-word';
+  listen.textContent = '▶ Seçimi dinle';
+  listen.addEventListener('click', () => speakText(selected.text, listen));
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'word-close';
+  close.textContent = '×';
+  close.setAttribute('aria-label', 'Kelime anlamını kapat');
+  close.addEventListener('click', () => { state.selectedWord = null; state.phraseMode = false; renderWordSelection(); });
+  panel.append(listen, close);
+  positionWordMeaning();
+}
+
+function positionWordMeaning() {
+  const selected = state.selectedWord;
+  if (!selected) return;
+  const list = $('transcript');
+  const row = list.querySelector(`[data-index="${selected.index}"]`);
+  const word = row?.querySelector(`[data-offset="${selected.offset}"]`);
+  const panel = row?.querySelector('.word-meaning');
+  if (!word?.getBoundingClientRect || !panel?.getBoundingClientRect) return;
+  const bounds = list.getBoundingClientRect();
+  const anchor = word.getBoundingClientRect();
+  const entry = row.getBoundingClientRect();
+  panel.style.maxHeight = `${Math.max(100, list.clientHeight - 20)}px`;
+  const box = panel.getBoundingClientRect();
+  const left = Math.max(bounds.left + 10, Math.min(anchor.left, bounds.right - box.width - 10));
+  const preferred = anchor.bottom + 8 + box.height <= bounds.bottom - 10 ? anchor.bottom + 8 : anchor.top - box.height - 8;
+  const top = Math.max(bounds.top + 10, Math.min(preferred, bounds.bottom - box.height - 10));
+  panel.style.left = `${left - entry.left}px`;
+  panel.style.top = `${top - entry.top}px`;
 }
 
 function selectIdiom(index, offset, idiom) {
@@ -797,17 +867,43 @@ function speak() {
 
 function speakText(text, button) {
   if (!('speechSynthesis' in window)) {
-    button.textContent = 'Seslendirme yok';
+    $('speech-status').textContent = 'Bu tarayıcı seslendirmeyi desteklemiyor.';
+    if (button) button.textContent = 'Seslendirme yok';
     return;
   }
-  speechSynthesis.cancel();
+  stopSpeech();
+  const version = speechVersion;
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.lang = 'en-US';
-  utterance.rate = 0.85;
+  const rate = Number($('speech-rate').value);
+  utterance.rate = [0.65,0.85,1,1.15].includes(rate) ? rate : 0.85;
   const voice = speechSynthesis.getVoices().find(item => item.lang.toLowerCase().startsWith('en'));
   if (voice) utterance.voice = voice;
+  $('stop-speech').disabled = false;
+  $('speech-status').textContent = 'Seslendiriliyor.';
+  const finish = () => {
+    if (version !== speechVersion) return;
+    $('stop-speech').disabled = true;
+    $('speech-status').textContent = 'Seslendirme tamamlandı.';
+  };
+  utterance.onend = finish;
+  utterance.onerror = () => {
+    if (version !== speechVersion) return;
+    $('stop-speech').disabled = true;
+    $('speech-status').textContent = 'Seslendirme başlatılamadı.';
+  };
   speechSynthesis.speak(utterance);
 }
+function stopSpeech() {
+  speechVersion++;
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  $('stop-speech').disabled = true;
+  $('speech-status').textContent = 'Seslendirme durduruldu.';
+}
+$('stop-speech').addEventListener('click', stopSpeech);
+$('speech-rate').addEventListener('change', stopSpeech);
+$('transcript').addEventListener('scroll', positionWordMeaning);
+window.addEventListener('resize', positionWordMeaning);
 
 function moveWord(direction, extend = false) {
   const cue = state.english?.[state.current];
@@ -834,6 +930,13 @@ document.addEventListener('keydown', event => {
     $('subtitle-search').focus();
     return;
   }
+  if (event.key === 'Escape') {
+    state.selectedWord = null;
+    state.phraseMode = false;
+    renderWordSelection();
+    stopSpeech();
+    return;
+  }
   if (['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].includes(event.key)) {
     event.preventDefault();
     if (event.repeat && ['ArrowDown', 'ArrowUp'].includes(event.key)) return;
@@ -847,7 +950,11 @@ document.addEventListener('keydown', event => {
 
 function restoreTranslations(saved) {
   for (const entry of Array.isArray(saved.translations) ? saved.translations.slice(-300) : []) {
-    if (Array.isArray(entry) && typeof entry[0] === 'string' && entry[0].length <= 1000 && typeof entry[1]?.text === 'string' && entry[1].text.length <= 10000) state.translations.set(entry[0], { text: entry[1].text, source: entry[1].source === 'device' ? 'device' : 'online' });
+    if (Array.isArray(entry) && typeof entry[0] === 'string' && entry[0].length <= 1000 && typeof entry[1]?.text === 'string' && entry[1].text.length <= 10000) {
+      const result = { text: entry[1].text, source: entry[1].source === 'device' ? 'device' : 'online' };
+      state.translations.set(entry[0], result);
+      cacheTranslation(entry[0], result);
+    }
   }
 }
 function restoreSession() {
@@ -895,10 +1002,11 @@ $('forget-session').addEventListener('click', () => {
   state.bookmarks.clear();
   state.visited.clear();
   $('transcript').replaceChildren();
-  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  stopSpeech();
   state.translations.clear();
   state.inFlight.clear();
-  try { localStorage.removeItem(StudyTools.sessionKey); } catch { /* Storage may be disabled. */ }
+  translationCache.clear();
+  try { localStorage.removeItem(StudyTools.sessionKey); localStorage.removeItem(translationCacheKey); } catch { /* Storage may be disabled. */ }
   document.body.classList.remove('studying');
   $('study').classList.add('hidden');
   $('forget-session').classList.add('hidden');
@@ -991,4 +1099,5 @@ window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener('change', (
 try { vocabulary = StudyTools.readVocabulary(localStorage); readingSettings = StudyTools.readSettings(localStorage); } catch { /* Use session defaults if storage is unavailable. */ }
 renderVocabulary();
 applyReadingSettings();
+restoreTranslationCache();
 restoreSession();
