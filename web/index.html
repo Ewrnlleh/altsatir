@@ -12,16 +12,17 @@
   <script defer src="./app.js"></script>
 </head>
 <body>
+  <a class="skip-link" href="#main-content">İçeriğe geç</a>
   <div class="app-shell">
     <header class="topbar">
-      <a class="brand" href="./" aria-label="AltSatır ana sayfa"><span class="brand-mark">a<span>·</span></span><span>altsatır</span></a>
+      <a class="brand" href="./index.html" aria-label="AltSatır ana sayfa"><span class="brand-mark">a<span>·</span></span><span>altsatır</span></a>
       <div class="topbar-right"><span class="language-pill"><span class="flag-dot">TR</span> Türkçe <span class="language-arrow">→</span> <span class="flag-dot en">EN</span> İngilizce</span></div>
     </header>
 
-    <main>
+    <main id="main-content" tabindex="-1">
       <section class="intro" aria-labelledby="page-title">
         <div class="eyebrow"><span class="eyebrow-line"></span> SENİN ÇALIŞMA ALANIN</div>
-        <h1 id="page-title">Altyazının tamamına<br><em>hızlıca göz at.</em></h1>
+        <h1 id="page-title">İzlemeden önce,<br><em>İngilizcesine hazırlan.</em></h1>
         <p>İngilizce altyazını ekle. Satırları tek yerde tara, kelime ara veya dakikaya atla. İlerledikçe Türkçe çeviri kendiliğinden açılır.</p>
       </section>
 
@@ -43,7 +44,7 @@
       </section>
 
       <section class="study hidden" id="study" aria-label="Çalışma ekranı">
-        <div class="study-topline"><div><span class="step-label">02 / ÇALIŞMA</span><h2>Cümle cümle ilerle</h2></div><button class="text-button" id="new-files" type="button">Dosyayı değiştir <span>↗</span></button></div>
+        <div class="study-topline"><div><span class="step-label">ÇALIŞMA ALANIN</span><h2>Cümle cümle ilerle</h2><p id="study-filename" class="study-filename"></p></div><button class="text-button" id="new-files" type="button">Dosya değiştir <span>↗</span></button></div>
         <div class="browse-tools">
           <label class="search-field"><span>Ara</span><input id="subtitle-search" type="search" placeholder="Altyazıda kelime veya cümle ara" autocomplete="off" /></label>
           <form class="jump-form" id="jump-form"><label for="jump-time">Dakikaya git</label><input id="jump-time" type="text" inputmode="numeric" placeholder="12:30" aria-describedby="jump-help" /><button type="submit">Git</button></form>
@@ -51,7 +52,7 @@
         <div class="study-nav"><button class="secondary-button" id="prev-button" type="button">← Önceki</button><div class="study-nav-progress"><strong id="current-position">1 / 1</strong><span id="progress-count">0 görüldü</span><div class="progress-track"><div id="progress-bar"></div></div></div><button class="primary-button" id="next-button" type="button">İlerle <span>→</span></button></div>
         <p class="browse-status" id="browse-status" role="status"></p><span class="visually-hidden" id="jump-help">Dakika:saniye veya saat:dakika:saniye yaz.</span>
         <div class="transcript" id="transcript" role="list" aria-label="Altyazı satırları"></div>
-        <p class="keyboard-hint">Altı çizili deyim adayına dokunarak Türkçe anlamını gör · Kelimeye dokun veya İfade seç ile iki kelime seç · Shift + ← → ifadeyi genişlet · ↑ ↓ cümle değiştir</p>
+        <details class="shortcut-help"><summary>Klavye ve seçim kısayolları</summary><p><kbd>←</kbd> <kbd>→</kbd> kelime · <kbd>↑</kbd> <kbd>↓</kbd> cümle · <kbd>Shift</kbd> + ok tuşlarıyla ifade seç · <kbd>Boşluk</kbd> dinle · <kbd>/</kbd> ara</p><p>Noktalı alt çizgili ifadeler deyim adayıdır. Dokunarak Türkçe anlamını görebilirsin. Birden fazla kelime için İfade seç düğmesini kullan.</p></details>
       </section>
     </main>
     <footer><span>altsatır © 2026</span><span>Bir cümle, bir adım.</span></footer>

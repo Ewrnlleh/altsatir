@@ -15,6 +15,7 @@ Uygulama HTML, CSS ve JavaScript ile hazırlanmıştır. Derleme, hesap oluştur
 - Altyazı metninde arama ve belirli bir dakikaya atlama.
 - Açılan cümleleri otomatik sayma ve oturum içi ilerleme göstergesi.
 - Mobil ekranlara uyumlu arayüz ve klavye kısayolları.
+- Çalışma sırasında yükleme alanını kapatan odaklı ekran, sabit gezinme çubuğu ve seçili satırda açılan işlemler.
 
 ## Çalıştırma
 

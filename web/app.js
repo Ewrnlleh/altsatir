@@ -85,6 +85,8 @@ async function handleFile(file) {
     const cues = parseSubtitles(await file.text());
     if (!cues.length) throw new Error('Dosyada okunabilir altyazı satırı bulunamadı.');
     state.english = cues.map(cue => ({ ...cue, idioms: findIdiomMatches(cue.text) }));
+    document.body.classList.remove('studying');
+    $('study-filename').textContent = file.name;
     state.current = 0;
     state.visited.clear();
     state.expandedIndex = null;
@@ -100,6 +102,7 @@ async function handleFile(file) {
     $('start-button').disabled = false;
   } catch (error) {
     state.english = null;
+    document.body.classList.remove('studying');
     $('study').classList.add('hidden');
     $('english-drop').classList.remove('ready');
     $('english-name').textContent = 'Dosya seç veya buraya bırak';
@@ -195,6 +198,12 @@ function updateProgress() {
   $('current-position').textContent = `${state.current + 1} / ${state.english.length}`;
   $('progress-count').textContent = `${state.visited.size} görüldü`;
   $('progress-bar').style.width = `${state.visited.size / state.english.length * 100}%`;
+  const progress = $('progress-bar').parentElement;
+  progress.setAttribute('role', 'progressbar');
+  progress.setAttribute('aria-label', 'Görülen altyazı satırları');
+  progress.setAttribute('aria-valuemin', '0');
+  progress.setAttribute('aria-valuemax', String(state.english.length));
+  progress.setAttribute('aria-valuenow', String(state.visited.size));
   $('prev-button').disabled = state.current === 0;
   $('next-button').disabled = state.current === state.english.length - 1;
 }
@@ -245,8 +254,10 @@ function selectLine(index, scroll = true) {
     row = $('transcript').querySelector(`[data-index="${index}"]`);
   } else {
     $('transcript').querySelector(`[data-index="${previous}"] .transcript-row`)?.classList.remove('active');
+    $('transcript').querySelector(`[data-index="${previous}"]`)?.classList.remove('is-current');
     if (previousExpanded !== null && previousExpanded !== index) renderInlineTranslation(previousExpanded);
     row.querySelector('.transcript-row').classList.add('active');
+    row.classList.add('is-current');
     row.querySelector('.transcript-mark').textContent = '✓';
     renderInlineTranslation(index);
     updateBrowseStatus();
@@ -358,6 +369,7 @@ function renderTranscript() {
   for (const { cue, index } of matches) {
     const row = document.createElement('div');
     row.className = 'transcript-entry';
+    if (index === state.current) row.classList.add('is-current');
     row.dataset.index = index;
     row.setAttribute('role', 'listitem');
     const button = document.createElement('div');
@@ -447,6 +459,7 @@ $('start-button').addEventListener('click', () => {
   state.selectedWord = null;
   state.phraseMode = false;
   $('study').classList.remove('hidden');
+  document.body.classList.add('studying');
   $('subtitle-search').value = '';
   $('jump-time').value = '';
   renderTranscript();
@@ -461,7 +474,11 @@ $('jump-form').addEventListener('submit', event => {
   if (seconds === null) { $('browse-status').textContent = 'Dakikayı 12:30 veya 01:12:30 biçiminde yaz.'; return; }
   jumpToTime(seconds);
 });
-$('new-files').addEventListener('click', () => document.querySelector('.workspace').scrollIntoView({ behavior: 'smooth' }));
+$('new-files').addEventListener('click', () => {
+  document.body.classList.remove('studying');
+  document.querySelector('.workspace').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  $('english-file').focus({ preventScroll: true });
+});
 $('prev-button').addEventListener('click', () => selectLine(state.current - 1));
 $('next-button').addEventListener('click', () => selectLine(state.current + 1));
 
