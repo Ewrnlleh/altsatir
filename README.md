@@ -1,0 +1,106 @@
+# AltSatır
+
+AltSatır, ana dili Türkçe olan kullanıcıların bir film veya diziyi izlemeden önce İngilizce altyazısına çalışmasını sağlayan bir web uygulamasıdır. İngilizce altyazıyı yükleyerek cümleleri tek listede okuyabilir, otomatik Türkçe çevirilerini görebilir ve seçtiğiniz kelimelerin anlamına bakabilirsiniz.
+
+Uygulama HTML, CSS ve JavaScript ile hazırlanmıştır. Derleme, hesap oluşturma, veritabanı veya uygulamaya ait bir arka uç sunucusu gerektirmez.
+
+## Özellikler
+
+- İngilizce **SRT ve VTT** dosyalarını seçerek veya sürükleyip bırakarak yükleme.
+- Zaman bilgileriyle birlikte tüm altyazı satırlarını tek listede görüntüleme.
+- Önceki ve sonraki cümleye geçiş; seçili cümlenin Türkçe çevirisini otomatik açma.
+- Cümledeki bir kelimeye dokunarak kelimeyi vurgulama ve Türkçe karşılığını görme.
+- Tarayıcının seslendirme özelliğiyle İngilizce cümleleri dinleme.
+- Altyazı metninde arama ve belirli bir dakikaya atlama.
+- Açılan cümleleri otomatik sayma ve oturum içi ilerleme göstergesi.
+- Mobil ekranlara uyumlu arayüz ve klavye kısayolları.
+
+## Çalıştırma
+
+### Dosyayı doğrudan açma
+
+Projedeki `web/index.html` dosyasını güncel bir tarayıcıyla açın. Temel kullanım için paket kurulumu gerekmez. Çevrimiçi çeviri, internet bağlantısına ve tarayıcının ağ isteklerine izin vermesine bağlıdır.
+
+### Yerel HTTP sunucusu
+
+Projeyi herhangi bir statik dosya sunucusuyla, `web` klasörünü kök dizin olarak kullanarak çalıştırabilirsiniz.
+
+**Python 3 kuruluysa**, proje ana klasöründe şu komutu çalıştırın:
+
+```sh
+python -m http.server 8765 --bind 127.0.0.1 --directory web
+```
+
+Ardından [yerel uygulamayı açın](http://127.0.0.1:8765/). Sunucuyu durdurmak için terminalde `Ctrl+C` kullanın. Python, yalnızca bu sunucu seçeneği için gereklidir.
+
+## Vercel'de yayınlama
+
+Depoyu Vercel'e bağlarken **Root Directory** olarak proje kökünü (`.`) seçin. Kök dizindeki `vercel.json`, statik yayın klasörünü `web` olarak ayarlar; paket kurulumu veya derleme komutu gerekmez. Yayınlanan sitenin ana adresi `web/index.html` dosyasını, `/styles.css`, `/app.js` ve `/favicon.svg` adresleri ise aynı klasördeki dosyaları sunar.
+
+## Kullanım
+
+1. İngilizce `.srt` veya `.vtt` dosyanızı yükleyin.
+2. **Çalışmaya başla** düğmesine basın. İlk cümle seçilir ve çevirisi otomatik açılır.
+3. **İlerle** ve **Önceki** düğmeleriyle cümleler arasında gezinin. Yeni cümle seçildiğinde onun çevirisi açılır.
+4. Bir kelimenin üzerine dokunarak Türkçe karşılığını görün. Birkaç kelime için **İfade seç** düğmesine, ardından ilk ve son kelimeye dokunun. Seçilen ifade birlikte çevrilir.
+5. Bir satırın zamanına dokunarak o cümleye geçin; **Dinle** düğmesiyle cümleyi seslendirin.
+6. Arama alanıyla istediğiniz kelime veya cümleyi bulun. **Dakikaya git** alanına `12:30` veya `01:12:30` gibi bir zaman girin.
+
+İlerleme, açılan benzersiz cümlelerin sayısını gösterir; öğrenme düzeyini ölçmez. Aynı cümleye tekrar dönmek sayacı artırmaz.
+
+### Klavye kısayolları
+
+| Tuş | İşlev |
+| --- | --- |
+| `→` | Seçili cümlede sonraki kelimenin Türkçe karşılığını açar. |
+| `←` | Seçili cümlede önceki kelimenin Türkçe karşılığını açar. |
+| `↓` | Sonraki cümleye geçer ve çevirisini açar. |
+| `↑` | Önceki cümleye geçer ve çevirisini açar. |
+| `Shift + → / ←` | Seçili kelimeden başlayarak ifadeyi genişletir veya daraltır. |
+| `/` | Arama alanına odaklanır. |
+| `Boşluk` | Seçili cümle listede görünüyorsa onu seslendirir. |
+
+Metin alanlarında yazarken kısayollar çalışmaz. Bir düğme odaktayken Boşluk tuşu o düğmenin normal davranışını kullanır.
+
+## Çeviri ve veri kullanımı
+
+- Altyazı dosyası tarayıcıda okunur; uygulama dosyanın tamamını bir sunucuya yüklemez.
+- Çeviri için önce tarayıcının `Translator` API'si kontrol edilir. İngilizce–Türkçe modeli kullanıma hazırsa yerel model kullanılır.
+- Yerel çeviri kullanılamazsa seçilen cümle veya kelime **MyMemory** hizmetine gönderilir. Uzun cümleler daha küçük parçalara ayrılır.
+- Alınan çeviriler aynı oturumda bellekte tutulur; aynı metin için gereksiz tekrar istekleri azaltılır.
+- Altyazı, kelime seçimi ve ilerleme kalıcı kaydedilmez. **Sayfa yenilendiğinde dosyayı yeniden yüklemek gerekir.** Yeni dosya yükleme veya çalışmayı yeniden başlatma, ilerlemeyi sıfırlar.
+- Yazı tipleri Google Fonts üzerinden yüklenir; yüklenemezse sistem yazı tipleri kullanılır.
+
+## Proje yapısı
+
+```text
+pestil-app/
+├── README.md
+├── vercel.json # Vercel statik yayın ayarları
+└── web/
+    ├── index.html   # Sayfa yapısı ve kontroller
+    ├── styles.css   # Görsel tasarım ve mobil yerleşim
+    ├── app.js       # Altyazı ayrıştırma, gezinme, çeviri ve kelime seçimi
+    └── favicon.svg  # Sekme simgesi
+```
+
+## Geliştirme ve kontrol
+
+Dosyalarda değişiklik yaptıktan sonra tarayıcıyı yenileyin. Projede paket yöneticisi, derleme adımı veya otomatik test paketi bulunmaz.
+
+Node.js kuruluysa JavaScript sözdizimini kontrol edebilirsiniz:
+
+```sh
+node --check web/app.js
+```
+
+Arayüz değişikliklerinde örnek bir altyazıyla dosya yükleme, ileri/geri gezinme, otomatik çeviri, kelime seçimi, arama ve dakikaya atlama akışlarını kontrol edin. Sözdizimi kontrolü tarayıcı davranışını doğrulamaz.
+
+## Sınırlar ve sorun giderme
+
+- **Çeviri gelmiyorsa:** İnternet bağlantısını kontrol edin ve cümleyi yeniden seçin. Cümle çevirisi başarısız olduğunda Google Çeviri bağlantısı da gösterilir. Kelime çevirisini tekrar denemek için kelimeye yeniden dokunun.
+- **Ses çıkmıyorsa:** Seslendirme desteği ve kullanılabilir İngilizce sesler tarayıcıya ve işletim sistemine bağlıdır.
+- **Dosya okunmuyorsa:** Dosyanın geçerli SRT/VTT zaman satırları içerdiğini kontrol edin. Yalnızca düz metin içeren dosyalar desteklenmez.
+- **Çeviri anlamı:** Otomatik çeviriler hatalı olabilir. Tek kelime çevirisi cümle bağlamını kullanmaz; bağlamdaki anlam için cümle çevirisini de inceleyin.
+- Uygulama video oynatmaz ve videoyla otomatik eşzamanlama yapmaz. Dakikaya atlama, yüklenen altyazının zamanlarını kullanır.
+- Türkçe altyazı yükleme, metin yapıştırma, altyazı dışa aktarma ve kalıcı çalışma geçmişi mevcut sürümde bulunmaz.

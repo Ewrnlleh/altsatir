@@ -4,10 +4,12 @@ const state = {
   visited: new Set(),
   expandedIndex: null,
   selectedWord: null,
+  phraseMode: false,
   translations: new Map(),
   inFlight: new Map(),
   errors: new Map()
 };
+let wordTranslationTimer = null;
 const $ = id => document.getElementById(id);
 const fmt = seconds => {
   const n = Math.floor(seconds);
@@ -55,6 +57,8 @@ async function handleFile(file) {
     state.visited.clear();
     state.expandedIndex = null;
     state.selectedWord = null;
+    state.phraseMode = false;
+    clearTimeout(wordTranslationTimer);
     state.translations.clear();
     state.errors.clear();
     $('study').classList.add('hidden');
@@ -193,7 +197,9 @@ function selectLine(index, scroll = true) {
   if ('speechSynthesis' in window) speechSynthesis.cancel();
   const previous = state.current;
   if (previous !== index) {
+    clearTimeout(wordTranslationTimer);
     state.selectedWord = null;
+    state.phraseMode = false;
     renderWordSelection();
   }
   const previousExpanded = state.expandedIndex;
@@ -220,24 +226,50 @@ function selectLine(index, scroll = true) {
 
 function renderWordSelection() {
   $('transcript').querySelectorAll('.subtitle-word[aria-pressed="true"]').forEach(button => button.setAttribute('aria-pressed', 'false'));
-  $('transcript').querySelectorAll('.word-meaning').forEach(panel => panel.classList.add('hidden'));
+  $('transcript').querySelectorAll('.word-meaning:not(.hidden)').forEach(panel => panel.classList.add('hidden'));
+  $('transcript').querySelectorAll('.phrase-select.is-active').forEach(button => {
+    button.classList.remove('is-active');
+    button.textContent = 'İfade seç';
+  });
+  if (state.phraseMode) {
+    const phraseButton = $('transcript').querySelector(`[data-index="${state.current}"] .phrase-select`);
+    if (phraseButton) {
+      phraseButton.classList.add('is-active');
+      phraseButton.textContent = 'İfade seçimini iptal et';
+    }
+  }
   const selected = state.selectedWord;
   if (!selected) return;
   const row = $('transcript').querySelector(`[data-index="${selected.index}"]`);
   if (!row) return;
-  row.querySelector(`[data-offset="${selected.offset}"]`)?.setAttribute('aria-pressed', 'true');
+  row.querySelectorAll('.subtitle-word').forEach(button => {
+    const offset = Number(button.dataset.offset);
+    if (offset >= selected.startOffset && offset <= selected.endOffset) button.setAttribute('aria-pressed', 'true');
+  });
   const panel = row.querySelector('.word-meaning');
   panel.classList.remove('hidden');
   const result = state.translations.get(selected.text);
-  panel.textContent = `${selected.text} — ${result ? result.text : state.errors.has(selected.text) ? 'Çeviri alınamadı. Kelimeye tekrar dokun.' : 'Çevriliyor…'}`;
+  panel.textContent = `${selected.text} — ${result ? result.text : state.errors.has(selected.text) ? 'Çeviri alınamadı. Seçimi tekrar yap.' : 'Çevriliyor…'}`;
 }
 
-function selectWord(index, offset, text) {
+function selectWord(index, offset, text, translationDelay = 0, extend = false) {
   selectLine(index, false);
-  const selected = { index, offset, text: text.replace(/’/g, "'") };
+  clearTimeout(wordTranslationTimer);
+  const anchorOffset = extend && state.selectedWord?.index === index ? state.selectedWord.anchorOffset : offset;
+  const startOffset = Math.min(anchorOffset, offset);
+  const endOffset = Math.max(anchorOffset, offset);
+  const cueText = state.english[index].text;
+  const words = [...cueText.matchAll(/[A-Za-z]+(?:['’-][A-Za-z]+)*/g)];
+  const lastWord = words.find(word => word.index === endOffset);
+  const selectedText = cueText.slice(startOffset, endOffset + (lastWord?.[0].length || text.length)).replace(/’/g, "'");
+  const selected = { index, offset, anchorOffset, startOffset, endOffset, text: selectedText };
   state.selectedWord = selected;
   const refresh = () => { if (state.selectedWord === selected) renderWordSelection(); };
-  ensureTranslation(selected.text).then(refresh).catch(refresh);
+  const translate = () => {
+    if (state.selectedWord === selected) ensureTranslation(selected.text).then(refresh).catch(refresh);
+  };
+  if (translationDelay) wordTranslationTimer = setTimeout(translate, translationDelay);
+  else translate();
   renderWordSelection();
 }
 
@@ -254,7 +286,12 @@ function appendSelectableWords(line, text, index) {
     word.setAttribute('aria-label', `${match[0]} kelimesinin Türkçe anlamı`);
     word.addEventListener('click', event => {
       event.stopPropagation();
-      selectWord(index, match.index, match[0]);
+      if (state.phraseMode && state.selectedWord?.index === index) {
+        state.phraseMode = false;
+        selectWord(index, match.index, match[0], 0, true);
+      } else {
+        selectWord(index, match.index, match[0], 0, event.shiftKey);
+      }
     });
     line.append(word);
     end = match.index + match[0].length;
@@ -296,7 +333,16 @@ function renderTranscript() {
     listen.textContent = '▶ Dinle';
     listen.setAttribute('aria-label', `${fmt(cue.start)} satırını dinle`);
     listen.addEventListener('click', () => speakText(cue.text, listen));
-    actions.append(listen);
+    const phrase = document.createElement('button');
+    phrase.type = 'button';
+    phrase.className = 'phrase-select';
+    phrase.textContent = 'İfade seç';
+    phrase.addEventListener('click', () => {
+      selectLine(index, false);
+      state.phraseMode = !state.phraseMode;
+      renderWordSelection();
+    });
+    actions.append(listen, phrase);
     const answer = document.createElement('p');
     answer.className = 'inline-translation hidden';
     answer.setAttribute('role', 'status');
@@ -345,6 +391,7 @@ $('start-button').addEventListener('click', () => {
   state.visited.clear();
   state.expandedIndex = null;
   state.selectedWord = null;
+  state.phraseMode = false;
   $('study').classList.remove('hidden');
   $('subtitle-search').value = '';
   $('jump-time').value = '';
@@ -383,10 +430,30 @@ function speakText(text, button) {
   speechSynthesis.speak(utterance);
 }
 
+function moveWord(direction, extend = false) {
+  const cue = state.english?.[state.current];
+  if (!cue) return;
+  const words = [...cue.text.matchAll(/[A-Za-z]+(?:['’-][A-Za-z]+)*/g)];
+  if (!words.length) return;
+  const selected = state.selectedWord;
+  const current = selected?.index === state.current ? words.findIndex(word => word.index === selected.offset) : -1;
+  const next = current < 0 ? (direction > 0 ? 0 : words.length - 1) : current + direction;
+  if (next < 0 || next >= words.length) return;
+  const word = words[next];
+  selectWord(state.current, word.index, word[0], 180, extend);
+  $('transcript').querySelector(`[data-index="${state.current}"] [data-offset="${word.index}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
 document.addEventListener('keydown', event => {
-  if ($('study').classList.contains('hidden') || ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+  if ($('study').classList.contains('hidden') || ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName) || document.activeElement.isContentEditable || event.altKey || event.ctrlKey || event.metaKey) return;
   if (event.key === '/') { event.preventDefault(); $('subtitle-search').focus(); return; }
-  if (event.key === 'ArrowRight') { event.preventDefault(); selectLine(state.current + 1); }
-  if (event.key === 'ArrowLeft') { event.preventDefault(); selectLine(state.current - 1); }
+  if (['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].includes(event.key)) {
+    event.preventDefault();
+    if (event.repeat && ['ArrowDown', 'ArrowUp'].includes(event.key)) return;
+    if (event.key === 'ArrowRight') moveWord(1, event.shiftKey);
+    if (event.key === 'ArrowLeft') moveWord(-1, event.shiftKey);
+    if (event.key === 'ArrowDown') selectLine(state.current + 1);
+    if (event.key === 'ArrowUp') selectLine(state.current - 1);
+  }
   if (event.code === 'Space' && document.activeElement.tagName !== 'BUTTON') { event.preventDefault(); speak(); }
 });
