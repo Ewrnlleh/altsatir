@@ -35,10 +35,11 @@ function schedulePrefetch() {
     prefetchBusy = true;
     const version = sessionVersion;
     const current = state.current;
+    const cues = state.english;
     try {
-      for (let i = current + 1; i <= Math.min(current + 2, state.english.length - 1); i++) {
+      for (let i = current + 1; i <= Math.min(current + 2, cues.length - 1); i++) {
         if (version !== sessionVersion || current !== state.current) break;
-        const text = state.english[i].text;
+        const text = cues[i].text;
         if (!state.translations.has(text) && !state.errors.has(text)) await ensureTranslation(text).catch(() => {});
       }
     } finally {
