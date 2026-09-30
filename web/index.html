@@ -21,7 +21,7 @@
       <section class="intro" aria-labelledby="page-title">
         <div class="eyebrow"><span class="eyebrow-line"></span> SENİN ÇALIŞMA ALANIN</div>
         <h1 id="page-title">Altyazının tamamına<br><em>hızlıca göz at.</em></h1>
-        <p>İngilizce altyazını ekle. Satırları tek yerde tara, kelime ara veya dakikaya atla. İstediğin cümleyi ayrıca çalış.</p>
+        <p>İngilizce altyazını ekle. Satırları tek yerde tara, kelime ara veya dakikaya atla. İlerledikçe Türkçe çeviri kendiliğinden açılır.</p>
       </section>
 
       <section class="workspace" aria-label="Altyazı çalışma alanı">
@@ -38,37 +38,19 @@
           </label>
         </div>
         <div class="upload-actions"><span id="upload-message" role="status">Dosyanı yüklediğinde çalışmaya başlayabilirsin.</span><button class="primary-button" id="start-button" type="button" disabled>Çalışmaya başla <span>↗</span></button></div>
-        <p class="privacy-note">Çeviri istediğinde yalnızca seçtiğin İngilizce cümle çevrimiçi çeviri hizmetine gönderilebilir.</p>
+        <p class="privacy-note">Çalışırken seçilen cümle ve dokunduğun kelime çeviri için çevrimiçi hizmete gönderilebilir.</p>
       </section>
 
       <section class="study hidden" id="study" aria-label="Çalışma ekranı">
-        <div class="study-topline"><div><span class="step-label">02 / ÇALIŞMA</span><h2>Altyazıya göz at</h2></div><button class="text-button" id="new-files" type="button">Dosyayı değiştir <span>↗</span></button></div>
+        <div class="study-topline"><div><span class="step-label">02 / ÇALIŞMA</span><h2>Cümle cümle ilerle</h2></div><button class="text-button" id="new-files" type="button">Dosyayı değiştir <span>↗</span></button></div>
         <div class="browse-tools">
           <label class="search-field"><span>Ara</span><input id="subtitle-search" type="search" placeholder="Altyazıda kelime veya cümle ara" autocomplete="off" /></label>
           <form class="jump-form" id="jump-form"><label for="jump-time">Dakikaya git</label><input id="jump-time" type="text" inputmode="numeric" placeholder="12:30" aria-describedby="jump-help" /><button type="submit">Git</button></form>
-          <div class="view-switch" aria-label="Görünüm"><button id="browse-view" type="button" aria-pressed="true">Tüm satırlar</button><button id="detail-view" type="button" aria-pressed="false">Cümle çalış</button></div>
         </div>
+        <div class="study-nav"><button class="secondary-button" id="prev-button" type="button">← Önceki</button><div class="study-nav-progress"><strong id="current-position">1 / 1</strong><span id="progress-count">0 görüldü</span><div class="progress-track"><div id="progress-bar"></div></div></div><button class="primary-button" id="next-button" type="button">İlerle <span>→</span></button></div>
         <p class="browse-status" id="browse-status" role="status"></p><span class="visually-hidden" id="jump-help">Dakika:saniye veya saat:dakika:saniye yaz.</span>
         <div class="transcript" id="transcript" role="list" aria-label="Altyazı satırları"></div>
-        <div class="study-layout hidden" id="study-layout">
-          <aside class="lesson-sidebar">
-            <div class="progress-title"><span>Görülen cümleler</span><strong id="progress-count">0 / 0</strong></div>
-            <div class="progress-track"><div id="progress-bar"></div></div>
-            <p>Bir cümleyi açtığında ilerlemen otomatik güncellenir.</p>
-            <div class="divider"></div>
-            <div class="sidebar-label">CÜMLELER</div>
-            <div class="sentence-list" id="sentence-list" role="list"></div>
-          </aside>
-          <div class="study-card">
-            <div class="card-meta"><span id="line-number">CÜMLE 01</span><span id="line-time">00:00</span></div>
-            <div class="card-section-label">İNGİLİZCE</div>
-            <p class="english-line" id="english-line"></p>
-            <button class="listen-button" id="listen-button" type="button"><span aria-hidden="true">▶</span> Cümleyi dinle</button>
-            <div class="translation-area" id="translation-area"><div class="translation-head"><span>TÜRKÇE ÇEVİRİ</span><button class="reveal-button" id="reveal-button" type="button" aria-expanded="false">Türkçeye çevir <span>↓</span></button></div><p class="turkish-line hidden" id="turkish-line" role="status"></p><p class="translation-note hidden" id="translation-note"></p><a class="translation-fallback hidden" id="translation-fallback" href="#" target="_blank" rel="noopener noreferrer">Google Çeviri'de aç ↗</a></div>
-            <div class="study-card-footer"><button class="secondary-button" id="prev-button" type="button">← Önceki</button><button class="secondary-button" id="next-button" type="button">İlerle →</button></div>
-          </div>
-        </div>
-        <p class="keyboard-hint">İpucu: Aramak için / · Cümle ekranında ← → ile gezin · Boşluk ile dinle · T ile çeviriyi aç</p>
+        <p class="keyboard-hint">Anlamını görmek için kelimeye dokun · ← → ile ilerle · / ile ara · Boşluk ile dinle</p>
       </section>
     </main>
     <footer><span>altsatır © 2026</span><span>Bir cümle, bir adım.</span></footer>
