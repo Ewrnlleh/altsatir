@@ -248,6 +248,7 @@ async function handleFile(file) {
     $('start-button').textContent = state.visited.size ? 'Kaldığın yerden devam et →' : 'Çalışmaya başla →';
     updateResumeCard();
     scheduleSave();
+    startStudy();
   } catch (error) {
     if (loading !== loadVersion) return;
     invalidateSession();
@@ -605,8 +606,8 @@ function updateWordSelection() {
   const contextual = StudyTools.contextMeaning(selected.text, state.english[selected.index].text);
   panel.textContent = selected.idiom
     ? `${selected.text} — ${selected.idiom.meaning} · Deyim adayı`
-    : contextual ? `${selected.text} — ${contextual} · Cümledeki ipuçlarına göre olası anlam`
-    : `${selected.text} — ${result ? result.text : state.errors.has(selected.text) ? navigatorIsOffline() ? 'İnternet bağlantısı yok.' : 'Çeviri hizmetinden yanıt alınamadı.' : 'Çevriliyor…'} · Bağlam için aşağıdaki cümle çevirisini incele.`;
+    : contextual ? `${selected.text} — ${contextual} · Bu cümledeki olası anlam`
+    : `${selected.text} — ${result ? result.text : state.errors.has(selected.text) ? navigatorIsOffline() ? 'İnternet bağlantısı yok.' : 'Çeviri alınamadı.' : 'Çevriliyor…'}`;
   const meaning = selected.idiom?.meaning || contextual || result?.text;
   if (!meaning && state.errors.has(selected.text)) {
     panel.append(createTranslationRetry(selected.text, () => { if (state.selectedWord === selected) renderWordSelection(); }));
@@ -615,7 +616,7 @@ function updateWordSelection() {
   save.type = 'button';
   save.className = 'save-word';
   const exists = vocabulary.some(entry => entry.term.toLowerCase() === selected.text.toLowerCase() && entry.sentence === state.english[selected.index].text);
-  save.textContent = exists ? '✓ Listemde' : '+ Kelime listeme ekle';
+  save.textContent = exists ? '✓ Kaydedildi' : '+ Kaydet';
   save.disabled = exists || !meaning;
   save.addEventListener('click', () => addVocabulary(selected, meaning));
   panel.append(document.createElement('br'), save);
@@ -756,7 +757,7 @@ function renderTranscript() {
     mark.className = 'transcript-mark';
     mark.textContent = state.visited.has(index) ? '✓' : '↗';
     button.append(time, line, mark);
-    button.addEventListener('click', () => selectLine(index));
+    button.addEventListener('click', () => selectLine(index, false));
     const actions = document.createElement('div');
     actions.className = 'inline-actions';
     const listen = document.createElement('button');
@@ -783,7 +784,13 @@ function renderTranscript() {
     bookmark.textContent = isBookmarked(cue) ? '★ İşaretli' : '☆ Sonra bak';
     bookmark.setAttribute('aria-pressed', String(Boolean(isBookmarked(cue))));
     bookmark.addEventListener('click', () => toggleBookmark(index));
-    actions.append(listen, phrase, bookmark);
+    const more = document.createElement('details');
+    more.className = 'row-more';
+    const summary = document.createElement('summary');
+    summary.textContent = 'Diğer';
+    summary.setAttribute('aria-label', 'İfade seçimi ve cümle işaretleme');
+    more.append(summary, phrase, bookmark);
+    actions.append(listen, more);
     const answer = document.createElement('p');
     answer.className = 'inline-translation hidden';
     answer.setAttribute('role', 'status');
@@ -827,7 +834,7 @@ function jumpToTime(seconds) {
   $('browse-status').textContent = `${fmt(seconds)} için en yakın satır: ${fmt(state.english[state.current].start)}`;
 }
 
-$('start-button').addEventListener('click', () => {
+function startStudy() {
   if (!state.english?.length) return;
   state.expandedIndex = null;
   state.selectedWord = null;
@@ -837,10 +844,11 @@ $('start-button').addEventListener('click', () => {
   $('subtitle-search').value = '';
   $('jump-time').value = '';
   renderTranscript();
-  selectLine(state.current, false);
-  $('study').scrollIntoView({ behavior: 'smooth', block: 'start' });
-});
-$('resume-button').addEventListener('click', () => $('start-button').click());
+  selectLine(state.current);
+  $('study').scrollIntoView({ block: 'start' });
+}
+$('start-button').addEventListener('click', startStudy);
+$('resume-button').addEventListener('click', startStudy);
 $('subtitle-search').addEventListener('input', () => { if (state.english) { renderTranscript(); updateProgress(); } });
 $('all-lines').addEventListener('click', () => { if (state.english) setFilter(false); });
 $('marked-lines').addEventListener('click', () => { if (state.english) setFilter(true); });
@@ -981,6 +989,7 @@ function restoreSession() {
 function updateResumeCard() {
   const ready = Boolean(state.english?.length);
   $('resume-card').classList.toggle('hidden', !ready);
+  document.body.classList.toggle('has-resume', ready);
   if (!ready) return;
   $('resume-filename').textContent = fileName;
   $('resume-position').textContent = `${state.current + 1} / ${state.english.length}. cümle · ${fmt(state.english[state.current].start)} · ${state.visited.size} cümle gezildi`;

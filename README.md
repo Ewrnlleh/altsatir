@@ -50,14 +50,14 @@ Depoyu Vercel'e bağlarken **Root Directory** olarak proje kökünü (`.`) seçi
 ## Kullanım
 
 1. İngilizce `.srt` veya `.vtt` dosyanızı yükleyin.
-2. **Çalışmaya başla** düğmesine basın. İlk cümle seçilir ve çevirisi otomatik açılır.
+2. Dosya yüklenince çalışma otomatik başlar. Önceki kayda **Kaldığın yerden devam et** ile dönülebilir.
 3. **İlerle** ve **Önceki** düğmeleriyle cümleler arasında gezinin. Yeni cümle seçildiğinde onun çevirisi açılır.
-4. Bir kelimenin üzerine dokunarak Türkçe karşılığını görün. Birkaç kelime için **İfade seç** düğmesine, ardından ilk ve son kelimeye dokunun. Seçilen ifade birlikte çevrilir.
+4. Bir kelimenin üzerine dokunarak Türkçe karşılığını görün. Birkaç kelime için **Diğer → İfade seç** düğmesine, ardından ilk ve son kelimeye dokunun. Seçilen ifade birlikte çevrilir.
    Noktalı alt çizgili bir deyim adayına dokunursanız bütün ifade seçilir ve Türkçe deyim anlamı hemen gösterilir.
 5. Bir satırın zamanına dokunarak o cümleye geçin; **Dinle** düğmesiyle cümleyi seslendirin.
 6. Arama alanıyla istediğiniz kelime veya cümleyi bulun. **Dakikaya git** alanına `12:30` veya `01:12:30` gibi bir zaman girin.
-7. Anlamadığınız cümlede **Sonra bak** düğmesine dokunun. **İşaretliler** filtresiyle bu cümleleri görüntüleyin. İleri/geri düğmeleri ve yukarı/aşağı okları filtredeki cümleler arasında gezer.
-8. Kelime veya ifade anlamı açıldığında **Kelime listeme ekle** düğmesiyle kaydedin. **Kelime listem** bölümünde kayıtları arayabilir veya kaldırabilirsiniz. Çeviri henüz alınmadıysa ekleme düğmesi bekler.
+7. Anlamadığınız cümlede **Diğer → Sonra bak** düğmesine dokunun. **Ara ve ayarlar → İşaretliler** filtresiyle bu cümleleri görüntüleyin. İleri/geri düğmeleri ve yukarı/aşağı okları filtredeki cümleler arasında gezer.
+8. Kelime veya ifade anlamı açıldığında **Kaydet** düğmesiyle kaydedin. **Kelime listem** bölümünde kayıtları arayabilir veya kaldırabilirsiniz. Çeviri henüz alınmadıysa ekleme düğmesi bekler.
 9. **Bölünmüş cümleleri birleştir** seçeneğini kapatıp orijinal satırlara dönebilirsiniz. **Okuma ayarları** bölümünden tema, yazı boyutu ve satır aralığını değiştirin.
 
 İlerleme, açılan benzersiz cümlelerin sayısını gösterir; öğrenme düzeyini ölçmez. Aynı cümleye tekrar dönmek sayacı artırmaz.
