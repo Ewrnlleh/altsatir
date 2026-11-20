@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="referrer" content="no-referrer" />
-  <meta name="theme-color" content="#f7f5ef" />
-  <meta name="description" content="İngilizce altyazı yükle, cümleleri dinle ve Türkçe çevirileriyle kendi hızında çalış." />
-  <title>AltSatır — Altyazıyla İngilizce çalış</title>
+  <meta name="theme-color" content="#f6f5f0" />
+  <meta name="description" content="Dizi ve film altyazılarıyla İngilizce öğren: çift altyazı, deyim ve konuşma dili algılama, aktif hatırlama ve aralıklı tekrar." />
+  <title>AltSatır — Dizi ve film altyazılarıyla İngilizce öğren</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="stylesheet" href="./styles.css" />
   <script defer src="./idioms.js"></script>
@@ -17,56 +17,381 @@
   <a class="skip-link" href="#main-content">İçeriğe geç</a>
   <div class="app-shell">
     <header class="topbar">
-      <a class="brand" href="./index.html" aria-label="AltSatır ana sayfa"><span class="brand-mark">a<span>·</span></span><span>altsatır</span></a>
+      <a class="brand" href="./index.html" aria-label="AltSatır ana sayfa">
+        <span class="brand-mark">a<span>·</span></span>
+        <span>altsatır</span>
+      </a>
+      <div class="topbar-actions">
+        <button class="icon-pill" id="quick-theme-toggle" type="button" aria-label="Temayı değiştir" title="Temayı değiştir (Açık / Sepya / Koyu)">◐ Tema</button>
+        <button class="icon-pill" id="topbar-vocab-button" type="button">
+          <span>Kelime listem</span>
+          <span class="badge" id="topbar-vocab-count">0</span>
+          <span class="due-dot hidden" id="topbar-due-dot" title="Tekrar zamanı gelen kelimeler var"></span>
+        </button>
+      </div>
     </header>
 
     <main id="main-content" tabindex="-1">
       <section class="intro" aria-labelledby="page-title">
-        <h1 id="page-title">Altyazını ekle, çalış.</h1>
-        <p>Cümleleri oku, kelimelere dokun. Türkçe çeviri otomatik açılır.</p>
+        <p class="eyebrow"><span class="eyebrow-line"></span>ALTYAZIDAN DOĞAL İNGİLİZCE</p>
+        <h1 id="page-title">İzlemeden önce sahneyi çöz, <em>izlerken yakala.</em></h1>
+        <p>Dizi veya film altyazını ekle; deyimleri, günlük konuşma kısaltmalarını ve cümleleri sesli dinleyerek çalış. İstersen Türkçe altyazıyı da eşleştirip çevrimdışı incele.</p>
       </section>
 
-      <section class="resume-card hidden" id="resume-card" aria-label="Son çalışman"><div><span class="step-label">SON ÇALIŞMAN</span><h2 id="resume-filename"></h2><p id="resume-position"></p></div><button class="primary-button" id="resume-button" type="button">Kaldığın yerden devam et →</button></section>
+      <section class="resume-card hidden" id="resume-card" aria-label="Son çalışman">
+        <div class="resume-copy">
+          <span class="step-label">KALDIĞIN ÇALIŞMA</span>
+          <h2 id="resume-filename"></h2>
+          <p id="resume-position"></p>
+          <div class="resume-progress-track" aria-hidden="true"><div id="resume-progress-bar"></div></div>
+        </div>
+        <div class="resume-actions">
+          <button class="primary-button" id="resume-button" type="button">Kaldığın yerden devam et →</button>
+          <button class="text-button hidden" id="forget-session" type="button">Kaydı sil</button>
+        </div>
+      </section>
+
       <section class="workspace" aria-label="Altyazı çalışma alanı">
-        <div class="workspace-head">
-          <div><h2>İngilizce altyazı</h2></div>
-          <p>SRT veya VTT</p>
+        <div class="source-tabs" role="tablist" aria-label="Başlangıç yöntemi">
+          <button class="source-tab is-active" id="tab-upload" type="button" role="tab" aria-selected="true" aria-controls="panel-upload">Dosya yükle (.srt / .vtt)</button>
+          <button class="source-tab" id="tab-paste" type="button" role="tab" aria-selected="false" aria-controls="panel-paste">Metin yapıştır</button>
+          <button class="source-tab" id="tab-sample" type="button" role="tab" aria-selected="false" aria-controls="panel-sample">Örnek sahneyle dene</button>
         </div>
-        <div class="upload-grid">
-          <label class="upload-card" id="english-drop" for="english-file">
-            <input id="english-file" type="file" accept=".srt,.vtt,text/plain,text/vtt" />
-            <span class="upload-icon" aria-hidden="true">EN</span>
-            <span class="upload-copy"><strong>İngilizce altyazı</strong><span id="english-name">Dosya seç veya buraya bırak</span></span>
-            <span class="upload-plus" aria-hidden="true">+</span>
-          </label>
+
+        <div class="source-panel" id="panel-upload" role="tabpanel" aria-labelledby="tab-upload">
+          <div class="workspace-head">
+            <div>
+              <h2>Altyazı dosyalarını seç</h2>
+            </div>
+            <p>SRT veya VTT · Dosyan tarayıcında kalır</p>
+          </div>
+          <div class="upload-grid">
+            <label class="upload-card" id="english-drop" for="english-file">
+              <input id="english-file" type="file" accept=".srt,.vtt,text/plain,text/vtt" />
+              <span class="upload-icon" aria-hidden="true">EN</span>
+              <span class="upload-copy">
+                <strong>İngilizce altyazı (zorunlu)</strong>
+                <span id="english-name">Dosya seç veya buraya sürükle</span>
+              </span>
+              <span class="upload-plus" aria-hidden="true">+</span>
+            </label>
+
+            <div class="upload-card-wrap">
+              <label class="upload-card upload-card-secondary" id="turkish-drop" for="turkish-file">
+                <input id="turkish-file" type="file" accept=".srt,.vtt,text/plain,text/vtt" />
+                <span class="upload-icon tr" aria-hidden="true">TR</span>
+                <span class="upload-copy">
+                  <strong>Türkçe altyazı (isteğe bağlı)</strong>
+                  <span id="turkish-name">Çevrimdışı eşleştirme için TR altyazı ekle</span>
+                </span>
+                <span class="upload-plus" aria-hidden="true">+</span>
+              </label>
+              <button class="clear-tr-button hidden" id="clear-turkish" type="button" aria-label="Türkçe altyazıyı kaldır">×</button>
+            </div>
+          </div>
+          <div class="upload-actions">
+            <span id="upload-message" role="status">Dosyanı yüklediğinde çalışma otomatik başlar.</span>
+            <button class="primary-button" id="start-button" type="button" disabled>Çalışmaya başla <span>↗</span></button>
+          </div>
         </div>
-        <div class="upload-actions"><span id="upload-message" role="status">Dosyanı yüklediğinde çalışmaya başlayabilirsin.</span><button class="primary-button" id="start-button" type="button" disabled>Çalışmaya başla <span>↗</span></button></div>
-        <p class="privacy-note" id="save-status">Son dosyan ve ilerlemen bu tarayıcıda kaydedilir. Seçtiğin kelime, seçili satır ve sonraki iki satır çeviri hizmetine gönderilebilir.</p>
-        <button class="text-button hidden" id="forget-session" type="button">Kaydı sil</button>
+
+        <div class="source-panel hidden" id="panel-paste" role="tabpanel" aria-labelledby="tab-paste">
+          <div class="workspace-head">
+            <div>
+              <h2>Diyalog, SRT veya düz metin yapıştır</h2>
+            </div>
+            <p>Otomatik cümlelere ayrılır</p>
+          </div>
+          <div class="paste-fields">
+            <label class="paste-title-label">
+              <span>Başlık (isteğe bağlı)</span>
+              <input id="paste-title" type="text" maxlength="120" placeholder="Örn. Severance S01E01 açılış sahnesi" autocomplete="off" />
+            </label>
+            <label class="paste-body-label">
+              <span>İngilizce metin veya SRT/VTT içeriği</span>
+              <textarea id="paste-input" rows="7" placeholder="İngilizce altyazı bloklarını ya da düz konuşma metnini buraya yapıştır..."></textarea>
+            </label>
+          </div>
+          <div class="upload-actions">
+            <span id="paste-message" role="status">Zaman kodu içermeyen düz metinleri de cümlelere bölerek çalışabilirsin.</span>
+            <button class="primary-button" id="paste-start" type="button">Metinle çalışmaya başla →</button>
+          </div>
+        </div>
+
+        <div class="source-panel hidden" id="panel-sample" role="tabpanel" aria-labelledby="tab-sample">
+          <div class="sample-box">
+            <div class="sample-info">
+              <span class="step-label">HAZIR DENEME SAHNESİ · 16 SATIR</span>
+              <h3>Kahve Dükkanında Buluşma</h3>
+              <p>İçinde günlük konuşma kısaltmaları (<code>gonna</code>, <code>wanna</code>, <code>dunno</code>), deyimler (<code>break the ice</code>, <code>piece of cake</code>), fiil kalıpları ve çok anlamlı kelimeler (<code>bank</code>, <code>fine</code>, <code>watch</code>) bulunan kısa bir sahneyle tüm özellikleri anında dene.</p>
+              <label class="sample-checkbox">
+                <input id="sample-with-tr" type="checkbox" checked />
+                <span>Örnek Türkçe altyazıyı da eşleştir (tamamen çevrimdışı)</span>
+              </label>
+            </div>
+            <button class="primary-button" id="load-sample" type="button">Örnek sahneyi aç →</button>
+          </div>
+        </div>
+
+        <p class="privacy-note" id="save-status">Son dosyan ve ilerlemen bu tarayıcıda kaydedilir. Türkçe altyazı eklemediğin satırlarda yalnızca seçtiğin kelime veya cümle çeviri servisine gönderilebilir.</p>
       </section>
 
       <section class="study hidden" id="study" aria-label="Çalışma ekranı">
-        <div class="study-topline"><h2 id="study-filename" class="study-filename"></h2><button class="text-button" id="new-files" type="button">Dosya değiştir</button></div>
-        <details class="study-tools"><summary>Ara ve ayarlar</summary>
-        <div class="browse-tools">
-          <label class="search-field"><span>Ara</span><input id="subtitle-search" type="search" placeholder="Altyazıda kelime veya cümle ara" autocomplete="off" /></label>
-          <form class="jump-form" id="jump-form"><label for="jump-time">Dakikaya git</label><input id="jump-time" type="text" inputmode="numeric" placeholder="12:30" aria-describedby="jump-help" /><button type="submit">Git</button></form>
+        <header class="study-topline">
+          <div class="study-title-group">
+            <button class="text-button" id="new-files" type="button">← Dosya değiştir</button>
+            <div class="study-file-meta">
+              <h2 id="study-filename" class="study-filename"></h2>
+              <p id="study-meta" class="study-meta"></p>
+            </div>
+          </div>
+          <div class="study-header-actions">
+            <button class="tool-chip" id="open-insights" type="button">
+              <span>Bölüm özeti</span>
+              <span class="badge" id="insights-count">0</span>
+            </button>
+            <button class="tool-chip" id="open-vocab" type="button">
+              <span>Kelime listem</span>
+              <span class="badge" id="study-vocab-count">0</span>
+            </button>
+            <button class="tool-chip" id="toggle-settings" type="button" aria-expanded="false" aria-controls="settings-panel">⚙ Ayarlar</button>
+            <button class="tool-chip icon-only" id="open-shortcuts" type="button" aria-label="Klavye kısayolları" title="Klavye kısayolları (?)">?</button>
+          </div>
+        </header>
+
+        <div class="study-controls">
+          <div class="browse-tools">
+            <label class="search-field">
+              <span class="visually-hidden">Altyazıda ara</span>
+              <input id="subtitle-search" type="search" placeholder="Kelime veya ifade ara (/)" autocomplete="off" />
+              <button class="clear-search hidden" id="clear-search" type="button" aria-label="Aramayı temizle">×</button>
+            </label>
+            <form class="jump-form" id="jump-form">
+              <label for="jump-time" class="visually-hidden">Dakikaya git</label>
+              <input id="jump-time" type="text" inputmode="numeric" placeholder="12:30" aria-describedby="jump-help" />
+              <button type="submit">Git</button>
+            </form>
+          </div>
+
+          <div class="control-pills">
+            <div class="filter-tabs" role="group" aria-label="Altyazı filtresi">
+              <button id="all-lines" type="button" aria-pressed="true">Tümü</button>
+              <button id="marked-lines" type="button" aria-pressed="false">★ İşaretli <span id="marked-count">0</span></button>
+              <button id="idiom-lines" type="button" aria-pressed="false">✦ Kalıplar <span id="idiom-count">0</span></button>
+            </div>
+            <button class="mode-toggle" id="recall-toggle" type="button" aria-pressed="false" title="Çeviriyi gizle, önce kendin tahmin et (T)">🎯 Kendini dene</button>
+            <button class="mode-toggle" id="autospeak-toggle" type="button" aria-pressed="false" title="Yeni cümleye geçince otomatik seslendir">🔊 Oto-oku</button>
+          </div>
         </div>
-        <div class="study-options">
-          <label class="speech-speed">Dinleme hızı<select id="speech-rate"><option value="0.65">0,65×</option><option value="0.85" selected>0,85×</option><option value="1">1×</option><option value="1.15">1,15×</option></select></label>
-          <div class="filter-tabs" role="group" aria-label="Altyazı filtresi"><button id="all-lines" type="button" aria-pressed="true">Tüm cümleler</button><button id="marked-lines" type="button" aria-pressed="false">İşaretliler <span id="marked-count">0</span></button></div>
-          <label class="combine-option"><input id="combine-sentences" type="checkbox" checked /> Bölünmüş cümleleri birleştir</label>
-          <details class="reading-settings"><summary>Okuma ayarları</summary><div class="settings-content"><label>Tema<select id="reading-theme"><option value="light">Açık</option><option value="dark">Koyu</option><option value="system">Sistem</option></select></label><label for="reading-size">Yazı boyutu <output id="reading-size-value">17 px</output></label><input id="reading-size" type="range" min="14" max="24" value="17" /><label>Satır aralığı<select id="reading-spacing"><option value="1.6">Sık</option><option value="1.8" selected>Normal</option><option value="2.2">Geniş</option></select></label><p id="settings-status" role="status"></p></div></details>
+
+        <div class="tr-sync-bar hidden" id="tr-sync-bar" role="region" aria-label="Türkçe altyazı eşleme ayarı">
+          <div class="tr-sync-info">
+            <span class="tr-badge">TR Altyazı</span>
+            <span id="tr-sync-filename"></span>
+          </div>
+          <div class="tr-sync-controls">
+            <span class="tr-sync-label">Senkron:</span>
+            <button class="sync-step" id="tr-offset-minus" type="button">-0.5 sn</button>
+            <output id="tr-offset-value">0.0 sn</output>
+            <button class="sync-step" id="tr-offset-plus" type="button">+0.5 sn</button>
+            <button class="text-link" id="tr-remove-button" type="button">Kaldır</button>
+          </div>
         </div>
-        </details>
-        <div class="study-nav"><button class="secondary-button" id="prev-button" type="button">← Önceki</button><div class="study-nav-progress"><strong id="current-position">1 / 1</strong><span id="progress-count">0 görüldü</span><div class="progress-track"><div id="progress-bar"></div></div></div><button class="primary-button" id="next-button" type="button">İlerle <span>→</span></button></div>
-        <div class="speech-toolbar"><button class="secondary-button" id="stop-speech" type="button" disabled>■ Sesi durdur</button><span id="speech-status" role="status" class="visually-hidden"></span></div>
-        <p class="browse-status" id="browse-status" role="status"></p><span class="visually-hidden" id="jump-help">Dakika:saniye veya saat:dakika:saniye yaz.</span>
+
+        <section class="settings-panel hidden" id="settings-panel" aria-label="Okuma ve ses ayarları">
+          <div class="settings-grid">
+            <label>
+              <span>Tema</span>
+              <select id="reading-theme">
+                <option value="light">Açık</option>
+                <option value="sepia">Sepya</option>
+                <option value="dark">Koyu</option>
+                <option value="system">Sistem</option>
+              </select>
+            </label>
+            <label for="reading-size">
+              <span>Yazı boyutu <output id="reading-size-value">17 px</output></span>
+              <input id="reading-size" type="range" min="14" max="24" value="17" />
+            </label>
+            <label>
+              <span>Satır aralığı</span>
+              <select id="reading-spacing">
+                <option value="1.6">Sık</option>
+                <option value="1.8" selected>Normal</option>
+                <option value="2.2">Geniş</option>
+              </select>
+            </label>
+            <label>
+              <span>Dinleme hızı</span>
+              <select id="speech-rate">
+                <option value="0.65">0,65×</option>
+                <option value="0.85" selected>0,85×</option>
+                <option value="1">1×</option>
+                <option value="1.15">1,15×</option>
+              </select>
+            </label>
+            <label>
+              <span>İngilizce ses</span>
+              <select id="speech-voice">
+                <option value="">Otomatik en iyi ses</option>
+              </select>
+            </label>
+            <div class="settings-checks">
+              <label class="combine-option">
+                <input id="combine-sentences" type="checkbox" checked />
+                <span>Bölünmüş cümleleri birleştir</span>
+              </label>
+              <label class="study-tr-upload">
+                <input id="study-tr-file" type="file" accept=".srt,.vtt,text/plain,text/vtt" />
+                <span>+ Türkçe altyazı (.srt / .vtt) yükle veya değiştir</span>
+              </label>
+              <span id="study-tr-status" class="mini-status" role="status"></span>
+            </div>
+          </div>
+          <p id="settings-status" class="mini-status" role="status"></p>
+        </section>
+
+        <p class="browse-status" id="browse-status" role="status"></p>
+        <span class="visually-hidden" id="jump-help">Dakika:saniye veya saat:dakika:saniye yaz.</span>
+
         <div class="transcript" id="transcript" role="list" aria-label="Altyazı satırları"></div>
-        <details class="shortcut-help"><summary>Klavye ve seçim kısayolları</summary><p><kbd>←</kbd> <kbd>→</kbd> kelime · <kbd>↑</kbd> <kbd>↓</kbd> cümle · <kbd>Shift</kbd> + ok tuşlarıyla ifade seç · <kbd>Boşluk</kbd> dinle · <kbd>/</kbd> ara</p><p>Noktalı alt çizgili ifadeler deyim adayıdır. Dokunarak Türkçe anlamını görebilirsin. Birden fazla kelime için İfade seç düğmesini kullan.</p></details>
+
+        <nav class="study-nav" aria-label="Cümle gezinme">
+          <button class="secondary-button" id="prev-button" type="button">← Önceki</button>
+          <div class="study-nav-center">
+            <div class="study-nav-progress">
+              <strong id="current-position">1 / 1</strong>
+              <span id="progress-count">0 cümle gezildi</span>
+              <div class="progress-track"><div id="progress-bar"></div></div>
+            </div>
+            <div class="dock-speech-controls">
+              <button class="dock-audio-button" id="dock-speak" type="button" title="Seçili cümleyi dinle (Boşluk)">▶ Dinle</button>
+              <button class="dock-stop-button" id="stop-speech" type="button" disabled title="Sesi durdur (Esc)">■ Durdur</button>
+              <span id="speech-status" role="status" class="visually-hidden"></span>
+            </div>
+          </div>
+          <button class="primary-button" id="next-button" type="button">İlerle <span>→</span></button>
+        </nav>
       </section>
-      <details class="vocabulary-panel" id="vocabulary-panel"><summary>Kelime listem <span id="vocabulary-count">0</span></summary><label class="search-field"><span>Listemde ara</span><input id="vocabulary-search" type="search" placeholder="Kelime, ifade veya anlam ara" /></label><p id="vocabulary-status" role="status"></p><div id="vocabulary-list"></div></details>
     </main>
+  </div>
+
+  <!-- Paylaşılan yüzen kelime/ifade kartı -->
+  <div class="word-popover hidden" id="word-popover" role="dialog" aria-label="Kelime ve ifade anlamı">
+    <div class="popover-header">
+      <div class="popover-title-wrap">
+        <strong id="popover-term"></strong>
+        <span class="popover-badge hidden" id="popover-badge"></span>
+      </div>
+      <button class="word-close" id="popover-close" type="button" aria-label="Kelime anlamını kapat">×</button>
+    </div>
+    <p class="popover-expanded hidden" id="popover-expanded"></p>
+    <p class="popover-meaning" id="popover-meaning" role="status"></p>
+    <div class="popover-retry" id="popover-retry"></div>
+    <div class="popover-actions">
+      <div class="popover-expand-group" role="group" aria-label="İfadeyi genişlet">
+        <button class="popover-mini" id="popover-expand-left" type="button" title="Önceki kelimeyi de dahil et">← Genişlet</button>
+        <button class="popover-mini" id="popover-expand-right" type="button" title="Sonraki kelimeyi de dahil et">Genişlet →</button>
+      </div>
+      <div class="popover-primary-group">
+        <button class="save-word" id="popover-listen" type="button">▶ Dinle</button>
+        <button class="save-word primary" id="popover-save" type="button">+ Kaydet</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="drawer-backdrop hidden" id="drawer-backdrop"></div>
+
+  <!-- Kelime Listem & Tekrar Çekmecesi -->
+  <aside class="drawer hidden" id="vocabulary-panel" role="dialog" aria-modal="true" aria-labelledby="vocab-drawer-title">
+    <div class="drawer-head">
+      <div>
+        <h2 id="vocab-drawer-title">Kelime listem <span class="badge" id="vocabulary-count">0</span></h2>
+        <p class="drawer-sub">Kayıtlı kelimelerini düzenle, kartlarla ve boşluk doldurmayla pekiştir.</p>
+      </div>
+      <button class="drawer-close" id="close-vocab-drawer" type="button" aria-label="Kelime listesini kapat">×</button>
+    </div>
+
+    <div class="drawer-tabs" role="tablist" aria-label="Kelime listesi görünümleri">
+      <button class="drawer-tab is-active" id="vocab-tab-list" type="button" role="tab" aria-selected="true">Listem</button>
+      <button class="drawer-tab" id="vocab-tab-cards" type="button" role="tab" aria-selected="false">Kartlarla Tekrar <span class="badge" id="due-count">0</span></button>
+      <button class="drawer-tab" id="vocab-tab-cloze" type="button" role="tab" aria-selected="false">Boşluk Doldurma</button>
+    </div>
+
+    <div class="drawer-body">
+      <section id="vocab-list-view">
+        <div class="vocab-toolbar">
+          <label class="search-field">
+            <span class="visually-hidden">Listemde ara</span>
+            <input id="vocabulary-search" type="search" placeholder="Kelime, anlam veya cümle ara" />
+          </label>
+          <div class="vocab-filter-row">
+            <div class="filter-tabs compact" role="group" aria-label="Kelime durumu filtresi">
+              <button id="vocab-filter-all" type="button" aria-pressed="true">Tümü</button>
+              <button id="vocab-filter-due" type="button" aria-pressed="false">Tekrar zamanı</button>
+              <button id="vocab-filter-learned" type="button" aria-pressed="false">Öğrenildi</button>
+            </div>
+            <div class="vocab-io-actions">
+              <button class="mini-action" id="export-tsv" type="button" title="Anki için TSV indir">Anki TSV</button>
+              <button class="mini-action" id="export-json" type="button" title="JSON yedek indir">Yedekle</button>
+              <label class="mini-action file-label" title="JSON yedek yükle">
+                <span>İçe aktar</span>
+                <input id="import-json-input" type="file" accept=".json,application/json" />
+              </label>
+            </div>
+          </div>
+        </div>
+        <p id="vocabulary-status" role="status"></p>
+        <div id="vocabulary-list"></div>
+      </section>
+
+      <section id="flashcard-view" class="practice-view hidden"></section>
+      <section id="cloze-view" class="practice-view hidden"></section>
+    </div>
+  </aside>
+
+  <!-- Bölüm Özeti Çekmecesi -->
+  <aside class="drawer hidden" id="insights-drawer" role="dialog" aria-modal="true" aria-labelledby="insights-drawer-title">
+    <div class="drawer-head">
+      <div>
+        <h2 id="insights-drawer-title">Bölüm Özeti</h2>
+        <p class="drawer-sub">İzlemeden önce öne çıkan deyimleri, fiil kalıplarını ve sık kelimeleri gör.</p>
+      </div>
+      <button class="drawer-close" id="close-insights-drawer" type="button" aria-label="Bölüm özetini kapat">×</button>
+    </div>
+    <div class="drawer-body">
+      <div class="insights-stats" id="insights-stats"></div>
+      <section class="insights-section">
+        <h3>Tespit Edilen Deyimler, Fiil Kalıpları ve Konuşma Dili</h3>
+        <div id="insights-expressions"></div>
+      </section>
+      <section class="insights-section">
+        <h3>Bölümde En Sık Geçen Kelimeler</h3>
+        <div class="word-chip-grid" id="insights-words"></div>
+      </section>
+    </div>
+  </aside>
+
+  <!-- Klavye Kısayolları Penceresi -->
+  <div class="modal hidden" id="shortcuts-modal" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title">
+    <div class="modal-head">
+      <h2 id="shortcuts-title">Klavye ve Çalışma Kısayolları</h2>
+      <button class="drawer-close" id="close-shortcuts-modal" type="button" aria-label="Kısayolları kapat">×</button>
+    </div>
+    <div class="shortcut-grid">
+      <div><kbd>↓</kbd> / <kbd>J</kbd></div><div>Sonraki cümleye geç</div>
+      <div><kbd>↑</kbd> / <kbd>K</kbd></div><div>Önceki cümleye geç</div>
+      <div><kbd>→</kbd> / <kbd>←</kbd></div><div>Cümle içindeki kelimeler arasında gez</div>
+      <div><kbd>Shift</kbd> + <kbd>→</kbd>/<kbd>←</kbd></div><div>Çok kelimeli ifadeyi genişlet veya daralt</div>
+      <div><kbd>Boşluk</kbd></div><div>Seçili cümleyi seslendir / durdur</div>
+      <div><kbd>R</kbd></div><div>Seçili cümleyi 0,7× yavaş hızda dinle</div>
+      <div><kbd>T</kbd> / <kbd>Enter</kbd></div><div>Kendini dene modunda çeviriyi aç / gizle</div>
+      <div><kbd>B</kbd></div><div>Aktif cümleyi "Sonra bak" olarak işaretle</div>
+      <div><kbd>S</kbd></div><div>Seçili kelime veya ifadeyi listeye kaydet</div>
+      <div><kbd>/</kbd></div><div>Altyazı aramaya odaklan</div>
+      <div><kbd>?</kbd></div><div>Bu kısayol penceresini aç / kapat</div>
+      <div><kbd>Esc</kbd></div><div>Kelime kartını, çekmeceyi veya sesi kapat</div>
+    </div>
   </div>
 </body>
 </html>

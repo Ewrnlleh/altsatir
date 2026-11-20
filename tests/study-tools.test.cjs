@@ -228,3 +228,103 @@ test('aşırı büyük yanıt akışı durdurulur ve okuyucu serbest bırakılı
   assert.equal(cancelled, true);
   assert.equal(released, true);
 });
+test('çift altyazı eşleştirme örtüşme, orta nokta yedeği ve senkron kaydırmayı destekler', () => {
+  const c = app();
+  const enCues = [
+    { start: 1, end: 4, text: 'First line.' },
+    { start: 5, end: 7, text: 'Second line.' },
+    { start: 12, end: 14, text: 'No match.' }
+  ];
+  const trCues = [
+    { start: 1.5, end: 3.5, text: 'İlk satır.' },
+    { start: 5.2, end: 6.2, text: 'İkinci satır parça 1.' },
+    { start: 6.3, end: 7.4, text: 'İkinci satır parça 2.' },
+    { start: 20, end: 22, text: 'Uzak satır.' }
+  ];
+  const matched = c.StudyTools.matchTurkishCues(enCues, trCues, 0);
+  assert.equal(matched[0], 'İlk satır.');
+  assert.equal(matched[1], 'İkinci satır parça 1. İkinci satır parça 2.');
+  assert.equal(matched[2], null);
+
+  const shiftedEn = [{ start: 10, end: 12, text: 'Shifted line.' }];
+  const shiftedTr = [{ start: 12.5, end: 14.5, text: 'Kaydırılmış satır.' }];
+  assert.equal(c.StudyTools.matchTurkishCues(shiftedEn, shiftedTr, 0)[0], null);
+  assert.equal(c.StudyTools.matchTurkishCues(shiftedEn, shiftedTr, -2.0)[0], 'Kaydırılmış satır.');
+});
+test('düz metin ayrıştırıcı uzun satırları cümlelere böler ve sentetik zaman üretir', () => {
+  const c = app();
+  const longParagraph = 'This is the first fairly long English sentence designed to make sure the paragraph exceeds one hundred and sixty characters easily. And this is the second clear sentence right after it!';
+  const cues = c.StudyTools.parsePlainText(`\n${longParagraph}\n\nShort line.\n`);
+  assert.equal(cues.length, 3);
+  assert.match(cues[0].text, /first fairly long English sentence/);
+  assert.match(cues[1].text, /second clear sentence/);
+  assert.equal(cues[2].text, 'Short line.');
+  assert.equal(cues[0].start, 0);
+  assert.equal(cues[1].start, 4);
+  assert.throws(() => c.StudyTools.parsePlainText('   \n\n  '), /okunabilir satır/);
+});
+test('iyelik zamirli deyimler, yeni fiil kalıpları ve konuşma kısaltmaları algılanır', () => {
+  const c = app();
+  assert.equal(vm.runInContext('findIdiomMatches("I finally made up my mind.").length', c), 1);
+  assert.equal(vm.runInContext('findIdiomMatches("Hold their horses!").length', c), 1);
+  assert.equal(vm.runInContext('findIdiomMatches("She came up with a plan and never ran out of ideas.").length', c), 2);
+  assert.equal(c.SPOKEN_FORMS.gonna.slang, true);
+  assert.equal(c.SPOKEN_FORMS.gonna.expanded, 'going to');
+  assert.equal(c.SPOKEN_FORMS["i'd"].slang, false);
+});
+test('genişletilmiş bağlam kuralları çalışır; belirsiz cümlede null döner', () => {
+  const c = app();
+  assert.equal(c.StudyTools.contextMeaning('run', 'She has been running a business for years.'), 'yönetmek / işletmek');
+  assert.equal(c.StudyTools.contextMeaning('mind', 'Do you mind if I sit here?'), 'aldırmak / sorun etmek');
+  assert.equal(c.StudyTools.contextMeaning('deal', 'We have to deal with this problem.'), 'başa çıkmak / ilgilenmek');
+  assert.equal(c.StudyTools.contextMeaning('run', 'It was a run.'), null);
+});
+test('bölüm analizi kalıpları tekilleştirir, stop-word eler ve istatistik üretir', () => {
+  const c = app();
+  const cues = [
+    { start: 0, end: 5, text: 'We are gonna figure out this problem together.' },
+    { start: 6, end: 12, text: 'Seriously, figure out the problem and calm down.' },
+    { start: 13, end: 18, text: 'There is no problem at all, just calm down.' }
+  ];
+  const analysis = c.StudyTools.analyzeEpisode(cues, t => c.findIdiomMatches(t));
+  assert.equal(analysis.cueCount, 3);
+  assert.ok(analysis.wordCount >= 20);
+  assert.ok(analysis.expressions.some(e => e.phrase.toLowerCase() === 'figure out' && e.count === 2));
+  assert.ok(analysis.expressions.some(e => e.phrase.toLowerCase() === 'gonna' && e.category === 'slang'));
+  assert.equal(analysis.topWords[0].word, 'problem');
+  assert.equal(analysis.topWords[0].count, 3);
+  assert.equal(analysis.topWords.some(w => w.word === 'there' || w.word === 'just'), false);
+});
+test('SRS aralıklı tekrar, cloze oluşturma ve Anki TSV dışa aktarımı çalışır', () => {
+  const c = app();
+  const now = 1000000;
+  const base = { term: 'give up', meaning: 'pes etmek', sentence: 'Never give up on your dreams.', start: 14, fileName: 'film.srt' };
+  const afterGood = c.StudyTools.reviewVocabularyItem(base, 'good', now);
+  assert.equal(afterGood.reps, 1);
+  assert.equal(afterGood.interval, 1);
+  assert.equal(c.StudyTools.isDue(afterGood, now + 1000), false);
+  assert.equal(c.StudyTools.isDue(afterGood, now + 86400000), true);
+
+  const afterAgain = c.StudyTools.reviewVocabularyItem(afterGood, 'again', now);
+  assert.equal(afterAgain.reps, 0);
+  assert.equal(afterAgain.interval, 0);
+
+  const cloze = c.StudyTools.buildClozeSentence('Give Up', 'Never give up on your dreams.');
+  assert.equal(cloze.masked, 'Never _____ on your dreams.');
+  assert.equal(cloze.answer, 'give up');
+  assert.equal(c.StudyTools.buildClozeSentence('missing', 'Never give up.'), null);
+
+  const tsv = c.StudyTools.exportVocabularyTsv([base]);
+  assert.equal(tsv, 'give up\tpes etmek\tNever give up on your dreams.\tfilm.srt (0:14)');
+});
+test('sepia teması ve yeni okuma ayarları doğrulanır', () => {
+  const c = app();
+  vm.runInContext('localStorage.setItem(StudyTools.settingsKey, JSON.stringify({theme:"sepia",fontSize:19,lineHeight:2.2,speechRate:1.15,recallMode:true,autoSpeak:true}))', c);
+  const s = vm.runInContext('StudyTools.readSettings(localStorage)', c);
+  assert.equal(s.theme, 'sepia');
+  assert.equal(s.fontSize, 19);
+  assert.equal(s.lineHeight, 2.2);
+  assert.equal(s.speechRate, 1.15);
+  assert.equal(s.recallMode, true);
+  assert.equal(s.autoSpeak, true);
+});
