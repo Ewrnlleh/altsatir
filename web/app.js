@@ -1962,6 +1962,7 @@ trDropZone.addEventListener('drop', event => {
 $('tab-upload').addEventListener('click', () => switchSourceTab('tab-upload'));
 $('tab-paste').addEventListener('click', () => switchSourceTab('tab-paste'));
 $('tab-sample').addEventListener('click', () => switchSourceTab('tab-sample'));
+$('quick-sample').addEventListener('click', () => loadSampleSubtitle(true));
 for (const tabId of ['tab-upload', 'tab-paste', 'tab-sample']) {
   $(tabId).addEventListener('keydown', event => {
     const tabs = ['tab-upload', 'tab-paste', 'tab-sample'];

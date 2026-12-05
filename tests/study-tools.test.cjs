@@ -47,6 +47,14 @@ test('başlangıç sekmeleri klavyeyle dolaşılır ve yalnız seçili sekme oda
   assert.equal(vm.runInContext('$("tab-upload").tabIndex', c), -1);
   assert.equal(vm.runInContext('$("tab-paste").tabIndex', c), 0);
 });
+test('hızlı örnek sahne Türkçe altyazıyla başlar', () => {
+  const c = app();
+  vm.runInContext(`
+    loadSampleSubtitle = withTurkish => { globalThis.sampleTurkish = withTurkish; };
+    $('quick-sample').listeners.click();
+  `, c);
+  assert.equal(c.sampleTurkish, true);
+});
 test('deyim çekimleri bulunur, cümle sınırı geçilmez', () => {
   const c = app();
   for (const phrase of ['gave up', 'giving up', 'spilled the beans', 'broke the ice', 'no pain, no gain']) {

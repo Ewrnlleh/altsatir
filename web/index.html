@@ -32,9 +32,39 @@
     </header>
 
     <main id="main-content" tabindex="-1">
+      <div class="landing">
       <section class="intro" aria-labelledby="page-title">
-        <h1 id="page-title">İngilizceyi <em>sahne sahne öğren.</em></h1>
-        <p>Bir altyazı ekle veya örnek sahneyle hemen başla.</p>
+        <div class="intro-copy">
+          <p class="intro-kicker"><span aria-hidden="true">✦</span> KÜÇÜK SAHNELER, BÜYÜK ADIMLAR</p>
+          <h1 id="page-title">Bir sahne aç,<br /><em>İngilizceyi yakala.</em></h1>
+          <p>Sevdiğin sahnelerdeki cümleleri keşfet, dinle ve kendi hızında öğren.</p>
+          <button class="primary-button intro-action" id="quick-sample" type="button">Örnek sahneyi dene <span aria-hidden="true">→</span></button>
+          <span class="intro-action-note">Dosya gerekmez · Türkçe altyazı dahil</span>
+        </div>
+        <div class="scene-art" aria-hidden="true">
+          <svg viewBox="0 0 360 245" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M37 145C21 101 50 53 99 43c34-7 55-32 99-26 60 8 98 54 100 101 2 57-47 104-117 108-66 4-124-25-144-81Z" fill="#F8CBA6"/>
+            <path d="M55 60l9-15m-4 8-8-4M297 168l9-15m-4 8 8 4M267 37l4-13m-2 7 11 3" stroke="#BC6445" stroke-width="3" stroke-linecap="round"/>
+            <g transform="rotate(-7 174 124)">
+              <rect x="73" y="52" width="207" height="139" rx="22" fill="#293F3C"/>
+              <rect x="84" y="64" width="185" height="115" rx="14" fill="#FFFBF0"/>
+              <path d="M103 89h24m-24 13h40" stroke="#D8A474" stroke-width="6" stroke-linecap="round"/>
+              <circle cx="155" cy="117" r="4" fill="#293F3C"/><circle cx="196" cy="117" r="4" fill="#293F3C"/>
+              <path d="M166 135c6 7 14 7 20 0" stroke="#293F3C" stroke-width="3.5" stroke-linecap="round"/>
+              <circle cx="142" cy="133" r="6" fill="#F7B19B"/><circle cx="209" cy="133" r="6" fill="#F7B19B"/>
+              <path d="M125 162h96" stroke="#4F9B83" stroke-width="7" stroke-linecap="round"/>
+              <path d="M138 176h70" stroke="#B6D7C6" stroke-width="5" stroke-linecap="round"/>
+            </g>
+            <circle cx="278" cy="77" r="25" fill="#EAC96E"/>
+            <path d="m274 67 15 10-15 10V67Z" fill="#293F3C"/>
+            <path d="M85 202c20 13 40 19 61 19" stroke="#A85F47" stroke-width="3" stroke-linecap="round" stroke-dasharray="2 8"/>
+          </svg>
+        </div>
+        <div class="learning-steps" aria-label="Nasıl çalışır">
+          <span><b>01</b> Sahne seç</span>
+          <span><b>02</b> Keşfet ve dinle</span>
+          <span><b>03</b> Kelimeleri kaydet</span>
+        </div>
       </section>
 
       <section class="resume-card hidden" id="resume-card" aria-label="Son çalışman">
@@ -51,6 +81,13 @@
       </section>
 
       <section class="workspace" aria-label="Altyazı çalışma alanı">
+        <div class="workspace-intro">
+          <span class="workspace-symbol" aria-hidden="true">✳</span>
+          <div>
+            <span class="step-label">SENİN SAHNEN</span>
+            <h2>Nasıl başlamak istersin?</h2>
+          </div>
+        </div>
         <div class="source-tabs" role="tablist" aria-label="Başlangıç yöntemi">
           <button class="source-tab is-active" id="tab-upload" type="button" role="tab" aria-selected="true" aria-controls="panel-upload">Altyazı yükle</button>
           <button class="source-tab" id="tab-paste" type="button" role="tab" aria-selected="false" aria-controls="panel-paste" tabindex="-1">Metin yapıştır</button>
@@ -142,12 +179,14 @@
         </details>
         <p class="mini-status" id="save-status" role="status"></p>
       </section>
+      </div>
 
       <section class="study hidden" id="study" aria-label="Çalışma ekranı">
         <header class="study-topline">
           <div class="study-title-group">
             <button class="text-button" id="new-files" type="button">← Dosya değiştir</button>
             <div class="study-file-meta">
+              <span class="study-kicker">ÇALIŞMA ROTAN</span>
               <h2 id="study-filename" class="study-filename"></h2>
               <p id="study-meta" class="study-meta"></p>
             </div>

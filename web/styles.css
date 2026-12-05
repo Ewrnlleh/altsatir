@@ -1,18 +1,18 @@
 :root {
   color-scheme: light;
-  --bg: #fff8ed;
-  --surface: #fffefb;
-  --surface-soft: #fff1d9;
-  --surface-active: #e8f4e5;
+  --bg: #fbf6ed;
+  --surface: #fffdfa;
+  --surface-soft: #f7ecdb;
+  --surface-active: #e4f2e9;
   --surface-amber: #fff0c8;
   --surface-teal: #e4f3ef;
-  --ink: #263a32;
+  --ink: #233b37;
   --ink-soft: #385348;
   --muted: #596e62;
   --line: #e8dccb;
   --line-strong: #d0bea5;
-  --accent: #28774e;
-  --accent-hover: #1d603d;
+  --accent: #216c59;
+  --accent-hover: #185544;
   --accent-soft: #e0f0dc;
   --amber: #8a5717;
   --amber-bg: #f6d899;
@@ -266,10 +266,49 @@ summary {
 }
 
 /* Landing / Intro */
+.landing {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr);
+  grid-template-areas: "intro workspace" "resume workspace";
+  grid-template-rows: auto 1fr;
+  align-items: start;
+  column-gap: clamp(36px, 6vw, 88px);
+  padding: 48px 0 24px;
+}
+
+.has-resume .landing {
+  grid-template-areas: "resume workspace" "intro workspace";
+}
+
+.has-resume .intro-action,
+.has-resume .intro-action-note {
+  display: none;
+}
+
+.has-resume .resume-card {
+  margin: 0 0 22px;
+}
+
 .intro {
-  max-width: 760px;
-  margin: 0 auto;
-  padding: 48px 0 28px;
+  grid-area: intro;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 0 0;
+}
+
+.intro-kicker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--accent) !important;
+  font-size: 11px !important;
+  font-weight: 800;
+  letter-spacing: 1.1px;
+}
+
+.intro-kicker span {
+  color: #b65b3b;
+  font-size: 17px;
 }
 
 .eyebrow,
@@ -293,12 +332,12 @@ summary {
 }
 
 .intro h1 {
-  font-size: clamp(30px, 4.4vw, 48px);
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(38px, 4.1vw, 52px);
   font-weight: 700;
-  letter-spacing: -1.4px;
-  line-height: 1.15;
-  margin: 0 0 10px;
-  max-width: 22ch;
+  letter-spacing: -2px;
+  line-height: 1.08;
+  margin: 18px 0 16px;
 }
 
 .intro h1 em {
@@ -307,22 +346,71 @@ summary {
 }
 
 .intro p {
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1.7;
   color: var(--muted);
   margin: 0;
   max-width: 54ch;
 }
 
+.intro-action {
+  margin-top: 24px;
+  min-height: 50px;
+  padding: 12px 20px;
+  font-size: 14px;
+}
+
+.intro-action-note {
+  display: block;
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.scene-art {
+  width: min(100%, 340px);
+  margin: 2px auto -4px;
+}
+
+.scene-art svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.learning-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.learning-steps span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.learning-steps b {
+  color: var(--accent);
+  font-size: 11px;
+}
+
 /* Resume Card */
 .resume-card {
+  grid-area: resume;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 20px;
   padding: 20px 24px;
   max-width: 760px;
-  margin: 0 auto 18px;
+  width: 100%;
+  margin: 22px 0 0;
   background: var(--surface-active);
   border: 1px solid var(--line-strong);
   border-radius: 18px;
@@ -370,17 +458,44 @@ summary {
 
 /* Workspace Card */
 .workspace {
-  max-width: 760px;
-  margin: 0 auto;
+  grid-area: workspace;
+  width: 100%;
+  max-width: none;
+  margin: 0;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 24px;
-  padding: 24px;
+  padding: 28px;
   box-shadow: var(--shadow-md);
 }
 
+.workspace-intro {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin-bottom: 24px;
+}
+
+.workspace-symbol {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  flex: none;
+  border-radius: 15px;
+  background: var(--surface-amber);
+  color: var(--amber);
+  font-size: 24px;
+}
+
+.workspace-intro h2 {
+  margin: 3px 0 0;
+  font-size: 21px;
+  letter-spacing: -0.5px;
+}
+
 .source-tabs {
-  display: inline-flex;
+  display: flex;
   gap: 4px;
   padding: 4px;
   background: var(--surface-soft);
@@ -391,6 +506,7 @@ summary {
 }
 
 .source-tab {
+  flex: 1 1 auto;
   min-height: 42px;
   padding: 8px 15px;
   border: 0;
@@ -741,6 +857,7 @@ summary {
 
 /* Studying layout */
 .studying .topbar,
+.studying .landing,
 .studying .intro,
 .studying .resume-card,
 .studying .workspace {
@@ -782,6 +899,15 @@ summary {
   margin: 0;
   line-height: 1.3;
   overflow-wrap: anywhere;
+}
+
+.study-kicker {
+  display: block;
+  margin-bottom: 3px;
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1px;
 }
 
 .study-meta {
@@ -1019,6 +1145,10 @@ summary {
   min-width: 0;
 }
 
+.tr-sync-info span:last-child {
+  overflow-wrap: anywhere;
+}
+
 .tr-badge {
   display: inline-block;
   padding: 2px 7px;
@@ -1033,6 +1163,11 @@ summary {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tr-sync-controls output {
+  white-space: nowrap;
 }
 
 .sync-step {
@@ -1044,6 +1179,7 @@ summary {
   color: var(--ink);
   font-size: 11px;
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .text-link {
@@ -1167,7 +1303,7 @@ summary {
 .transcript {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: 20px;
   max-height: calc(100dvh - 300px);
   min-height: 260px;
   overflow: auto;
@@ -1203,7 +1339,6 @@ summary {
 
 .transcript-entry.is-current {
   background: var(--surface-active);
-  box-shadow: inset 4px 0 0 var(--accent);
 }
 
 .transcript-row {
@@ -1499,7 +1634,7 @@ summary {
 .progress-track {
   flex: 1;
   min-width: 40px;
-  height: 6px;
+  height: 8px;
   border-radius: 999px;
   background: var(--surface-soft);
   overflow: hidden;
@@ -1510,7 +1645,6 @@ summary {
   width: 0;
   background: var(--accent);
   border-radius: 999px;
-  transition: width 0.2s;
 }
 
 .dock-speech-controls {
@@ -2172,6 +2306,29 @@ summary {
 }
 
 /* Responsive Mobile */
+@media (max-width: 850px) {
+  .landing {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    padding: 32px 0 16px;
+  }
+
+  .intro {
+    width: 100%;
+  }
+
+  .resume-card {
+    max-width: none;
+    margin: 0;
+  }
+
+  .has-resume .resume-card {
+    order: -1;
+    margin: 0;
+  }
+}
+
 @media (max-width: 720px) {
   .app-shell {
     padding: 0 12px 24px;
@@ -2186,12 +2343,25 @@ summary {
   }
 
   .intro {
-    padding: 32px 4px 24px;
-    margin: 0 auto;
+    padding: 0 4px;
+    margin: 0;
+  }
+
+  .intro h1 {
+    font-size: clamp(35px, 8vw, 46px);
+  }
+
+  .scene-art {
+    width: 170px;
+    margin: -4px 0 0 auto;
+  }
+
+  .learning-steps {
+    gap: 10px 14px;
   }
 
   .workspace {
-    padding: 16px;
+    padding: 20px 16px;
   }
 
   .resume-card,
