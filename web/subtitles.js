@@ -112,6 +112,34 @@ function rebuildEnglishCues(combine) {
   updateInsightsBadge();
 }
 
+async function prepareEnglishCues(rawCues, combine, cancelled) {
+  const grouped = StudyTools.groupCues(rawCues, combine);
+  const english = [];
+  for (let start = 0; start < grouped.length; start += 75) {
+    if (cancelled()) return null;
+    for (const cue of grouped.slice(start, start + 75)) {
+      english.push({ ...cue, idioms: findIdiomMatches(cue.text) });
+    }
+    await yieldToBrowser();
+  }
+  const steps = StudyTools.analyzeEpisodeSteps(english, (_text, index) => english[index].idioms);
+  let step;
+  do {
+    if (cancelled()) return null;
+    step = steps.next();
+    if (!step.done) await yieldToBrowser();
+  } while (!step.done);
+  return { english, analysis: step.value, combine };
+}
+
+function applyPreparedCues(prepared) {
+  state.combined = prepared.combine;
+  state.english = prepared.english;
+  episodeAnalysis = prepared.analysis;
+  syncTurkishMatches();
+  updateInsightsBadge();
+}
+
 function syncTurkishMatches() {
   if (state.english && state.turkishRaw?.length) {
     state.turkishMatches = StudyTools.matchTurkishCues(state.english, state.turkishRaw, state.turkishOffset);
@@ -143,7 +171,28 @@ function updateInsightsBadge() {
   $('study-meta').textContent = parts.join(' · ');
 }
 
-function loadStudyDataset({ name, enCues, trCues = null, trName = '', syntheticTime = false }) {
+function loadStudyDataset({ name, enCues, trCues = null, trName = '', syntheticTime = false }, existingVersion = null) {
+  const version = existingVersion === null ? ++loadVersion : existingVersion;
+  const saved = (() => { try { return StudyTools.readSession(localStorage); } catch { return null; } })();
+  const matchingSaved = saved && JSON.stringify(saved.rawCues || saved.cues) === JSON.stringify(enCues) ? saved : null;
+  const combine = matchingSaved ? (matchingSaved.rawCues ? matchingSaved.combined !== false : false) : state.combined;
+  const finish = prepared => {
+    if (version !== loadVersion) return;
+    finishStudyDataset({ name, enCues, trCues, trName, syntheticTime }, matchingSaved, prepared);
+  };
+  if (enCues.length > 400 && typeof requestAnimationFrame === 'function') {
+    showLoading('Sahne hazırlanıyor…');
+    $('upload-message').textContent = 'Sahne hazırlanıyor…';
+    $('paste-message').textContent = 'Sahne hazırlanıyor…';
+    showUploadCharacter('thinking');
+    return prepareEnglishCues(enCues, combine, () => version !== loadVersion).then(prepared => {
+      if (prepared) finish(prepared);
+    });
+  }
+  finish(null);
+}
+
+function finishStudyDataset({ name, enCues, trCues, trName, syntheticTime }, saved, prepared) {
   state.rawCues = enCues;
   state.turkishRaw = trCues;
   state.turkishFileName = trName;
@@ -167,12 +216,13 @@ function loadStudyDataset({ name, enCues, trCues = null, trName = '', syntheticT
   state.translations.clear();
   state.errors.clear();
 
-  rebuildEnglishCues(state.combined);
-
-  const saved = (() => { try { return StudyTools.readSession(localStorage); } catch { return null; } })();
-  if (saved && JSON.stringify(saved.rawCues || saved.cues) === JSON.stringify(enCues)) {
-    adoptSavedStudy(saved);
+  if (saved) {
+    adoptSavedStudy(saved, prepared);
     restoreTranslations(saved);
+  } else if (prepared) {
+    applyPreparedCues(prepared);
+  } else {
+    rebuildEnglishCues(state.combined);
   }
   syncStudyOptions();
   $('study').classList.add('hidden');
@@ -183,6 +233,7 @@ function loadStudyDataset({ name, enCues, trCues = null, trName = '', syntheticT
   $('start-button').textContent = 'Çalışmaya dön →';
   updateResumeCard();
   scheduleSave();
+  hideLoading();
   startStudy();
 }
 
@@ -191,23 +242,25 @@ async function handleFile(file) {
   const loading = ++loadVersion;
   if (!/\.(srt|vtt)$/i.test(file.name)) {
     $('upload-message').textContent = 'Lütfen .srt veya .vtt uzantılı bir dosya seç.';
+    hideLoading();
     showUploadCharacter('error');
     return;
   }
   try {
     if (file.size > StudyTools.limits.fileBytes) throw new Error('Altyazı dosyası çok büyük. En fazla 2 MB destekleniyor.');
+    showLoading('Altyazı okunuyor…');
     $('upload-message').textContent = 'Altyazı okunuyor…';
     showUploadCharacter('thinking');
     const cues = parseSubtitles(await SubtitleCodec.read(file));
     if (loading !== loadVersion) return;
     if (!cues.length) throw new Error('Dosyada okunabilir altyazı satırı bulunamadı.');
-    loadStudyDataset({
+    await loadStudyDataset({
       name: file.name,
       enCues: cues,
       trCues: pendingTurkishRaw,
       trName: pendingTurkishName,
       syntheticTime: false
-    });
+    }, loading);
   } catch (error) {
     if (loading !== loadVersion) return;
     invalidateSession();
@@ -219,6 +272,7 @@ async function handleFile(file) {
     $('english-drop').classList.remove('ready');
     $('english-name').textContent = 'Dosya seç ya da buraya sürükle';
     $('upload-message').textContent = error.message || 'Dosya okunamadı.';
+    hideLoading();
     showUploadCharacter('error');
     $('start-button').disabled = true;
     updateResumeCard();
@@ -273,25 +327,31 @@ function clearPendingTurkish() {
   $('clear-turkish').classList.add('hidden');
 }
 
-function handlePastedText(rawText, rawTitle = '') {
+async function handlePastedText(rawText, rawTitle = '') {
   const text = (rawText || '').trim();
   if (!text) {
     $('paste-message').textContent = 'Lütfen önce İngilizce altyazı veya metin yapıştır.';
     return;
   }
+  const loading = ++loadVersion;
   try {
+    showLoading('Metin hazırlanıyor…');
+    await new Promise(resolve => setTimeout(resolve, 0));
+    if (loading !== loadVersion) return;
     const isSubtitle = text.includes('-->');
     const cues = isSubtitle ? parseSubtitles(text) : StudyTools.parsePlainText(text);
     if (!cues.length) throw new Error('Yapıştırılan metinde okunabilir cümle bulunamadı.');
     const title = rawTitle.trim() || (isSubtitle ? 'Yapıştırılan Altyazı' : 'Yapıştırılan Metin');
-    loadStudyDataset({
+    await loadStudyDataset({
       name: title,
       enCues: cues,
       trCues: null,
       trName: '',
       syntheticTime: !isSubtitle
-    });
+    }, loading);
   } catch (error) {
+    if (loading !== loadVersion) return;
+    hideLoading();
     $('paste-message').textContent = error.message || 'Metin okunamadı.';
   }
 }

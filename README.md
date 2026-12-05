@@ -12,7 +12,7 @@ Uygulama HTML, CSS ve JavaScript ile hazırlanmıştır. Derleme, hesap oluştur
   - **İsteğe bağlı Türkçe altyazı (.srt / .vtt) eşleştirme:** Aynı bölümün Türkçe altyazısını ekleyip çevrimdışı, anında ve doğal insan çevirisiyle çalışma; zaman kayması için `±0.5 sn` senkron kaydırma.
   - **Metin yapıştırma:** Zaman kodu olmayan düz İngilizce diyalog, makale veya şarkı sözlerini otomatik cümlelere bölerek çalışma.
   - **Yerleşik örnek sahne:** Ana ekrandan çift altyazılı 16 satırlık hazır sahneyi tek tıkla deneyin; başlangıç seçeneklerinde Türkçe altyazıyı kapatabilirsiniz.
-- Türkçe altyazıyı başlangıçta **Türkçe altyazı ekle** bölümünden İngilizce dosyadan önce veya çalışma ekranında **Araçlar → Ayarlar** üzerinden ekleyebilirsiniz. Arama, filtre, dakikaya gitme, kendini deneme, oto-oku ve büyük önceki/sonraki kelime düğmeleri **Arama ve çalışma araçları** bölümündedir.
+- Türkçe altyazıyı başlangıçta **Türkçe altyazı ekle** bölümünden İngilizce dosyadan önce veya çalışma ekranında **Araçlar → Ayarlar** üzerinden ekleyebilirsiniz. **Araçlar → Ara ve filtrele**, arama ve diğer çalışma araçlarını; **Cümle listesi** tüm satırları açar. Büyük önceki/sonraki kelime düğmeleri diğer çalışma araçlarındadır.
 - **Akıllı kalıp ve konuşma dili algılama:**
   - `web/idioms.js` içinde 91 deyim, ~100 yaygın dizi/film fiil kalıbı (`phrasal verb`, iyelik zamiri ve çekim desteğiyle) ve ~35 günlük konuşma kalıbı.
   - Günlük konuşma kısaltmaları (`gonna`, `wanna`, `gotta`, `dunno`, `kinda` vb.) ve standart kısaltmalar (`I'd`, `won't`, `let's`) için tıklayınca çevrimdışı açılım ve Türkçe anlam.
@@ -29,7 +29,7 @@ Uygulama HTML, CSS ve JavaScript ile hazırlanmıştır. Derleme, hesap oluştur
   - **Boşluk Doldurma (`Cloze`):** Kaydedilen kelimeleri kendi film/dizi cümlesi içinde boşluk bırakarak pratik etme.
   - **Anki TSV ve JSON yedek:** Anki uyumlu `.tsv` dışa aktarımı ve kelime listesini `.json` olarak dışa/içe aktarma.
 - **Okuma konforu:** Açık, Sepya, Koyu ve Sistem teması; yazı boyutu (`14–24 px`) ve satır aralığı ayarları; mobil ve masaüstü için odaklı arayüz.
-- **Öğrenme rotası:** Sahneyi açtıktan sonra **Hazırlan** bölüm özetini, **Tekrar et** kayıtlı kelimelerle çalışmayı açar. İlerleme yalnızca gezilen gerçek cümleleri gösterir.
+- **Öğrenme rotası:** **Araçlar → Hazırlan** bölüm özetini, çalışma ekranındaki **Tekrar et** kayıtlı kelimelerle çalışmayı açar. İlerleme yalnızca gezilen gerçek cümleleri gösterir.
 
 ## Çalıştırma
 
@@ -119,7 +119,7 @@ node --test
 
 - Dosya sınırları: 2 MB, 6000 satır, satır başına 1000 karakter ve toplam 500000 karakter. Geçersiz dakika/saniye değerleri kabul edilmez.
 - Kodlama algılama önce UTF-8 ve UTF-16'yı, ardından Türkçe Windows-1254/ISO-8859-9'u dener. İşaretsiz dosyalarda otomatik algılama kesin değildir.
-- Çok büyük altyazıların ilk hazırlanması ana iş parçacığında çalışır; 6000 satırlık bir denemede kısa süreli takılma ölçüldü. Ekrana aynı anda en fazla 200 satır eklenir.
+- Büyük altyazıların hazırlığı ve 200 satırlık ekran parçaları küçük iş dilimlerinde oluşturulur. Hazırlama sırasında iptal edilebilir; cihazın ve tarayıcının hızına göre bekleme süresi değişir.
 - Güvenlik incelemesinin bulguları ve sınırları [SECURITY_REVIEW.md](SECURITY_REVIEW.md) içinde açıklanır.
 - **Ses çıkmıyorsa:** Seslendirme desteği ve kullanılabilir İngilizce sesler tarayıcıya ve işletim sistemine bağlıdır; **Ayarlar → İngilizce ses** üzerinden farklı bir ses seçebilirsiniz.
 - **Çeviri gelmiyorsa:** Aynı bölümün Türkçe `.srt`/`.vtt` dosyasını yükleyerek internet bağlantısı olmadan da çalışabilirsiniz.

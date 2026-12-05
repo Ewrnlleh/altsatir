@@ -55,6 +55,16 @@ test('hızlı örnek sahne Türkçe altyazıyla başlar', () => {
   `, c);
   assert.equal(c.sampleTurkish, true);
 });
+test('çalışma ekranındaki tekrar düğmeleri kartları açar', () => {
+  const c = app();
+  vm.runInContext(`
+    globalThis.openedTabs = [];
+    openVocabularyDrawer = tab => openedTabs.push(tab);
+    $('quick-review').listeners.click();
+    $('finish-practice').listeners.click();
+  `, c);
+  assert.deepEqual(Array.from(c.openedTabs), ['cards', 'cards']);
+});
 test('kelime gezinme düğmeleri seçimleri açar ve dış tıklama işlemi kapatmaz', () => {
   const c = app();
   vm.runInContext(`
@@ -75,6 +85,17 @@ test('bölüm analizi aynı cümlede tekrarlanan kalıpların indekslerini tekil
     findIdiomMatches
   )`, c);
   for (const expression of result.expressions) assert.deepEqual(Array.from(expression.indices), [0, 1]);
+});
+test('parçalı hazırlık aynı analizi üretir ve iptal edilebilir', async () => {
+  const c = app();
+  vm.runInContext(`
+    globalThis.cues = Array.from({length: 250}, (_, i) => ({start:i*2,end:i*2+1,text:i%2 ? 'I gave up.' : 'I am gonna try.'}));
+    globalThis.expected = StudyTools.analyzeEpisode(StudyTools.groupCues(cues, true), findIdiomMatches);
+  `, c);
+  const prepared = await vm.runInContext('prepareEnglishCues(cues, true, () => false)', c);
+  assert.deepEqual(JSON.parse(JSON.stringify(prepared.analysis)), JSON.parse(JSON.stringify(c.expected)));
+  vm.runInContext('globalThis.cancelled = false; yieldToBrowser = () => { cancelled = true; return Promise.resolve(); };', c);
+  assert.equal(await vm.runInContext('prepareEnglishCues(cues, true, () => cancelled)', c), null);
 });
 test('deyim çekimleri bulunur, cümle sınırı geçilmez', () => {
   const c = app();

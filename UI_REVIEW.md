@@ -1,6 +1,6 @@
 # Arayüz kontrolü
 
-Yeniden kurulan arayüz başlangıç, sahne okuma, bölüm özeti, kelime listesi, kartlarla tekrar ve boşluk doldurma ekranlarından oluşur. Ana eylem örnek sahneye tek tıkla başlar; yükleme ve yapıştırma aynı başlangıç ekranındadır. İkincil ayarlar ve satır araçları açılır bölümlerdedir.
+Yeniden kurulan arayüz başlangıç, tek replik odaklı sahne okuma, bölüm özeti, kelime listesi, kartlarla tekrar ve boşluk doldurma ekranlarından oluşur. Ana eylem örnek sahneye tek tıkla başlar; yükleme ve yapıştırma aynı başlangıç ekranındadır. Cümle listesi, ikincil ayarlar ve satır araçları menüden açılır.
 
 Yerel gerçek Chrome kontrolü Vercel CSP başlıklarını uygulayan sunucuda 1280, 390 ve 320 CSS piksel genişliklerinde örnek sahneyi, SRT/VTT ve eşlenmiş Türkçe yüklemeyi, yapıştırmayı, kelime kaydını, SRS ve boşluk doldurmayı, yedeği, temaları ve klavye gezinmesini kapsar. Çevrimiçi çeviri yanıtı bu kontrolde taklit edilmiştir. 200% yakınlaştırmada yatay taşma da kontrol edilmiştir.
 

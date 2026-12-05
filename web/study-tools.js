@@ -284,6 +284,12 @@ globalThis.StudyTools = {
     return CONTEXT_RULES[word.toLowerCase()]?.find(([pattern]) => pattern.test(sentence))?.[1] || null;
   },
   analyzeEpisode(cues, findMatchesFn) {
+    const steps = this.analyzeEpisodeSteps(cues, findMatchesFn);
+    let result;
+    do { result = steps.next(); } while (!result.done);
+    return result.value;
+  },
+  *analyzeEpisodeSteps(cues, findMatchesFn) {
     const empty = { cueCount: 0, wordCount: 0, uniqueWords: 0, durationSeconds: 0, wordsPerMinute: 0, expressions: [], topWords: [] };
     if (!Array.isArray(cues) || !cues.length) return empty;
 
@@ -294,7 +300,8 @@ globalThis.StudyTools = {
     const spokenForms = globalThis.SPOKEN_FORMS || {};
     let wordCount = 0;
 
-    cues.forEach((cue, index) => {
+    for (let index = 0; index < cues.length; index++) {
+      const cue = cues[index];
       const text = cue.text || '';
       const words = [...text.matchAll(wordPattern)];
       wordCount += words.length;
@@ -355,7 +362,8 @@ globalThis.StudyTools = {
           }
         }
       }
-    });
+      if (index % 100 === 99) yield;
+    }
 
     const durationSeconds = Math.max(0, cues[cues.length - 1].end - cues[0].start);
     const wordsPerMinute = durationSeconds >= 10 ? Math.round((wordCount / durationSeconds) * 60) : 0;

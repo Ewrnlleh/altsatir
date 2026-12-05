@@ -1,9 +1,9 @@
 <!--
 THESIS: Altyazılarla öğrenmek, bir sahneyi açmak kadar kolay olmalı.
-OWN-WORLD: Kâğıt şeritler, koyu mürekkep ve küçük Satır karakteri sahneye eşlik eder.
-STORY: Sahne seç, cümleleri keşfet, kaydettiklerini kendi hızında tekrar et.
-FIRST VIEWPORT: Ne yapıldığı ve örnek ya da kendi içeriğinle nasıl başlanacağı hemen anlaşılır.
-FORM: Geniş okuma alanı, gerçek ilerleme, ölçülü hareket ve erişilebilir kontroller.
+OWN-WORLD: Güneş sarısı paneller, mürekkep çizgileri ve özgün Satır konuşma balonu.
+STORY: Bir sahne aç, bir repliği keşfet, kaydettiklerini kendi hızında tekrar et.
+FIRST VIEWPORT: Karakter ve tek örnek eylemi karşılar; kendi sahnen için üç yol görünür.
+FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir bir okuma alanı.
 -->
 <!doctype html>
 <html lang="tr">
@@ -28,8 +28,8 @@ FORM: Geniş okuma alanı, gerçek ilerleme, ölçülü hareket ve erişilebilir
 <body>
   <svg class="character-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <symbol id="satir-body" viewBox="0 0 96 76">
-      <path d="M12 12h72v46H34L18 68v-10h-6z" fill="#F6C772" stroke="#304842" stroke-width="3" stroke-linejoin="round"/>
-      <path d="M24 24h18M24 31h12" stroke="#A35B3E" stroke-width="3" stroke-linecap="round"/>
+      <path d="M13 11h70a5 5 0 0 1 5 5v38a5 5 0 0 1-5 5H34L18 69V59h-5a5 5 0 0 1-5-5V16a5 5 0 0 1 5-5z" fill="#FFF9DF" stroke="#18283E" stroke-width="3.5" stroke-linejoin="round"/>
+      <path d="M21 25h20M21 33h14" stroke="#D64D3E" stroke-width="3.5" stroke-linecap="round"/>
     </symbol>
     <symbol id="satir-empty" viewBox="0 0 96 76"><use href="#satir-body"/><circle cx="57" cy="31" r="2.5" fill="#304842"/><circle cx="73" cy="31" r="2.5" fill="#304842"/><path d="M61 42h8" stroke="#304842" stroke-width="2.5" stroke-linecap="round"/></symbol>
     <symbol id="satir-thinking" viewBox="0 0 96 76"><use href="#satir-body"/><circle cx="58" cy="30" r="2.5" fill="#304842"/><circle cx="74" cy="30" r="2.5" fill="#304842"/><path d="M61 43q4-3 8 0" stroke="#304842" stroke-width="2.5" fill="none" stroke-linecap="round"/></symbol>
@@ -54,6 +54,10 @@ FORM: Geniş okuma alanı, gerçek ilerleme, ölçülü hareket ve erişilebilir
     </header>
 
     <main id="main-content" tabindex="-1">
+      <div class="loading-notice hidden" id="loading-notice" role="status" aria-live="polite">
+        <span id="loading-label">Sahne hazırlanıyor…</span>
+        <button id="cancel-loading" type="button">İptal</button>
+      </div>
       <div class="landing">
       <section class="intro" aria-labelledby="page-title">
         <div class="intro-copy">
@@ -62,9 +66,9 @@ FORM: Geniş okuma alanı, gerçek ilerleme, ölçülü hareket ve erişilebilir
           <button class="primary-button intro-action" id="quick-sample" type="button">Örnek sahneyi dene <span aria-hidden="true">→</span></button>
           <span class="intro-action-note">Dosya gerekmez · Türkçe altyazı dahil</span>
         </div>
-        <div class="welcome-note">
-          <svg class="character" viewBox="0 0 96 76" aria-hidden="true"><use href="#satir-empty"/></svg>
-          <p>Henüz bir sahne yok.<br /><strong>Birlikte başlayalım mı?</strong></p>
+        <div class="hero-visual" aria-hidden="true">
+          <svg class="hero-character" viewBox="0 0 96 76"><use href="#satir-happy"/></svg>
+          <span class="hero-speech">Hadi başlayalım!</span>
         </div>
       </section>
 
@@ -84,9 +88,9 @@ FORM: Geniş okuma alanı, gerçek ilerleme, ölçülü hareket ve erişilebilir
       <section class="workspace" aria-label="Altyazı çalışma alanı">
         <div class="workspace-intro"><h2>Kendi sahnenle başla</h2></div>
         <div class="source-tabs" role="tablist" aria-label="Başlangıç yöntemi">
-          <button class="source-tab is-active" id="tab-upload" type="button" role="tab" aria-selected="true" aria-controls="panel-upload">Altyazı yükle</button>
-          <button class="source-tab" id="tab-paste" type="button" role="tab" aria-selected="false" aria-controls="panel-paste" tabindex="-1">Metin yapıştır</button>
-          <button class="source-tab" id="tab-sample" type="button" role="tab" aria-selected="false" aria-controls="panel-sample" tabindex="-1">Örnek sahne</button>
+          <button class="source-tab is-active" id="tab-upload" type="button" role="tab" aria-label="Altyazı yükle" aria-selected="true" aria-controls="panel-upload">Yükle</button>
+          <button class="source-tab" id="tab-paste" type="button" role="tab" aria-label="Metin yapıştır" aria-selected="false" aria-controls="panel-paste" tabindex="-1">Yapıştır</button>
+          <button class="source-tab" id="tab-sample" type="button" role="tab" aria-label="Örnek sahne" aria-selected="false" aria-controls="panel-sample" tabindex="-1">Örnek</button>
         </div>
 
         <div class="source-panel" id="panel-upload" role="tabpanel" aria-labelledby="tab-upload">
@@ -186,9 +190,17 @@ FORM: Geniş okuma alanı, gerçek ilerleme, ölçülü hareket ve erişilebilir
               <p id="study-meta" class="study-meta"></p>
             </div>
           </div>
-          <details class="study-menu">
+          <details class="study-menu" id="study-menu">
           <summary>Araçlar</summary>
           <div class="study-header-actions">
+            <button class="tool-chip" id="open-insights" type="button">Hazırlan <span class="badge" id="insights-count">0</span></button>
+            <button class="tool-chip" id="open-practice" type="button">Tekrar et</button>
+            <button class="tool-chip" id="toggle-line-list" type="button" aria-pressed="false">Cümle listesi</button>
+            <button class="tool-chip" id="toggle-study-tools" type="button" aria-expanded="false" aria-controls="study-controls">Ara ve filtrele</button>
+            <button class="tool-chip" id="prev-button" type="button">← Önceki cümle</button>
+            <button class="tool-chip" id="current-bookmark" type="button">Cümleyi işaretle</button>
+            <button class="tool-chip" id="current-phrase" type="button">İfade seç</button>
+            <button class="tool-chip" id="current-slow" type="button">Yavaş dinle</button>
             <button class="tool-chip" id="open-vocab" type="button">
               <span>Kelime listem</span>
               <span class="badge" id="study-vocab-count">0</span>
@@ -199,13 +211,15 @@ FORM: Geniş okuma alanı, gerçek ilerleme, ölçülü hareket ve erişilebilir
           </details>
         </header>
 
-        <nav class="learning-route" aria-label="Öğrenme rotası">
-          <button id="open-insights" type="button">Hazırlan <span class="badge" id="insights-count">0</span></button>
-          <span aria-current="step">Şu an: cümleleri keşfet</span>
-          <button id="open-practice" type="button">Tekrar et →</button>
-        </nav>
+        <div class="study-progress">
+          <strong id="current-position">1 / 1</strong>
+          <span id="progress-count" class="visually-hidden">0 cümle gezildi</span>
+          <div class="progress-track"><div id="progress-bar"></div></div>
+          <button class="tool-chip" id="quick-review" type="button">Tekrar et</button>
+        </div>
+        <p class="study-hint" id="study-hint"><svg class="character" viewBox="0 0 96 76" aria-hidden="true"><use href="#satir-thinking"></use></svg><span>Bir kelimeye dokun, kaydet ve tekrar et.</span></p>
 
-        <details class="study-controls">
+        <details class="study-controls hidden" id="study-controls">
           <summary>Arama ve çalışma araçları</summary>
           <div class="study-tools-content">
           <div class="browse-tools">
@@ -242,6 +256,7 @@ FORM: Geniş okuma alanı, gerçek ilerleme, ölçülü hareket ve erişilebilir
           </div>
         </details>
 
+        <section class="settings-panel hidden" id="settings-panel" aria-label="Okuma ve ses ayarları">
         <details class="tr-sync-bar hidden" id="tr-sync-bar">
           <summary class="tr-sync-info">
             <span class="tr-badge">TR Altyazı</span>
@@ -256,7 +271,6 @@ FORM: Geniş okuma alanı, gerçek ilerleme, ölçülü hareket ve erişilebilir
           </div>
         </details>
 
-        <section class="settings-panel hidden" id="settings-panel" aria-label="Okuma ve ses ayarları">
           <div class="settings-grid">
             <label>
               <span>Tema</span>
@@ -309,26 +323,24 @@ FORM: Geniş okuma alanı, gerçek ilerleme, ölçülü hareket ve erişilebilir
           <p id="settings-status" class="mini-status" role="status"></p>
         </section>
 
-        <p class="browse-status" id="browse-status" role="status"></p>
+        <p class="browse-status visually-hidden" id="browse-status" role="status"></p>
+        <p class="phrase-hint hidden" id="phrase-hint" role="status">İlk ve son kelimeyi seçerek bir ifade oluştur.</p>
         <span class="visually-hidden" id="jump-help">Dakika:saniye veya saat:dakika:saniye yaz.</span>
 
         <div class="transcript" id="transcript" role="list" aria-label="Altyazı satırları"></div>
+        <div class="scene-complete hidden" id="scene-complete" role="status">
+          <svg class="character" viewBox="0 0 96 76" aria-hidden="true"><use href="#satir-happy"/></svg>
+          <span>Son cümleye geldin. Kaydettiklerinle tekrar edebilirsin.</span>
+        </div>
 
         <nav class="study-nav" aria-label="Cümle gezinme">
-          <button class="secondary-button" id="prev-button" type="button">← Önceki</button>
-          <div class="study-nav-center">
-            <div class="study-nav-progress">
-              <strong id="current-position">1 / 1</strong>
-              <span id="progress-count">0 cümle gezildi</span>
-              <div class="progress-track"><div id="progress-bar"></div></div>
-            </div>
             <div class="dock-speech-controls">
               <button class="dock-audio-button" id="dock-speak" type="button" title="Seçili cümleyi dinle (Boşluk)">▶ Dinle</button>
               <button class="dock-stop-button" id="stop-speech" type="button" disabled title="Sesi durdur (Esc)">■ Durdur</button>
               <span id="speech-status" role="status" class="visually-hidden"></span>
             </div>
-          </div>
-          <button class="primary-button" id="next-button" type="button">İlerle <span>→</span></button>
+          <button class="primary-button" id="next-button" type="button">Sonraki <span>→</span></button>
+          <button class="primary-button hidden" id="finish-practice" type="button">Tekrar et <span>→</span></button>
         </nav>
       </section>
     </main>

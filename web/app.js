@@ -46,6 +46,20 @@ $('load-sample').addEventListener('click', () => loadSampleSubtitle($('sample-wi
 
 $('start-button').addEventListener('click', startStudy);
 $('resume-button').addEventListener('click', startStudy);
+$('cancel-loading').addEventListener('click', () => {
+  loadVersion++;
+  transcriptRenderVersion++;
+  invalidateSession();
+  hideLoading();
+  showUploadCharacter(null);
+  $('upload-message').textContent = 'Hazırlama iptal edildi.';
+  $('paste-message').textContent = 'Hazırlama iptal edildi.';
+  if (!$('study').classList.contains('hidden')) {
+    document.body.classList.remove('studying');
+    $('study').classList.add('hidden');
+    updateResumeCard();
+  }
+});
 
 $('subtitle-search').addEventListener('input', () => {
   if (state.english) { renderTranscript(); updateProgress(); }
@@ -117,6 +131,19 @@ $('prev-button').addEventListener('click', () => moveLine(-1));
 $('next-button').addEventListener('click', () => moveLine(1));
 $('previous-word').addEventListener('click', () => moveWord(-1));
 $('next-word').addEventListener('click', () => moveWord(1));
+$('current-bookmark').addEventListener('click', () => {
+  if (state.english) toggleBookmark(state.current);
+  $('study-menu').open = false;
+});
+$('current-phrase').addEventListener('click', () => {
+  $('transcript').querySelector(`[data-index="${state.current}"] .phrase-select`)?.click();
+  $('study-menu').open = false;
+});
+$('current-slow').addEventListener('click', () => {
+  const cue = state.english?.[state.current];
+  if (cue) speakText(cue.text, null, 0.7);
+  $('study-menu').open = false;
+});
 $('dock-speak').addEventListener('click', speak);
 $('stop-speech').addEventListener('click', stopSpeech);
 $('speech-rate').addEventListener('change', () => { stopSpeech(); saveReadingSettings(); });
@@ -128,6 +155,27 @@ $('toggle-settings').addEventListener('click', () => {
   const panel = $('settings-panel');
   const open = panel.classList.toggle('hidden');
   $('toggle-settings').setAttribute('aria-expanded', String(!open));
+  $('study-menu').open = false;
+});
+
+function setLineListVisible(visible) {
+  $('study').classList.toggle('show-lines', visible);
+  $('toggle-line-list').setAttribute('aria-pressed', String(visible));
+  $('toggle-line-list').textContent = visible ? 'Cümleleri gizle' : 'Cümle listesi';
+}
+
+$('toggle-line-list').addEventListener('click', () => {
+  setLineListVisible(!$('study').classList.contains('show-lines'));
+  $('study-menu').open = false;
+});
+
+$('toggle-study-tools').addEventListener('click', () => {
+  const controls = $('study-controls');
+  const open = controls.classList.toggle('hidden');
+  controls.open = !open;
+  $('toggle-study-tools').setAttribute('aria-expanded', String(!open));
+  if (!open) setLineListVisible(true);
+  $('study-menu').open = false;
 });
 
 $('quick-theme-toggle').addEventListener('click', () => {
@@ -156,6 +204,8 @@ $('popover-expand-right').addEventListener('click', () => extendWordSelection(1)
 $('topbar-vocab-button').addEventListener('click', () => openVocabularyDrawer('list'));
 $('open-vocab').addEventListener('click', () => openVocabularyDrawer('list'));
 $('open-practice').addEventListener('click', () => openVocabularyDrawer('cards'));
+$('quick-review').addEventListener('click', () => openVocabularyDrawer('cards'));
+$('finish-practice').addEventListener('click', () => openVocabularyDrawer('cards'));
 $('open-insights').addEventListener('click', openInsightsDrawer);
 $('open-shortcuts').addEventListener('click', openShortcutsModal);
 $('close-vocab-drawer').addEventListener('click', closeDrawers);
@@ -299,6 +349,9 @@ document.addEventListener('keydown', event => {
 
   if (event.key === '/') {
     event.preventDefault();
+    $('study-controls').classList.remove('hidden');
+    $('toggle-study-tools').setAttribute('aria-expanded', 'true');
+    setLineListVisible(true);
     $('subtitle-search').closest?.('.study-controls')?.setAttribute('open', '');
     $('subtitle-search').focus?.();
     return;

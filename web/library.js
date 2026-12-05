@@ -9,14 +9,15 @@ function restoreTranslations(saved) {
   }
 }
 
-function adoptSavedStudy(saved) {
+function adoptSavedStudy(saved, prepared = null) {
   state.rawCues = saved.rawCues || saved.cues;
   state.combined = saved.rawCues ? saved.combined !== false : false;
   state.turkishRaw = Array.isArray(saved.turkishRaw) ? saved.turkishRaw : null;
   state.turkishFileName = typeof saved.turkishFileName === 'string' ? saved.turkishFileName : '';
   state.turkishOffset = Number.isFinite(saved.turkishOffset) ? saved.turkishOffset : 0;
   state.syntheticTime = Boolean(saved.syntheticTime);
-  rebuildEnglishCues(state.combined);
+  if (prepared) applyPreparedCues(prepared);
+  else rebuildEnglishCues(state.combined);
   state.current = Math.min(saved.current, state.english.length - 1);
   state.visited = new Set(saved.visited.filter(i => i < state.english.length));
   state.bookmarks = new Set((Array.isArray(saved.bookmarks) ? saved.bookmarks : []).filter(i => Number.isInteger(i) && i >= 0 && i < state.rawCues.length));
@@ -26,7 +27,32 @@ function restoreSession() {
   let saved;
   try { saved = StudyTools.readSession(localStorage); } catch { return; }
   if (!saved) return;
-  adoptSavedStudy(saved);
+  const version = loadVersion;
+  const raw = saved.rawCues || saved.cues;
+  const combine = saved.rawCues ? saved.combined !== false : false;
+  const finish = prepared => {
+    if (version !== loadVersion) return;
+    finishRestoreSession(saved, prepared);
+  };
+  if (raw.length > 400 && typeof requestAnimationFrame === 'function') {
+    showLoading('Son çalışman hazırlanıyor…');
+    $('upload-message').textContent = 'Son çalışman hazırlanıyor…';
+    showUploadCharacter('thinking');
+    return prepareEnglishCues(raw, combine, () => version !== loadVersion).then(prepared => {
+      if (prepared) finish(prepared);
+    }).catch(() => {
+      if (version === loadVersion) {
+        $('upload-message').textContent = 'Son çalışma hazırlanamadı. Yeni bir dosya seçebilirsin.';
+        hideLoading();
+        showUploadCharacter('error');
+      }
+    });
+  }
+  finish(null);
+}
+
+function finishRestoreSession(saved, prepared) {
+  adoptSavedStudy(saved, prepared);
   fileName = typeof saved.fileName === 'string' ? saved.fileName : 'Son altyazı';
   restoreTranslations(saved);
   $('study-filename').textContent = fileName;
@@ -35,9 +61,11 @@ function restoreSession() {
   $('start-button').disabled = false;
   $('start-button').textContent = 'Kaldığın yerden devam et →';
   $('upload-message').textContent = `Son çalışman hazır. ${state.current + 1}. satırdan devam edebilirsin.`;
+  showUploadCharacter(null);
   $('forget-session').classList.remove('hidden');
   syncStudyOptions();
   updateResumeCard();
+  hideLoading();
 }
 
 function updateResumeCard() {
@@ -148,7 +176,13 @@ function renderVocabulary() {
       if (state.english) renderWordSelection();
     });
 
-    controls.append(listenTerm, listenSentence, editBtn, removeBtn);
+    const more = document.createElement('details');
+    more.className = 'vocab-more';
+    more.append(el('summary', '', 'Diğer işlemler'));
+    const moreActions = el('div', 'vocab-more-actions');
+    moreActions.append(listenSentence, editBtn, removeBtn);
+    more.append(moreActions);
+    controls.append(listenTerm, more);
     head.append(controls);
     item.append(head);
 

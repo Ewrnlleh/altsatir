@@ -33,6 +33,12 @@ function updateProgress() {
   const visible = visibleIndices();
   $('prev-button').disabled = !visible.some(index => index < state.current);
   $('next-button').disabled = !visible.some(index => index > state.current);
+  const atEnd = state.current === state.english.length - 1;
+  $('next-button').classList.toggle('hidden', atEnd);
+  $('finish-practice').classList.toggle('hidden', !atEnd);
+  $('quick-review').classList.toggle('hidden', atEnd);
+  $('scene-complete').classList.toggle('hidden', !atEnd);
+  $('study-hint').classList.toggle('hidden', state.visited.size > 1 || atEnd);
 }
 
 function moveLine(direction) {
@@ -86,7 +92,31 @@ function changeGrouping(enabled) {
   if (!state.english) return;
   const currentSource = state.english[state.current].sourceIndices[0];
   const visitedSources = new Set([...state.visited].flatMap(i => state.english[i]?.sourceIndices || []));
-  rebuildEnglishCues(enabled);
+  if (state.rawCues.length > 400 && typeof requestAnimationFrame === 'function') {
+    const raw = state.rawCues;
+    const version = sessionVersion;
+    const loading = loadVersion;
+    const cancelled = () => raw !== state.rawCues || version !== sessionVersion || loading !== loadVersion;
+    $('combine-sentences').disabled = true;
+    $('settings-status').textContent = 'Cümleler hazırlanıyor…';
+    return prepareEnglishCues(raw, enabled, cancelled).then(prepared => {
+      if (prepared && !cancelled()) finishGrouping(enabled, currentSource, visitedSources, prepared);
+    }).catch(() => {
+      if (!cancelled()) {
+        $('combine-sentences').checked = state.combined;
+        $('settings-status').textContent = 'Cümleler hazırlanamadı. Yeniden deneyebilirsin.';
+      }
+    }).finally(() => {
+      $('combine-sentences').disabled = false;
+    });
+  }
+  finishGrouping(enabled, currentSource, visitedSources, null);
+}
+
+function finishGrouping(enabled, currentSource, visitedSources, prepared) {
+  if (prepared) applyPreparedCues(prepared);
+  else rebuildEnglishCues(enabled);
+  $('settings-status').textContent = '';
   state.current = Math.max(0, state.english.findIndex(cue => cue.sourceIndices.includes(currentSource)));
   state.visited = new Set(state.english.flatMap((cue, index) => cue.sourceIndices.every(i => visitedSources.has(i)) ? [index] : []));
   state.selectedWord = null;
@@ -226,6 +256,7 @@ function updateSelectedLine(index, scroll = true, fromUserNav = false) {
 
   let row = $('transcript').querySelector(`[data-index="${index}"]`);
   if (!row) {
+    pendingTranscriptScroll = scroll ? index : null;
     if (!visibleIndices().includes(index)) {
       $('subtitle-search').value = '';
       if (state.onlyBookmarks && !isBookmarked(state.english[index])) state.onlyBookmarks = false;
@@ -274,16 +305,19 @@ function renderWordSelection() {
 }
 
 function updateWordSelection() {
+  $('phrase-hint').classList.toggle('hidden', !state.phraseMode);
+  $('current-phrase').setAttribute('aria-pressed', String(state.phraseMode));
+  $('current-phrase').textContent = state.phraseMode ? 'Seçimi bitir' : 'İfade seç';
   $('transcript').querySelectorAll('.subtitle-word[aria-pressed="true"]').forEach(button => button.setAttribute('aria-pressed', 'false'));
   $('transcript').querySelectorAll('.phrase-select.is-active').forEach(button => {
     button.classList.remove('is-active');
-    button.textContent = '✂ İfade seç';
+    button.textContent = 'İfade seç';
   });
   if (state.phraseMode) {
     const phraseButton = $('transcript').querySelector(`[data-index="${state.current}"] .phrase-select`);
     if (phraseButton) {
       phraseButton.classList.add('is-active');
-      phraseButton.textContent = '✂ Seçimi bitir';
+      phraseButton.textContent = 'Seçimi bitir';
     }
   }
 
@@ -536,7 +570,12 @@ function buildRowPatterns(cue, index) {
   return box;
 }
 
+let transcriptRenderVersion = 0;
+let pendingTranscriptScroll = null;
+
 function renderTranscript() {
+  const version = ++transcriptRenderVersion;
+  const source = state.english;
   const list = $('transcript');
   const indices = visibleIndices();
   const pageSize = 200;
@@ -553,7 +592,7 @@ function renderTranscript() {
 
   if (start > 0) pageButton('↑ Önceki cümleleri göster', indices[start - 1]);
 
-  for (const { cue, index } of matches) {
+  const buildRow = ({ cue, index }) => {
     const row = document.createElement('div');
     row.className = 'transcript-entry';
     if (index === state.current) row.classList.add('is-current');
@@ -626,25 +665,64 @@ function renderTranscript() {
 
     const patternsBox = buildRowPatterns(cue, index);
 
-    row.append(button, actions, translationWrap, fallback, patternsBox);
+    row.append(button, translationWrap, patternsBox, actions, fallback);
     fragment.append(row);
+  };
+
+  const finish = () => {
+    if (version !== transcriptRenderVersion || source !== state.english) return;
+    if (start + pageSize < indices.length) pageButton('↓ Sonraki cümleleri göster', indices[start + pageSize]);
+    if (!matches.length) {
+      const emptyText = state.onlyBookmarks
+        ? 'İşaretli cümle yok. İstediğin satırda "Sonra bak" düğmesine basabilirsin.'
+        : state.onlyIdioms
+          ? 'Bu bölümde veya aramada eşleşen deyim/kalıp içeren satır bulunamadı.'
+          : 'Bu aramayla eşleşen altyazı bulunamadı.';
+      fragment.append(el('p', 'transcript-empty', emptyText));
+    }
+    list.replaceChildren(fragment);
+    if (typeof list.querySelectorAll === 'function') {
+      for (const previous of list.querySelectorAll('.transcript-entry.is-current')) {
+        previous.classList.remove('is-current');
+        previous.querySelector('.transcript-row')?.classList.remove('active');
+      }
+      const current = list.querySelector(`[data-index="${state.current}"]`);
+      if (current) {
+        current.classList.add('is-current');
+        current.querySelector('.transcript-row')?.classList.add('active');
+        if (state.visited.has(state.current)) {
+          current.classList.add('is-visited');
+          const mark = current.querySelector('.transcript-mark');
+          if (mark) mark.textContent = '✓';
+        }
+        if (pendingTranscriptScroll === state.current && current.getBoundingClientRect) {
+          const sentence = current.querySelector('.transcript-row');
+          const rect = sentence.getBoundingClientRect();
+          list.scrollTop += rect.top - list.getBoundingClientRect().top - list.clientTop - (list.clientHeight - rect.height) / 2;
+        }
+      }
+    }
+    pendingTranscriptScroll = null;
+    if (state.expandedIndex !== null) renderInlineTranslation(state.expandedIndex);
+    renderWordSelection();
+    updateBrowseStatus();
+  };
+
+  if (source.length > 400 && typeof requestAnimationFrame === 'function') {
+    list.replaceChildren(el('p', 'transcript-empty', 'Cümleler hazırlanıyor…'));
+    let offset = 0;
+    const buildChunk = () => {
+      if (version !== transcriptRenderVersion || source !== state.english) return;
+      const end = Math.min(offset + 15, matches.length);
+      while (offset < end) buildRow(matches[offset++]);
+      if (offset < matches.length) yieldToBrowser().then(buildChunk);
+      else finish();
+    };
+    buildChunk();
+    return;
   }
-
-  if (start + pageSize < indices.length) pageButton('↓ Sonraki cümleleri göster', indices[start + pageSize]);
-
-  if (!matches.length) {
-    const emptyText = state.onlyBookmarks
-      ? 'İşaretli cümle yok. İstediğin satırda "Sonra bak" düğmesine basabilirsin.'
-      : state.onlyIdioms
-        ? 'Bu bölümde veya aramada eşleşen deyim/kalıp içeren satır bulunamadı.'
-        : 'Bu aramayla eşleşen altyazı bulunamadı.';
-    fragment.append(el('p', 'transcript-empty', emptyText));
-  }
-
-  list.replaceChildren(fragment);
-  if (state.expandedIndex !== null) renderInlineTranslation(state.expandedIndex);
-  renderWordSelection();
-  updateBrowseStatus();
+  for (const match of matches) buildRow(match);
+  finish();
 }
 
 function parseJumpTime(value) {

@@ -23,6 +23,20 @@ function showUploadCharacter(state) {
   if (state) $('upload-character-use').setAttribute('href', `#satir-${state}`);
 }
 
+function showLoading(message) {
+  $('loading-label').textContent = message;
+  $('loading-notice').classList.remove('hidden');
+}
+
+function hideLoading() {
+  $('loading-notice').classList.add('hidden');
+}
+
+function yieldToBrowser() {
+  if (globalThis.scheduler?.yield) return globalThis.scheduler.yield();
+  return new Promise(resolve => setTimeout(resolve, 0));
+}
+
 const state = {
   english: null,
   rawCues: null,
