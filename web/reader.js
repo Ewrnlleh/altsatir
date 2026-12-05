@@ -1,0 +1,776 @@
+function isBookmarked(cue) { return cue.sourceIndices?.some(index => state.bookmarks.has(index)); }
+
+function hasPattern(cue) {
+  if (cue.idioms?.length) return true;
+  for (const match of cue.text.matchAll(wordPattern)) {
+    if (spokenForms[normalizeWord(match[0])]?.slang) return true;
+  }
+  return false;
+}
+
+function visibleIndices() {
+  const query = $('subtitle-search').value.trim().toLocaleLowerCase('en');
+  return state.english.map((cue, index) => ({ cue, index }))
+    .filter(({ cue }) => {
+      if (state.onlyBookmarks && !isBookmarked(cue)) return false;
+      if (state.onlyIdioms && !hasPattern(cue)) return false;
+      return !query || cue.text.toLocaleLowerCase('en').includes(query);
+    })
+    .map(({ index }) => index);
+}
+
+function updateProgress() {
+  $('current-position').textContent = `${state.current + 1} / ${state.english.length}`;
+  $('progress-count').textContent = `${state.visited.size} cümle gezildi`;
+  $('current-position').setAttribute('aria-label', `Bulunduğun cümle: ${state.current + 1} / ${state.english.length}`);
+  $('progress-bar').style.width = `${state.visited.size / state.english.length * 100}%`;
+  const progress = $('progress-bar').parentElement;
+  progress.setAttribute('role', 'progressbar');
+  progress.setAttribute('aria-label', 'Gezilen cümle sayısı');
+  progress.setAttribute('aria-valuemin', '0');
+  progress.setAttribute('aria-valuemax', String(state.english.length));
+  progress.setAttribute('aria-valuenow', String(state.visited.size));
+  const visible = visibleIndices();
+  $('prev-button').disabled = !visible.some(index => index < state.current);
+  $('next-button').disabled = !visible.some(index => index > state.current);
+}
+
+function moveLine(direction) {
+  const visible = visibleIndices();
+  const index = direction > 0 ? visible.find(i => i > state.current) : visible.filter(i => i < state.current).at(-1);
+  if (index !== undefined) selectLine(index, true, true);
+}
+
+function syncStudyOptions() {
+  $('combine-sentences').checked = state.combined;
+  $('all-lines').setAttribute('aria-pressed', String(!state.onlyBookmarks && !state.onlyIdioms));
+  $('marked-lines').setAttribute('aria-pressed', String(state.onlyBookmarks));
+  $('idiom-lines').setAttribute('aria-pressed', String(state.onlyIdioms));
+  $('marked-count').textContent = state.english ? state.english.filter(isBookmarked).length : 0;
+  $('idiom-count').textContent = state.english ? state.english.filter(hasPattern).length : 0;
+  $('recall-toggle').setAttribute('aria-pressed', String(state.recallMode));
+  $('autospeak-toggle').setAttribute('aria-pressed', String(state.autoSpeak));
+  const activeTools = [state.recallMode && 'Kendini dene', state.autoSpeak && 'Oto-oku'].filter(Boolean);
+  $('extra-controls-summary').textContent = activeTools.length ? `Diğer araçlar · ${activeTools.join(', ')} açık` : 'Diğer araçlar';
+}
+
+function setFilter(mode) {
+  state.onlyBookmarks = mode === 'bookmarks';
+  state.onlyIdioms = mode === 'idioms';
+  syncStudyOptions();
+  renderTranscript();
+  const visible = visibleIndices();
+  if (visible.length && !visible.includes(state.current)) selectLine(visible[0], false);
+  updateProgress();
+}
+
+function toggleBookmark(index) {
+  const cue = state.english[index];
+  if (!cue) return;
+  const marked = isBookmarked(cue);
+  for (const source of cue.sourceIndices || [index]) {
+    if (marked) state.bookmarks.delete(source); else state.bookmarks.add(source);
+  }
+  syncStudyOptions();
+  renderTranscript();
+  const visible = visibleIndices();
+  if (state.onlyBookmarks && !visible.includes(state.current)) {
+    state.selectedWord = null;
+    if (visible.length) selectLine(visible.find(i => i >= index) ?? visible.at(-1), false);
+  }
+  updateProgress();
+  scheduleSave();
+}
+
+function changeGrouping(enabled) {
+  if (!state.english) return;
+  const currentSource = state.english[state.current].sourceIndices[0];
+  const visitedSources = new Set([...state.visited].flatMap(i => state.english[i]?.sourceIndices || []));
+  rebuildEnglishCues(enabled);
+  state.current = Math.max(0, state.english.findIndex(cue => cue.sourceIndices.includes(currentSource)));
+  state.visited = new Set(state.english.flatMap((cue, index) => cue.sourceIndices.every(i => visitedSources.has(i)) ? [index] : []));
+  state.selectedWord = null;
+  state.expandedIndex = state.current;
+  state.phraseMode = false;
+  invalidateSession();
+  state.inFlight.clear();
+  state.errors.clear();
+  clearTimeout(wordTranslationTimer);
+  syncStudyOptions();
+  renderTranscript();
+  const visible = visibleIndices();
+  if (visible.length) selectLine(visible.includes(state.current) ? state.current : visible[0], false);
+  updateProgress();
+  scheduleSave();
+}
+
+function updateBrowseStatus() {
+  const query = $('subtitle-search').value.trim().toLocaleLowerCase('en');
+  $('clear-search').classList.toggle('hidden', !query);
+  const matchCount = visibleIndices().length;
+  const filterLabel = query
+    ? ' sonuç'
+    : state.onlyBookmarks
+      ? ' işaretli cümle'
+      : state.onlyIdioms
+        ? ' kalıp içeren cümle'
+        : ' cümle';
+  $('browse-status').textContent = `${matchCount}${filterLabel}${state.combined ? ' · Bölünmüş cümleler birleştiriliyor' : ''}`;
+}
+
+function preserveSentencePosition(index, update) {
+  const list = $('transcript');
+  const anchor = list.querySelector(`[data-index="${index}"] .transcript-row`);
+  const top = anchor?.getBoundingClientRect?.().top;
+  try { return update(); }
+  finally {
+    const next = list.querySelector(`[data-index="${index}"] .transcript-row`);
+    if (Number.isFinite(top) && next?.getBoundingClientRect) {
+      list.scrollTop += next.getBoundingClientRect().top - top;
+    }
+  }
+}
+
+function renderInlineTranslation(index) {
+  return preserveSentencePosition(state.current, () => updateInlineTranslation(index));
+}
+
+function updateInlineTranslation(index) {
+  if (!state.english?.[index]) return;
+  const row = $('transcript').querySelector(`[data-index="${index}"]`);
+  if (!row) return;
+  const expanded = state.expandedIndex === index;
+  const text = state.english[index].text;
+  const wrap = row.querySelector('.inline-translation-wrap');
+  const answer = row.querySelector('.inline-translation');
+  const revealBtn = row.querySelector('.reveal-translation');
+  const fallback = row.querySelector('.inline-fallback');
+  const patternsBox = row.querySelector('.row-patterns');
+
+  if (wrap) {
+    wrap.classList.toggle('hidden', !expanded);
+    const masked = expanded && state.recallMode && !state.revealedIndices.has(index);
+    wrap.classList.toggle('is-masked', masked);
+    if (revealBtn) revealBtn.classList.toggle('hidden', !masked);
+  } else {
+    answer.classList.toggle('hidden', !expanded);
+  }
+  fallback.classList.add('hidden');
+  if (patternsBox) patternsBox.classList.toggle('hidden', !expanded || !patternsBox.childNodes?.length);
+
+  if (!expanded) return;
+
+  const trSubtitle = state.turkishMatches?.[index];
+  if (trSubtitle) {
+    const pill = el('span', 'tr-source-pill', 'TR Altyazı');
+    answer.replaceChildren(pill, document.createTextNode(trSubtitle));
+    return;
+  }
+
+  const result = state.translations.get(text);
+  if (result) {
+    if (result.source === 'device') {
+      const pill = el('span', 'tr-source-pill', 'Cihaz içi');
+      answer.replaceChildren(pill, document.createTextNode(result.text));
+    } else {
+      answer.textContent = result.text;
+    }
+  } else if (state.errors.has(text)) {
+    answer.textContent = navigatorIsOffline()
+      ? 'İnternet bağlantısı yok. Bağlandıktan sonra tekrar deneyebilirsin.'
+      : 'Çeviri hizmetinden yanıt alınamadı. Tekrar deneyebilirsin.';
+    answer.append(createTranslationRetry(text, () => renderInlineTranslation(index)));
+    fallback.href = `https://translate.google.com/?sl=en&tl=tr&text=${encodeURIComponent(text)}&op=translate`;
+    fallback.classList.remove('hidden');
+  } else {
+    answer.textContent = 'Çevriliyor…';
+  }
+}
+
+function navigatorIsOffline() { return typeof navigator !== 'undefined' && navigator.onLine === false; }
+
+function createTranslationRetry(text, refresh) {
+  const button = el('button', 'translation-retry', 'Tekrar dene');
+  button.type = 'button';
+  button.addEventListener('click', () => {
+    if (!state.english) return;
+    state.errors.delete(text);
+    const pending = ensureTranslation(text);
+    refresh();
+    const version = sessionVersion;
+    const finish = () => { if (version === sessionVersion) refresh(); };
+    pending.then(finish).catch(finish);
+  });
+  return button;
+}
+
+function selectLine(index, scroll = true, fromUserNav = false) {
+  if (scroll) return updateSelectedLine(index, true, fromUserNav);
+  return preserveSentencePosition(index, () => updateSelectedLine(index, false, fromUserNav));
+}
+
+function updateSelectedLine(index, scroll = true, fromUserNav = false) {
+  if (!state.english || index < 0 || index >= state.english.length) return;
+  stopSpeech();
+  const previous = state.current;
+  if (previous !== index) {
+    clearTimeout(wordTranslationTimer);
+    state.selectedWord = null;
+    state.phraseMode = false;
+    renderWordSelection();
+  }
+  const previousExpanded = state.expandedIndex;
+  state.current = index;
+  state.expandedIndex = index;
+  state.visited.add(index);
+
+  let row = $('transcript').querySelector(`[data-index="${index}"]`);
+  if (!row) {
+    if (!visibleIndices().includes(index)) {
+      $('subtitle-search').value = '';
+      if (state.onlyBookmarks && !isBookmarked(state.english[index])) state.onlyBookmarks = false;
+      if (state.onlyIdioms && !hasPattern(state.english[index])) state.onlyIdioms = false;
+    }
+    syncStudyOptions();
+    renderTranscript();
+    row = $('transcript').querySelector(`[data-index="${index}"]`);
+  } else {
+    $('transcript').querySelector(`[data-index="${previous}"] .transcript-row`)?.classList.remove('active');
+    $('transcript').querySelector(`[data-index="${previous}"]`)?.classList.remove('is-current');
+    if (previousExpanded !== null && previousExpanded !== index) renderInlineTranslation(previousExpanded);
+    row.querySelector('.transcript-row').classList.add('active');
+    row.classList.add('is-current', 'is-visited');
+    row.querySelector('.transcript-mark').textContent = '✓';
+    renderInlineTranslation(index);
+    updateBrowseStatus();
+  }
+
+  updateProgress();
+  const version = sessionVersion;
+  const text = state.english[index].text;
+  if (!state.turkishMatches?.[index]) {
+    const refresh = () => { if (version === sessionVersion && state.english?.[index]?.text === text) renderInlineTranslation(index); };
+    ensureTranslation(text).then(refresh).catch(refresh);
+  }
+  scheduleSave();
+  schedulePrefetch();
+
+  if (scroll && row?.getBoundingClientRect) {
+    const list = $('transcript');
+    const sentence = row.querySelector('.transcript-row');
+    const sentenceRect = sentence.getBoundingClientRect();
+    list.scrollTop += sentenceRect.top - list.getBoundingClientRect().top - list.clientTop - (list.clientHeight - sentenceRect.height) / 2;
+  }
+
+  if (fromUserNav && state.autoSpeak) speak();
+}
+
+function getLineWords(text) {
+  return [...text.matchAll(wordPattern)];
+}
+
+function renderWordSelection() {
+  return preserveSentencePosition(state.current, updateWordSelection);
+}
+
+function updateWordSelection() {
+  $('transcript').querySelectorAll('.subtitle-word[aria-pressed="true"]').forEach(button => button.setAttribute('aria-pressed', 'false'));
+  $('transcript').querySelectorAll('.phrase-select.is-active').forEach(button => {
+    button.classList.remove('is-active');
+    button.textContent = '✂ İfade seç';
+  });
+  if (state.phraseMode) {
+    const phraseButton = $('transcript').querySelector(`[data-index="${state.current}"] .phrase-select`);
+    if (phraseButton) {
+      phraseButton.classList.add('is-active');
+      phraseButton.textContent = '✂ Seçimi bitir';
+    }
+  }
+
+  const popover = $('word-popover');
+  const selected = state.selectedWord;
+  if (!selected || !state.english?.[selected.index]) {
+    popover.classList.add('hidden');
+    return;
+  }
+
+  const row = $('transcript').querySelector(`[data-index="${selected.index}"]`);
+  if (row) {
+    row.querySelectorAll('.subtitle-word').forEach(button => {
+      const offset = Number(button.dataset.offset);
+      if (offset >= selected.startOffset && offset <= selected.endOffset) button.setAttribute('aria-pressed', 'true');
+    });
+  }
+
+  const cueText = state.english[selected.index].text;
+  const normalizedSelected = normalizeWord(selected.text);
+  const spoken = !selected.idiom && spokenForms[normalizedSelected];
+  const contextual = !selected.idiom && !spoken && StudyTools.contextMeaning(selected.text, cueText);
+  const result = state.translations.get(selected.text);
+
+  $('popover-term').textContent = selected.text;
+  const badge = $('popover-badge');
+  const expandedEl = $('popover-expanded');
+  badge.className = 'popover-badge hidden';
+  expandedEl.classList.add('hidden');
+
+  let meaning = '';
+  if (selected.idiom) {
+    const labels = { idiom: 'Deyim adayı', phrasal: 'Fiil kalıbı', expression: 'Konuşma kalıbı' };
+    badge.textContent = labels[selected.idiom.category] || 'Kalıp';
+    badge.classList.remove('hidden');
+    meaning = selected.idiom.meaning;
+  } else if (spoken) {
+    badge.textContent = spoken.slang ? 'Konuşma dili' : 'Kısaltma';
+    badge.classList.add('is-slang');
+    badge.classList.remove('hidden');
+    expandedEl.textContent = `Açılımı: ${spoken.expanded} · ${spoken.note}`;
+    expandedEl.classList.remove('hidden');
+    meaning = spoken.meaning;
+  } else if (contextual) {
+    badge.textContent = 'Bağlam anlamı';
+    badge.classList.add('is-context');
+    badge.classList.remove('hidden');
+    meaning = contextual;
+  } else if (result) {
+    meaning = result.text;
+  }
+
+  const meaningEl = $('popover-meaning');
+  const retryEl = $('popover-retry');
+  retryEl.replaceChildren();
+
+  if (meaning) {
+    meaningEl.textContent = meaning;
+  } else if (state.errors.has(selected.text)) {
+    meaningEl.textContent = navigatorIsOffline() ? 'İnternet bağlantısı yok.' : 'Çeviri alınamadı.';
+    retryEl.append(createTranslationRetry(selected.text, () => { if (state.selectedWord === selected) renderWordSelection(); }));
+  } else {
+    meaningEl.textContent = 'Çevriliyor…';
+  }
+
+  const saveBtn = $('popover-save');
+  const exists = vocabulary.some(entry => entry.term.toLowerCase() === selected.text.toLowerCase() && entry.sentence === cueText);
+  saveBtn.textContent = exists ? '✓ Kaydedildi' : '+ Kaydet';
+  saveBtn.disabled = exists || !meaning;
+  saveBtn.dataset.meaning = meaning || '';
+  saveBtn.dataset.category = selected.idiom?.category || (spoken ? 'slang' : '');
+
+  const words = getLineWords(cueText);
+  const firstIdx = words.findIndex(w => w.index === selected.startOffset);
+  const lastIdx = words.findIndex(w => w.index === selected.endOffset);
+  $('popover-expand-left').disabled = firstIdx <= 0;
+  $('popover-expand-right').disabled = lastIdx < 0 || lastIdx >= words.length - 1;
+
+  popover.classList.remove('hidden');
+  positionWordMeaning();
+}
+
+function positionWordMeaning() {
+  const selected = state.selectedWord;
+  const popover = $('word-popover');
+  if (!selected || popover.classList.contains('hidden')) return;
+  const list = $('transcript');
+  const row = list.querySelector(`[data-index="${selected.index}"]`);
+  const word = row?.querySelector(`[data-offset="${selected.offset}"]`);
+  if (!word?.getBoundingClientRect || !popover.getBoundingClientRect || !list.getBoundingClientRect) return;
+
+  const bounds = list.getBoundingClientRect();
+  const anchor = word.getBoundingClientRect();
+  if (anchor.bottom < bounds.top || anchor.top > bounds.bottom) {
+    popover.style.visibility = 'hidden';
+    return;
+  }
+  popover.style.visibility = 'visible';
+
+  const vw = document.documentElement?.clientWidth || window.innerWidth || 1024;
+  const vh = document.documentElement?.clientHeight || window.innerHeight || 768;
+  const box = popover.getBoundingClientRect();
+  const width = box.width || 320;
+  const height = box.height || 180;
+  const left = Math.max(10, Math.min(anchor.left, vw - width - 10));
+  const preferredTop = anchor.bottom + 8 + height <= vh - 10 ? anchor.bottom + 8 : anchor.top - height - 8;
+  const top = Math.max(10, Math.min(preferredTop, vh - height - 10));
+  popover.style.left = `${left}px`;
+  popover.style.top = `${top}px`;
+}
+
+function selectIdiom(index, offset, idiom) {
+  selectLine(index, false);
+  clearTimeout(wordTranslationTimer);
+  state.selectedWord = {
+    index,
+    offset,
+    anchorOffset: idiom.startOffset,
+    startOffset: idiom.startOffset,
+    endOffset: idiom.endOffset,
+    text: state.english[index].text.slice(idiom.startOffset, idiom.end),
+    idiom
+  };
+  renderWordSelection();
+}
+
+function selectWord(index, offset, text, translationDelay = 0, extend = false) {
+  selectLine(index, false);
+  clearTimeout(wordTranslationTimer);
+  const anchorOffset = extend && state.selectedWord?.index === index ? state.selectedWord.anchorOffset : offset;
+  const startOffset = Math.min(anchorOffset, offset);
+  const endOffset = Math.max(anchorOffset, offset);
+  const cueText = state.english[index].text;
+  const words = getLineWords(cueText);
+  const lastWord = words.find(word => word.index === endOffset);
+  const selectedText = cueText.slice(startOffset, endOffset + (lastWord?.[0].length || text.length)).replace(/’/g, "'");
+  const selected = { index, offset, anchorOffset, startOffset, endOffset, text: selectedText };
+  state.selectedWord = selected;
+
+  const normalized = normalizeWord(selectedText);
+  const hasOffline = Boolean(spokenForms[normalized] || StudyTools.contextMeaning(selectedText, cueText));
+  const refresh = () => { if (state.selectedWord === selected) renderWordSelection(); };
+  const translate = () => {
+    if (state.selectedWord === selected && !hasOffline) ensureTranslation(selected.text).then(refresh).catch(refresh);
+  };
+  if (translationDelay) wordTranslationTimer = setTimeout(translate, translationDelay);
+  else translate();
+  renderWordSelection();
+}
+
+function extendWordSelection(direction) {
+  const selected = state.selectedWord;
+  if (!selected || !state.english?.[selected.index]) return;
+  const cueText = state.english[selected.index].text;
+  const words = getLineWords(cueText);
+  const firstIdx = words.findIndex(w => w.index === selected.startOffset);
+  const lastIdx = words.findIndex(w => w.index === selected.endOffset);
+  if (firstIdx < 0 || lastIdx < 0) return;
+
+  const newFirst = direction < 0 ? Math.max(0, firstIdx - 1) : firstIdx;
+  const newLast = direction > 0 ? Math.min(words.length - 1, lastIdx + 1) : lastIdx;
+  if (newFirst === firstIdx && newLast === lastIdx) return;
+
+  const startOffset = words[newFirst].index;
+  const endWord = words[newLast];
+  const endOffset = endWord.index;
+  const nextText = cueText.slice(startOffset, endOffset + endWord[0].length).replace(/’/g, "'");
+  const nextSelected = {
+    index: selected.index,
+    offset: direction < 0 ? startOffset : endOffset,
+    anchorOffset: startOffset,
+    startOffset,
+    endOffset,
+    text: nextText
+  };
+  state.selectedWord = nextSelected;
+  const refresh = () => { if (state.selectedWord === nextSelected) renderWordSelection(); };
+  ensureTranslation(nextText).then(refresh).catch(refresh);
+  renderWordSelection();
+}
+
+function appendSelectableWords(line, text, index) {
+  let end = 0;
+  const idioms = state.english[index].idioms || [];
+  for (const match of text.matchAll(wordPattern)) {
+    line.append(document.createTextNode(text.slice(end, match.index)));
+    const word = document.createElement('button');
+    word.type = 'button';
+    word.className = 'subtitle-word';
+    const idiom = idioms.find(item => match.index >= item.startOffset && match.index <= item.endOffset);
+    const spoken = spokenForms[normalizeWord(match[0])];
+    if (idiom) word.classList.add('idiom-candidate');
+    else if (spoken?.slang) word.classList.add('spoken-slang');
+
+    word.dataset.offset = match.index;
+    word.textContent = match[0];
+    word.setAttribute('aria-pressed', 'false');
+    word.setAttribute('aria-label', idiom
+      ? `${text.slice(idiom.startOffset, idiom.end)} deyim adayının Türkçe anlamı`
+      : `${match[0]} kelimesinin Türkçe anlamı`);
+    word.addEventListener('click', event => {
+      event.stopPropagation();
+      if (state.phraseMode && state.selectedWord?.index === index) {
+        state.phraseMode = false;
+        selectWord(index, match.index, match[0], 0, true);
+      } else if (idiom && !event.shiftKey && !state.phraseMode) {
+        selectIdiom(index, match.index, idiom);
+      } else {
+        selectWord(index, match.index, match[0], 0, event.shiftKey);
+      }
+    });
+    line.append(word);
+    end = match.index + match[0].length;
+  }
+  line.append(document.createTextNode(text.slice(end)));
+}
+
+function buildRowPatterns(cue, index) {
+  const box = el('div', 'row-patterns hidden');
+  const seen = new Set();
+  for (const idiom of cue.idioms || []) {
+    const label = cue.text.slice(idiom.startOffset, idiom.end);
+    const key = label.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const chip = el('button', 'pattern-chip');
+    chip.type = 'button';
+    chip.append(el('strong', '', label), document.createTextNode(` — ${idiom.meaning}`));
+    chip.addEventListener('click', event => {
+      event.stopPropagation();
+      selectIdiom(index, idiom.startOffset, idiom);
+    });
+    box.append(chip);
+  }
+  for (const match of cue.text.matchAll(wordPattern)) {
+    const token = normalizeWord(match[0]);
+    const spoken = spokenForms[token];
+    if (spoken?.slang && !seen.has(token)) {
+      seen.add(token);
+      const chip = el('button', 'pattern-chip is-slang');
+      chip.type = 'button';
+      chip.append(el('strong', '', match[0]), document.createTextNode(` (${spoken.expanded}) — ${spoken.meaning}`));
+      chip.addEventListener('click', event => {
+        event.stopPropagation();
+        selectWord(index, match.index, match[0], 0, false);
+      });
+      box.append(chip);
+    }
+  }
+  return box;
+}
+
+function renderTranscript() {
+  const list = $('transcript');
+  const indices = visibleIndices();
+  const pageSize = 200;
+  const start = Math.floor(Math.max(0, indices.indexOf(state.current)) / pageSize) * pageSize;
+  const matches = indices.slice(start, start + pageSize).map(index => ({ cue: state.english[index], index }));
+  const fragment = document.createDocumentFragment();
+
+  const pageButton = (text, index) => {
+    const button = el('button', 'transcript-page', text);
+    button.type = 'button';
+    button.addEventListener('click', () => selectLine(index, false));
+    fragment.append(button);
+  };
+
+  if (start > 0) pageButton('↑ Önceki cümleleri göster', indices[start - 1]);
+
+  for (const { cue, index } of matches) {
+    const row = document.createElement('div');
+    row.className = 'transcript-entry';
+    if (index === state.current) row.classList.add('is-current');
+    if (state.visited.has(index)) row.classList.add('is-visited');
+    row.dataset.index = index;
+    row.setAttribute('role', 'listitem');
+
+    const button = el('div', 'transcript-row');
+    if (index === state.current) button.classList.add('active');
+
+    const time = el('button', 'transcript-time', state.syntheticTime ? `#${index + 1}` : fmt(cue.start));
+    time.type = 'button';
+    time.setAttribute('aria-label', `${state.syntheticTime ? `${index + 1}.` : fmt(cue.start)} cümlesine git`);
+
+    const line = el('span', 'transcript-text');
+    appendSelectableWords(line, cue.text, index);
+
+    const mark = el('span', 'transcript-mark', state.visited.has(index) ? '✓' : '↗');
+    button.append(time, line, mark);
+    button.addEventListener('click', () => selectLine(index, false));
+
+    const actions = el('div', 'inline-actions');
+    const listen = el('button', '', '▶ Dinle');
+    listen.type = 'button';
+    listen.setAttribute('aria-label', `${fmt(cue.start)} satırını dinle`);
+    listen.addEventListener('click', event => { event.stopPropagation(); speakText(cue.text, listen); });
+
+    const slowListen = el('button', '', '0,7× Yavaş');
+    slowListen.type = 'button';
+    slowListen.title = 'Yavaş hızda dinle (R)';
+    slowListen.addEventListener('click', event => { event.stopPropagation(); speakText(cue.text, slowListen, 0.7); });
+
+    const phrase = el('button', 'phrase-select', 'İfade seç');
+    phrase.type = 'button';
+    phrase.addEventListener('click', event => {
+      event.stopPropagation();
+      selectLine(index, false);
+      state.phraseMode = !state.phraseMode;
+      if (state.phraseMode) {
+        clearTimeout(wordTranslationTimer);
+        state.selectedWord = null;
+      }
+      renderWordSelection();
+    });
+
+    const bookmark = el('button', 'bookmark-button', isBookmarked(cue) ? '★ İşaretli' : '☆ Sonra bak');
+    bookmark.type = 'button';
+    bookmark.setAttribute('aria-pressed', String(Boolean(isBookmarked(cue))));
+    bookmark.addEventListener('click', event => { event.stopPropagation(); toggleBookmark(index); });
+
+    const actionMenu = el('details', 'line-tools');
+    actionMenu.append(el('summary', '', 'Cümle araçları'), listen, slowListen, bookmark, phrase);
+    actions.append(actionMenu);
+
+    const translationWrap = el('div', 'inline-translation-wrap hidden');
+    const answer = el('p', 'inline-translation');
+    answer.setAttribute('role', 'status');
+    const revealBtn = el('button', 'reveal-translation hidden', 'Çeviriyi gör (T)');
+    revealBtn.type = 'button';
+    revealBtn.addEventListener('click', event => {
+      event.stopPropagation();
+      state.revealedIndices.add(index);
+      renderInlineTranslation(index);
+    });
+    translationWrap.append(answer, revealBtn);
+
+    const fallback = el('a', 'inline-fallback hidden', 'Google Çeviri’de aç ↗');
+    fallback.target = '_blank';
+    fallback.rel = 'noopener noreferrer';
+
+    const patternsBox = buildRowPatterns(cue, index);
+
+    row.append(button, actions, translationWrap, fallback, patternsBox);
+    fragment.append(row);
+  }
+
+  if (start + pageSize < indices.length) pageButton('↓ Sonraki cümleleri göster', indices[start + pageSize]);
+
+  if (!matches.length) {
+    const emptyText = state.onlyBookmarks
+      ? 'İşaretli cümle yok. İstediğin satırda "Sonra bak" düğmesine basabilirsin.'
+      : state.onlyIdioms
+        ? 'Bu bölümde veya aramada eşleşen deyim/kalıp içeren satır bulunamadı.'
+        : 'Bu aramayla eşleşen altyazı bulunamadı.';
+    fragment.append(el('p', 'transcript-empty', emptyText));
+  }
+
+  list.replaceChildren(fragment);
+  if (state.expandedIndex !== null) renderInlineTranslation(state.expandedIndex);
+  renderWordSelection();
+  updateBrowseStatus();
+}
+
+function parseJumpTime(value) {
+  const parts = value.trim().split(':');
+  if (parts.length < 2 || parts.length > 3 || !/^\d{1,3}$/.test(parts[0]) || parts.slice(1).some(part => !/^\d{1,2}$/.test(part))) return null;
+  const numbers = parts.map(Number);
+  if (numbers.at(-1) > 59 || (parts.length === 3 && numbers[1] > 59)) return null;
+  return parts.length === 2 ? numbers[0] * 60 + numbers[1] : numbers[0] * 3600 + numbers[1] * 60 + numbers[2];
+}
+
+function jumpToTime(seconds) {
+  const index = state.english.findIndex(cue => cue.end >= seconds);
+  $('subtitle-search').value = '';
+  renderTranscript();
+  selectLine(index < 0 ? state.english.length - 1 : index);
+  $('browse-status').textContent = `${fmt(seconds)} için en yakın satır: ${fmt(state.english[state.current].start)}`;
+}
+
+function startStudy() {
+  if (!state.english?.length) return;
+  state.expandedIndex = null;
+  state.selectedWord = null;
+  state.phraseMode = false;
+  $('study').classList.remove('hidden');
+  document.body.classList.add('studying');
+  $('subtitle-search').value = '';
+  $('jump-time').value = '';
+  renderTranscript();
+  selectLine(state.current);
+  $('study').scrollIntoView?.({ block: 'start' });
+}
+
+function speak() {
+  const row = $('transcript').querySelector(`[data-index="${state.current}"]`);
+  speakText(state.english[state.current].text, row?.querySelector('.inline-actions button:first-child'));
+}
+
+function pickBestEnglishVoice() {
+  if (!('speechSynthesis' in window)) return null;
+  const voices = speechSynthesis.getVoices().filter(v => v.lang.toLowerCase().startsWith('en'));
+  if (!voices.length) return null;
+  if (readingSettings.voiceUri) {
+    const chosen = voices.find(v => v.voiceURI === readingSettings.voiceUri);
+    if (chosen) return chosen;
+  }
+  const score = voice => {
+    let s = 0;
+    const name = voice.name.toLowerCase();
+    if (name.includes('natural') || name.includes('neural') || name.includes('google')) s += 40;
+    if (name.includes('samantha') || name.includes('aria') || name.includes('jenny') || name.includes('daniel')) s += 25;
+    if (voice.lang.toLowerCase() === 'en-us') s += 10;
+    if (voice.localService) s += 5;
+    return s;
+  };
+  return [...voices].sort((a, b) => score(b) - score(a))[0];
+}
+
+function populateVoices() {
+  if (!('speechSynthesis' in window)) return;
+  const select = $('speech-voice');
+  const voices = speechSynthesis.getVoices().filter(v => v.lang.toLowerCase().startsWith('en'));
+  const current = readingSettings.voiceUri || '';
+  const options = [el('option', '', 'Otomatik en iyi ses')];
+  options[0].value = '';
+  for (const voice of voices) {
+    const opt = el('option', '', `${voice.name} (${voice.lang})`);
+    opt.value = voice.voiceURI;
+    options.push(opt);
+  }
+  select.replaceChildren(...options);
+  select.value = voices.some(v => v.voiceURI === current) ? current : '';
+}
+
+function speakText(text, button, customRate) {
+  if (!('speechSynthesis' in window)) {
+    $('speech-status').textContent = 'Bu tarayıcı seslendirmeyi desteklemiyor.';
+    if (button) button.textContent = 'Seslendirme yok';
+    return;
+  }
+  stopSpeech();
+  const version = speechVersion;
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = 'en-US';
+  const rate = Number($('speech-rate').value);
+  utterance.rate = Number.isFinite(customRate) ? customRate : ([0.65, 0.85, 1, 1.15].includes(rate) ? rate : 0.85);
+  const voice = pickBestEnglishVoice();
+  if (voice) utterance.voice = voice;
+  isSpeaking = true;
+  $('stop-speech').disabled = false;
+  $('speech-status').textContent = 'Seslendiriliyor.';
+  const finish = () => {
+    if (version !== speechVersion) return;
+    isSpeaking = false;
+    $('stop-speech').disabled = true;
+    $('speech-status').textContent = 'Seslendirme tamamlandı.';
+  };
+  utterance.onend = finish;
+  utterance.onerror = () => {
+    if (version !== speechVersion) return;
+    isSpeaking = false;
+    $('stop-speech').disabled = true;
+    $('speech-status').textContent = 'Seslendirme başlatılamadı.';
+  };
+  speechSynthesis.speak(utterance);
+}
+
+function stopSpeech() {
+  speechVersion++;
+  isSpeaking = false;
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  $('stop-speech').disabled = true;
+  $('speech-status').textContent = 'Seslendirme durduruldu.';
+}
+
+function moveWord(direction, extend = false) {
+  const cue = state.english?.[state.current];
+  if (!cue) return;
+  const words = getLineWords(cue.text);
+  if (!words.length) return;
+  const selected = state.selectedWord;
+  const current = selected?.index === state.current ? words.findIndex(word => word.index === selected.offset) : -1;
+  const next = current < 0 ? (direction > 0 ? 0 : words.length - 1) : current + direction;
+  if (next < 0 || next >= words.length) return;
+  const word = words[next];
+  const idiom = !extend && (cue.idioms || []).find(item => word.index >= item.startOffset && word.index <= item.endOffset);
+  if (idiom) selectIdiom(state.current, word.index, idiom);
+  else selectWord(state.current, word.index, word[0], 180, extend);
+  $('transcript').querySelector(`[data-index="${state.current}"] [data-offset="${word.index}"]`)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+}

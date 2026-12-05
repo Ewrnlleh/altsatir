@@ -8,10 +8,11 @@ Uygulama HTML, CSS ve JavaScript ile hazırlanmıştır. Derleme, hesap oluştur
 
 - **Üç hızlı başlangıç yolu:**
   - İngilizce **SRT ve VTT** dosyalarını seçerek veya sürükleyip bırakarak yükleme.
+  - UTF-8, Windows-1254/ISO-8859-9 ve UTF-16 altyazıları otomatik çözümleme.
   - **İsteğe bağlı Türkçe altyazı (.srt / .vtt) eşleştirme:** Aynı bölümün Türkçe altyazısını ekleyip çevrimdışı, anında ve doğal insan çevirisiyle çalışma; zaman kayması için `±0.5 sn` senkron kaydırma.
   - **Metin yapıştırma:** Zaman kodu olmayan düz İngilizce diyalog, makale veya şarkı sözlerini otomatik cümlelere bölerek çalışma.
   - **Yerleşik örnek sahne:** Ana ekrandan çift altyazılı 16 satırlık hazır sahneyi tek tıkla deneyin; başlangıç seçeneklerinde Türkçe altyazıyı kapatabilirsiniz.
-- Türkçe altyazıyı başlangıçta **Türkçe altyazı ekle** bölümünden İngilizce dosyadan önce veya çalışma ekranında **Ayarlar** üzerinden ekleyebilirsiniz. Dakikaya gitme, kendini deneme ve oto-oku seçenekleri çalışma ekranındaki **Diğer araçlar** bölümündedir.
+- Türkçe altyazıyı başlangıçta **Türkçe altyazı ekle** bölümünden İngilizce dosyadan önce veya çalışma ekranında **Araçlar → Ayarlar** üzerinden ekleyebilirsiniz. Arama, filtre, dakikaya gitme, kendini deneme, oto-oku ve büyük önceki/sonraki kelime düğmeleri **Arama ve çalışma araçları** bölümündedir.
 - **Akıllı kalıp ve konuşma dili algılama:**
   - `web/idioms.js` içinde 91 deyim, ~100 yaygın dizi/film fiil kalıbı (`phrasal verb`, iyelik zamiri ve çekim desteğiyle) ve ~35 günlük konuşma kalıbı.
   - Günlük konuşma kısaltmaları (`gonna`, `wanna`, `gotta`, `dunno`, `kinda` vb.) ve standart kısaltmalar (`I'd`, `won't`, `let's`) için tıklayınca çevrimdışı açılım ve Türkçe anlam.
@@ -26,8 +27,9 @@ Uygulama HTML, CSS ve JavaScript ile hazırlanmıştır. Derleme, hesap oluştur
   - Kişisel kelime listesinde arama, durum filtresi (`Tümü` / `Tekrar zamanı` / `Öğrenildi`), kelime/cümle dinleme, satır içi anlam düzenleme ve sahneye geri atlama.
   - **Kartlarla Tekrar:** `Tekrar sor`, `İyi`, `Kolay` değerlendirmeleriyle aralıklı tekrar (SRS) planlaması.
   - **Boşluk Doldurma (`Cloze`):** Kaydedilen kelimeleri kendi film/dizi cümlesi içinde boşluk bırakarak pratik etme.
-  - **Anki TSV ve JSON yedek:** Anki uyumlu `.tsv` ve tam `.json` yedek dışa/içe aktarma.
+  - **Anki TSV ve JSON yedek:** Anki uyumlu `.tsv` dışa aktarımı ve kelime listesini `.json` olarak dışa/içe aktarma.
 - **Okuma konforu:** Açık, Sepya, Koyu ve Sistem teması; yazı boyutu (`14–24 px`) ve satır aralığı ayarları; mobil ve masaüstü için odaklı arayüz.
+- **Öğrenme rotası:** Sahneyi açtıktan sonra **Hazırlan** bölüm özetini, **Tekrar et** kayıtlı kelimelerle çalışmayı açar. İlerleme yalnızca gezilen gerçek cümleleri gösterir.
 
 ## Çalıştırma
 
@@ -85,9 +87,15 @@ pestil-app/
 └── web/
     ├── index.html     # Sayfa yapısı, çalışma ekranı, çekmeceler ve kontroller
     ├── styles.css     # Açık / Sepya / Koyu tema tokenları ve mobil uyumlu tasarım
-    ├── app.js         # Altyazı ayrıştırma, çift altyazı, aktif hatırlama ve pratik modları
+    ├── app.js         # Olay bağlama ve uygulamayı başlatma
+    ├── session.js     # Çalışma durumu, saklama ve çeviri kuyruğu
+    ├── subtitles.js   # Altyazı ayrıştırma, yükleme ve çeviri
+    ├── subtitle-codec.js # Altyazı karakter kodlamasını çözümleme
+    ├── reader.js      # Çalışma ekranı, cümle ve kelime etkileşimleri
+    ├── library.js     # Kelime listesi, tekrar, özet ve ayarlar
     ├── idioms.js      # Deyimler, fiil kalıpları, konuşma kısaltmaları ve örnek sahne
     ├── study-tools.js # Eşleştirme, düz metin, bağlam ipuçları, analiz ve SRS araçları
+    ├── fonts/         # Yerel Balsamiq Sans başlık yazısı ve OFL lisansı
     └── favicon.svg    # Sekme simgesi
 ```
 
@@ -98,13 +106,20 @@ Node.js ile sözdizimi ve birim testlerini çalıştırabilirsiniz:
 ```sh
 node --check web/idioms.js
 node --check web/study-tools.js
+node --check web/subtitle-codec.js
+node --check web/session.js
+node --check web/subtitles.js
+node --check web/reader.js
+node --check web/library.js
 node --check web/app.js
-node --test tests/study-tools.test.cjs
+node --test
 ```
 
 ## Sınırlar ve sorun giderme
 
 - Dosya sınırları: 2 MB, 6000 satır, satır başına 1000 karakter ve toplam 500000 karakter. Geçersiz dakika/saniye değerleri kabul edilmez.
+- Kodlama algılama önce UTF-8 ve UTF-16'yı, ardından Türkçe Windows-1254/ISO-8859-9'u dener. İşaretsiz dosyalarda otomatik algılama kesin değildir.
+- Çok büyük altyazıların ilk hazırlanması ana iş parçacığında çalışır; 6000 satırlık bir denemede kısa süreli takılma ölçüldü. Ekrana aynı anda en fazla 200 satır eklenir.
 - Güvenlik incelemesinin bulguları ve sınırları [SECURITY_REVIEW.md](SECURITY_REVIEW.md) içinde açıklanır.
 - **Ses çıkmıyorsa:** Seslendirme desteği ve kullanılabilir İngilizce sesler tarayıcıya ve işletim sistemine bağlıdır; **Ayarlar → İngilizce ses** üzerinden farklı bir ses seçebilirsiniz.
 - **Çeviri gelmiyorsa:** Aynı bölümün Türkçe `.srt`/`.vtt` dosyasını yükleyerek internet bağlantısı olmadan da çalışabilirsiniz.

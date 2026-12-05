@@ -150,11 +150,33 @@ globalThis.StudyTools = {
       end: tr.end + offset,
       text: tr.text.trim()
     })).filter(tr => tr.text);
+    const maxEnds = [];
+    let maxEnd = -Infinity;
+    shiftedTr.forEach(tr => { maxEnd = Math.max(maxEnd, tr.end); maxEnds.push(maxEnd); });
+    const midpoints = shiftedTr.map((tr, index) => ({ mid: (tr.start + tr.end) / 2, index, text: tr.text }))
+      .sort((a, b) => a.mid - b.mid || a.index - b.index);
+    const uniqueMidpoints = [];
+    for (const candidate of midpoints) {
+      if (uniqueMidpoints.length && uniqueMidpoints[uniqueMidpoints.length - 1].mid === candidate.mid) {
+        uniqueMidpoints[uniqueMidpoints.length - 1] = candidate;
+      } else uniqueMidpoints.push(candidate);
+    }
+    const lowerBound = (length, predicate) => {
+      let low = 0, high = length;
+      while (low < high) {
+        const mid = Math.floor((low + high) / 2);
+        if (predicate(mid)) high = mid;
+        else low = mid + 1;
+      }
+      return low;
+    };
 
     return enCues.map(en => {
       const enDur = Math.max(0.1, en.end - en.start);
       const overlapped = [];
-      for (const tr of shiftedTr) {
+      const first = lowerBound(maxEnds.length, i => maxEnds[i] > en.start);
+      for (let i = first; i < shiftedTr.length; i++) {
+        const tr = shiftedTr[i];
         if (tr.end <= en.start) continue;
         if (tr.start >= en.end) break;
         const overlap = Math.min(en.end, tr.end) - Math.max(en.start, tr.start);
@@ -170,11 +192,14 @@ globalThis.StudyTools = {
       const enMid = (en.start + en.end) / 2;
       let bestText = null;
       let bestDist = 0.85;
-      for (const tr of shiftedTr) {
-        const trMid = (tr.start + tr.end) / 2;
-        const dist = Math.abs(enMid - trMid);
-        if (dist <= bestDist) {
+      let bestIndex = -1;
+      const midIndex = lowerBound(uniqueMidpoints.length, i => uniqueMidpoints[i].mid >= enMid);
+      for (const tr of [uniqueMidpoints[midIndex - 1], uniqueMidpoints[midIndex]]) {
+        if (!tr) continue;
+        const dist = Math.abs(enMid - tr.mid);
+        if (dist < bestDist || (dist === bestDist && tr.index > bestIndex)) {
           bestDist = dist;
+          bestIndex = tr.index;
           bestText = tr.text;
         }
       }
@@ -283,7 +308,7 @@ globalThis.StudyTools = {
         if (spoken && spoken.slang) {
           const existing = expressionMap.get(`slang:${normalized}`);
           if (existing) {
-            if (!existing.indices.includes(index)) existing.indices.push(index);
+            if (existing.indices.at(-1) !== index) existing.indices.push(index);
             existing.count++;
           } else {
             expressionMap.set(`slang:${normalized}`, {
@@ -310,14 +335,14 @@ globalThis.StudyTools = {
       }
 
       if (typeof findMatchesFn === 'function') {
-        const matches = findMatchesFn(text) || [];
+        const matches = findMatchesFn(text, index) || [];
         for (const m of matches) {
           const rawPhrase = text.slice(m.startOffset, m.end);
           const key = (m.canonical || rawPhrase).toLowerCase().replace(/’/g, "'");
           const existing = expressionMap.get(key);
           if (existing) {
             existing.count++;
-            if (!existing.indices.includes(index)) existing.indices.push(index);
+            if (existing.indices.at(-1) !== index) existing.indices.push(index);
           } else {
             expressionMap.set(key, {
               phrase: rawPhrase,

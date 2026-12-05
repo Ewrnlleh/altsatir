@@ -3,18 +3,18 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
-function app() {
+function app(initialStorage = {}) {
   const items = new Map();
-  const storage = new Map();
+  const storage = new Map(Object.entries(initialStorage));
   const element = () => ({ textContent: '', value: '', disabled: false, dataset: {}, listeners: {}, style: { setProperty() {} },
     classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
     append() {}, replaceChildren() {}, setAttribute() {}, addEventListener(event, callback) { this.listeners[event] = callback; }, querySelector() { return null; }, querySelectorAll() { return []; } });
   const context = vm.createContext({ console, setTimeout, clearTimeout, TextEncoder, TextDecoder, AbortController, URL,
-    document: { body: element(), documentElement: element(), createElement: element, addEventListener() {}, getElementById(id) { if (!items.has(id)) items.set(id, element()); return items.get(id); } },
+    document: { body: element(), documentElement: element(), listeners: {}, createElement: element, createElementNS: element, addEventListener(event, callback) { this.listeners[event] = callback; }, getElementById(id) { if (!items.has(id)) items.set(id, element()); return items.get(id); } },
     window: { addEventListener() {} }, localStorage: {
       getItem(key) { return storage.get(key) || null; }, setItem(key, value) { storage.set(key, value); }, removeItem(key) { storage.delete(key); }
     } });
-  for (const file of ['idioms.js', 'study-tools.js', 'app.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'web', file), 'utf8'), context);
+  for (const file of ['idioms.js', 'study-tools.js', 'subtitle-codec.js', 'session.js', 'subtitles.js', 'reader.js', 'library.js', 'app.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'web', file), 'utf8'), context);
   return context;
 }
 test('panel yüksekliği değişince cümle konumu korunur; bilinçli ilerleme engellenmez', () => {
@@ -54,6 +54,27 @@ test('hızlı örnek sahne Türkçe altyazıyla başlar', () => {
     $('quick-sample').listeners.click();
   `, c);
   assert.equal(c.sampleTurkish, true);
+});
+test('kelime gezinme düğmeleri seçimleri açar ve dış tıklama işlemi kapatmaz', () => {
+  const c = app();
+  vm.runInContext(`
+    globalThis.directions = [];
+    moveWord = direction => directions.push(direction);
+    $('previous-word').listeners.click();
+    $('next-word').listeners.click();
+    state.selectedWord = { text: 'hello' };
+    document.listeners.click({ target: { closest: selector => selector.includes('.word-navigation') ? {} : null } });
+  `, c);
+  assert.deepEqual(Array.from(c.directions), [-1, 1]);
+  assert.equal(vm.runInContext('state.selectedWord.text', c), 'hello');
+});
+test('bölüm analizi aynı cümlede tekrarlanan kalıpların indekslerini tekilleştirir', () => {
+  const c = app();
+  const result = vm.runInContext(`StudyTools.analyzeEpisode(
+    [{start:0,end:1,text:'gonna gonna give up give up'}, {start:1,end:2,text:'gonna give up'}],
+    findIdiomMatches
+  )`, c);
+  for (const expression of result.expressions) assert.deepEqual(Array.from(expression.indices), [0, 1]);
 });
 test('deyim çekimleri bulunur, cümle sınırı geçilmez', () => {
   const c = app();
@@ -176,6 +197,37 @@ test('kelime listesi çalışma kaydından bağımsız saklanır; ayarlar doğru
   assert.equal(settings.fontSize, 24);
   assert.equal(settings.lineHeight, 1.8);
 });
+test('önceki sürümün çalışma, ayar, çeviri ve kelime yedeği korunur', async () => {
+  const c = app();
+  const fixture = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'legacy-v1.json'), 'utf8'));
+  c.legacy = fixture;
+  vm.runInContext(`
+    for (const [key, value] of Object.entries(legacy.storage)) localStorage.setItem(key, value);
+    vocabulary = StudyTools.readVocabulary(localStorage);
+    readingSettings = StudyTools.readSettings(localStorage);
+    restoreTranslationCache();
+    restoreSession();
+  `, c);
+  assert.equal(vm.runInContext('state.current', c), 1);
+  assert.equal(vm.runInContext('state.turkishRaw[0].text', c), 'Merhaba.');
+  assert.equal(vm.runInContext('vocabulary[0].nextReview', c), 456);
+  assert.equal(vm.runInContext('readingSettings.theme', c), 'sepia');
+  assert.equal(vm.runInContext('translationCache.get("Hello there.").text', c), 'Merhaba.');
+  vm.runInContext('vocabulary=[]', c);
+  c.backupFile = { size: Buffer.byteLength(fixture.backup), text: async () => fixture.backup };
+  await vm.runInContext('$("import-json-input").listeners.change({target:{files:[backupFile],value:"backup.json"}})', c);
+  assert.equal(vm.runInContext('vocabulary[0].term', c), 'hello');
+  assert.equal(vm.runInContext('vocabulary[0].reps', c), 2);
+  assert.match(vm.runInContext('StudyTools.exportVocabularyTsv(vocabulary)', c), /hello\tmerhaba/);
+});
+test('bozuk kelime kaydı üzerine yazılmaz ve içe aktarma kalıcıymış gibi gösterilmez', async () => {
+  const raw = '[{"term":"eski"}]';
+  const c = app({ 'altsatir-vocabulary-v1': raw });
+  c.backupFile = { size: 100, text: async () => JSON.stringify([{ term: 'hello', meaning: 'merhaba', sentence: 'Hello.', start: 0, fileName: 'a.srt' }]) };
+  await vm.runInContext('$("import-json-input").listeners.change({target:{files:[backupFile],value:"backup.json"}})', c);
+  assert.equal(vm.runInContext('localStorage.getItem(StudyTools.vocabularyKey)', c), raw);
+  assert.match(vm.runInContext('$("vocabulary-status").textContent', c), /korunuyor.*oturumda/);
+});
 test('ileri geri yalnızca filtrede kalan cümlelerde ilerler', () => {
   const c = app();
   vm.runInContext('state.english=[{text:"one",sourceIndices:[0]},{text:"two",sourceIndices:[1]},{text:"three",sourceIndices:[2]},{text:"four",sourceIndices:[3]}];state.bookmarks=new Set([1,3]);state.onlyBookmarks=true;state.current=1;selectLine=index=>{globalThis.chosen=index};moveLine(1);', c);
@@ -195,10 +247,23 @@ test('hatalı zaman ve büyük dosyalar reddedilir; dosya okunmadan boyut kontro
   assert.equal(c.StudyTools.validCues([{start:-1,end:1,text:'text'}]), false);
   assert.equal(c.StudyTools.validCues([{start:0,end:1,text:'x'.repeat(1001)}]), false);
 });
+test('altyazı kodlaması UTF-8, Türkçe Windows-1254 ve UTF-16 dosyalarını korur', () => {
+  const c = app();
+  const text = 'Şimdi görüşürüz, ığdır.';
+  const utf8 = Buffer.from(text, 'utf8');
+  const windows1254 = Uint8Array.from([0xde, 0x69, 0x6d, 0x64, 0x69, 0x20, 0x67, 0xf6, 0x72, 0xfc, 0xfe, 0xfc, 0x72, 0xfc, 0x7a, 0x2c, 0x20, 0xfd, 0xf0, 0x64, 0xfd, 0x72, 0x2e]);
+  const utf16le = Buffer.from(text, 'utf16le');
+  const utf16be = Buffer.from(utf16le).swap16();
+  for (const bytes of [utf8, windows1254, Buffer.concat([Buffer.from([0xff, 0xfe]), utf16le]), Buffer.concat([Buffer.from([0xfe, 0xff]), utf16be])]) {
+    assert.equal(c.SubtitleCodec.decode(bytes), text);
+  }
+  const subtitle = Buffer.from('1\r\n00:00:01,000 --> 00:00:02,000\r\nHello.\r\n', 'utf16le');
+  assert.equal(c.SubtitleCodec.decode(subtitle), '1\r\n00:00:01,000 --> 00:00:02,000\r\nHello.\r\n');
+});
 test('kaydı silme, okunmakta olan dosyanın sonradan geri gelmesini engeller', async () => {
   const c = app();
-  const loading = vm.runInContext('handleFile({name:"film.srt",size:100,text:()=>new Promise(resolve=>{globalThis.finishRead=resolve})})', c);
-  vm.runInContext('document.getElementById("forget-session").listeners.click(); finishRead("1\\n00:00:00,000 --> 00:00:01,000\\nHello.")', c);
+  const loading = vm.runInContext('handleFile({name:"film.srt",size:100,arrayBuffer:()=>new Promise(resolve=>{globalThis.finishRead=resolve})})', c);
+  vm.runInContext('document.getElementById("forget-session").listeners.click(); finishRead(new TextEncoder().encode("1\\n00:00:00,000 --> 00:00:01,000\\nHello.").buffer)', c);
   await loading;
   assert.equal(vm.runInContext('state.english', c), null);
   assert.doesNotThrow(() => vm.runInContext('renderInlineTranslation(0)', c));
@@ -270,6 +335,39 @@ test('çift altyazı eşleştirme örtüşme, orta nokta yedeği ve senkron kayd
   const shiftedTr = [{ start: 12.5, end: 14.5, text: 'Kaydırılmış satır.' }];
   assert.equal(c.StudyTools.matchTurkishCues(shiftedEn, shiftedTr, 0)[0], null);
   assert.equal(c.StudyTools.matchTurkishCues(shiftedEn, shiftedTr, -2.0)[0], 'Kaydırılmış satır.');
+});
+test('hızlı eşleme uzun ve iç içe sahnelerde eski eşleme sonuçlarını korur', () => {
+  const c = app();
+  let seed = 7;
+  const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 0x100000000; };
+  const cues = count => Array.from({ length: count }, (_, i) => {
+    const start = Math.floor(random() * 100) / 2;
+    return { start, end: start + 0.1 + random() * 8, text: `satır ${i % 5}` };
+  }).sort((a, b) => a.start - b.start);
+  const original = (enCues, trCues, offset) => {
+    const tr = trCues.map(cue => ({ ...cue, start: cue.start + offset, end: cue.end + offset }));
+    return enCues.map(en => {
+      const overlap = [];
+      const duration = Math.max(0.1, en.end - en.start);
+      for (const cue of tr) {
+        if (cue.end <= en.start) continue;
+        if (cue.start >= en.end) break;
+        const shared = Math.min(en.end, cue.end) - Math.max(en.start, cue.start);
+        if ((shared > 0.25 || shared > 0.15 * Math.min(duration, Math.max(0.1, cue.end - cue.start))) && overlap.at(-1) !== cue.text) overlap.push(cue.text);
+      }
+      if (overlap.length) return overlap.join(' ');
+      let result = null, best = 0.85;
+      for (const cue of tr) {
+        const distance = Math.abs((en.start + en.end) / 2 - (cue.start + cue.end) / 2);
+        if (distance <= best) { best = distance; result = cue.text; }
+      }
+      return result;
+    });
+  };
+  for (let i = 0; i < 50; i++) {
+    const english = cues(25), turkish = cues(30), offset = i % 3 - 1;
+    assert.deepEqual(Array.from(c.StudyTools.matchTurkishCues(english, turkish, offset)), original(english, turkish, offset));
+  }
 });
 test('düz metin ayrıştırıcı uzun satırları cümlelere böler ve sentetik zaman üretir', () => {
   const c = app();

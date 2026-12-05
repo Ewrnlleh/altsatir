@@ -1,3 +1,10 @@
+<!--
+THESIS: Altyazılarla öğrenmek, bir sahneyi açmak kadar kolay olmalı.
+OWN-WORLD: Kâğıt şeritler, koyu mürekkep ve küçük Satır karakteri sahneye eşlik eder.
+STORY: Sahne seç, cümleleri keşfet, kaydettiklerini kendi hızında tekrar et.
+FIRST VIEWPORT: Ne yapıldığı ve örnek ya da kendi içeriğinle nasıl başlanacağı hemen anlaşılır.
+FORM: Geniş okuma alanı, gerçek ilerleme, ölçülü hareket ve erişilebilir kontroller.
+-->
 <!doctype html>
 <html lang="tr">
 <head>
@@ -11,9 +18,24 @@
   <link rel="stylesheet" href="./styles.css" />
   <script defer src="./idioms.js"></script>
   <script defer src="./study-tools.js"></script>
+  <script defer src="./subtitle-codec.js"></script>
+  <script defer src="./session.js"></script>
+  <script defer src="./subtitles.js"></script>
+  <script defer src="./reader.js"></script>
+  <script defer src="./library.js"></script>
   <script defer src="./app.js"></script>
 </head>
 <body>
+  <svg class="character-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="satir-body" viewBox="0 0 96 76">
+      <path d="M12 12h72v46H34L18 68v-10h-6z" fill="#F6C772" stroke="#304842" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M24 24h18M24 31h12" stroke="#A35B3E" stroke-width="3" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="satir-empty" viewBox="0 0 96 76"><use href="#satir-body"/><circle cx="57" cy="31" r="2.5" fill="#304842"/><circle cx="73" cy="31" r="2.5" fill="#304842"/><path d="M61 42h8" stroke="#304842" stroke-width="2.5" stroke-linecap="round"/></symbol>
+    <symbol id="satir-thinking" viewBox="0 0 96 76"><use href="#satir-body"/><circle cx="58" cy="30" r="2.5" fill="#304842"/><circle cx="74" cy="30" r="2.5" fill="#304842"/><path d="M61 43q4-3 8 0" stroke="#304842" stroke-width="2.5" fill="none" stroke-linecap="round"/></symbol>
+    <symbol id="satir-happy" viewBox="0 0 96 76"><use href="#satir-body"/><path d="M54 31q3-4 6 0m10 0q3-4 6 0M59 41q7 8 14 0" stroke="#304842" stroke-width="2.5" fill="none" stroke-linecap="round"/></symbol>
+    <symbol id="satir-error" viewBox="0 0 96 76"><use href="#satir-body"/><path d="M54 29l6 3m10 0 6-3M60 45q6-7 12 0" stroke="#304842" stroke-width="2.5" fill="none" stroke-linecap="round"/><circle cx="57" cy="34" r="2" fill="#304842"/><circle cx="73" cy="34" r="2" fill="#304842"/></symbol>
+  </svg>
   <a class="skip-link" href="#main-content">İçeriğe geç</a>
   <div class="app-shell">
     <header class="topbar">
@@ -35,35 +57,14 @@
       <div class="landing">
       <section class="intro" aria-labelledby="page-title">
         <div class="intro-copy">
-          <p class="intro-kicker"><span aria-hidden="true">✦</span> KÜÇÜK SAHNELER, BÜYÜK ADIMLAR</p>
-          <h1 id="page-title">Bir sahne aç,<br /><em>İngilizceyi yakala.</em></h1>
-          <p>Sevdiğin sahnelerdeki cümleleri keşfet, dinle ve kendi hızında öğren.</p>
+          <h1 id="page-title">Sahnelerle<br /><em>İngilizce öğren.</em></h1>
+          <p>Altyazıları keşfet, kelimeleri kaydet ve kendi hızında tekrar et.</p>
           <button class="primary-button intro-action" id="quick-sample" type="button">Örnek sahneyi dene <span aria-hidden="true">→</span></button>
           <span class="intro-action-note">Dosya gerekmez · Türkçe altyazı dahil</span>
         </div>
-        <div class="scene-art" aria-hidden="true">
-          <svg viewBox="0 0 360 245" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M37 145C21 101 50 53 99 43c34-7 55-32 99-26 60 8 98 54 100 101 2 57-47 104-117 108-66 4-124-25-144-81Z" fill="#F8CBA6"/>
-            <path d="M55 60l9-15m-4 8-8-4M297 168l9-15m-4 8 8 4M267 37l4-13m-2 7 11 3" stroke="#BC6445" stroke-width="3" stroke-linecap="round"/>
-            <g transform="rotate(-7 174 124)">
-              <rect x="73" y="52" width="207" height="139" rx="22" fill="#293F3C"/>
-              <rect x="84" y="64" width="185" height="115" rx="14" fill="#FFFBF0"/>
-              <path d="M103 89h24m-24 13h40" stroke="#D8A474" stroke-width="6" stroke-linecap="round"/>
-              <circle cx="155" cy="117" r="4" fill="#293F3C"/><circle cx="196" cy="117" r="4" fill="#293F3C"/>
-              <path d="M166 135c6 7 14 7 20 0" stroke="#293F3C" stroke-width="3.5" stroke-linecap="round"/>
-              <circle cx="142" cy="133" r="6" fill="#F7B19B"/><circle cx="209" cy="133" r="6" fill="#F7B19B"/>
-              <path d="M125 162h96" stroke="#4F9B83" stroke-width="7" stroke-linecap="round"/>
-              <path d="M138 176h70" stroke="#B6D7C6" stroke-width="5" stroke-linecap="round"/>
-            </g>
-            <circle cx="278" cy="77" r="25" fill="#EAC96E"/>
-            <path d="m274 67 15 10-15 10V67Z" fill="#293F3C"/>
-            <path d="M85 202c20 13 40 19 61 19" stroke="#A85F47" stroke-width="3" stroke-linecap="round" stroke-dasharray="2 8"/>
-          </svg>
-        </div>
-        <div class="learning-steps" aria-label="Nasıl çalışır">
-          <span><b>01</b> Sahne seç</span>
-          <span><b>02</b> Keşfet ve dinle</span>
-          <span><b>03</b> Kelimeleri kaydet</span>
+        <div class="welcome-note">
+          <svg class="character" viewBox="0 0 96 76" aria-hidden="true"><use href="#satir-empty"/></svg>
+          <p>Henüz bir sahne yok.<br /><strong>Birlikte başlayalım mı?</strong></p>
         </div>
       </section>
 
@@ -81,13 +82,7 @@
       </section>
 
       <section class="workspace" aria-label="Altyazı çalışma alanı">
-        <div class="workspace-intro">
-          <span class="workspace-symbol" aria-hidden="true">✳</span>
-          <div>
-            <span class="step-label">SENİN SAHNEN</span>
-            <h2>Nasıl başlamak istersin?</h2>
-          </div>
-        </div>
+        <div class="workspace-intro"><h2>Kendi sahnenle başla</h2></div>
         <div class="source-tabs" role="tablist" aria-label="Başlangıç yöntemi">
           <button class="source-tab is-active" id="tab-upload" type="button" role="tab" aria-selected="true" aria-controls="panel-upload">Altyazı yükle</button>
           <button class="source-tab" id="tab-paste" type="button" role="tab" aria-selected="false" aria-controls="panel-paste" tabindex="-1">Metin yapıştır</button>
@@ -130,6 +125,7 @@
             </details>
           </div>
           <div class="upload-actions">
+            <svg class="character status-character hidden" id="upload-character" viewBox="0 0 96 76" aria-hidden="true"><use id="upload-character-use" href="#satir-thinking"/></svg>
             <span id="upload-message" role="status">Dosyanı seçtiğinde çalışma başlar.</span>
             <button class="primary-button" id="start-button" type="button" disabled>Çalışmaya dön →</button>
           </div>
@@ -186,26 +182,32 @@
           <div class="study-title-group">
             <button class="text-button" id="new-files" type="button">← Dosya değiştir</button>
             <div class="study-file-meta">
-              <span class="study-kicker">ÇALIŞMA ROTAN</span>
               <h2 id="study-filename" class="study-filename"></h2>
               <p id="study-meta" class="study-meta"></p>
             </div>
           </div>
+          <details class="study-menu">
+          <summary>Araçlar</summary>
           <div class="study-header-actions">
-            <button class="tool-chip" id="open-insights" type="button">
-              <span>Bölüm özeti</span>
-              <span class="badge" id="insights-count">0</span>
-            </button>
             <button class="tool-chip" id="open-vocab" type="button">
               <span>Kelime listem</span>
               <span class="badge" id="study-vocab-count">0</span>
             </button>
-            <button class="tool-chip" id="toggle-settings" type="button" aria-expanded="false" aria-controls="settings-panel">⚙ Ayarlar</button>
+            <button class="tool-chip" id="toggle-settings" type="button" aria-expanded="false" aria-controls="settings-panel">Ayarlar</button>
             <button class="tool-chip icon-only" id="open-shortcuts" type="button" aria-label="Klavye kısayolları" title="Klavye kısayolları (?)">?</button>
           </div>
+          </details>
         </header>
 
-        <div class="study-controls">
+        <nav class="learning-route" aria-label="Öğrenme rotası">
+          <button id="open-insights" type="button">Hazırlan <span class="badge" id="insights-count">0</span></button>
+          <span aria-current="step">Şu an: cümleleri keşfet</span>
+          <button id="open-practice" type="button">Tekrar et →</button>
+        </nav>
+
+        <details class="study-controls">
+          <summary>Arama ve çalışma araçları</summary>
+          <div class="study-tools-content">
           <div class="browse-tools">
             <label class="search-field">
               <span class="visually-hidden">Altyazıda ara</span>
@@ -231,15 +233,20 @@
               </form>
               <button class="mode-toggle" id="recall-toggle" type="button" aria-pressed="false" title="Çeviriyi gizle, önce kendin tahmin et (T)">Kendini dene</button>
               <button class="mode-toggle" id="autospeak-toggle" type="button" aria-pressed="false" title="Yeni cümleye geçince otomatik seslendir">Oto-oku</button>
+              <div class="word-navigation" role="group" aria-label="Cümledeki kelimeler">
+                <button id="previous-word" type="button">← Önceki kelime</button>
+                <button id="next-word" type="button">Sonraki kelime →</button>
+              </div>
             </div>
           </details>
-        </div>
+          </div>
+        </details>
 
-        <div class="tr-sync-bar hidden" id="tr-sync-bar" role="region" aria-label="Türkçe altyazı eşleme ayarı">
-          <div class="tr-sync-info">
+        <details class="tr-sync-bar hidden" id="tr-sync-bar">
+          <summary class="tr-sync-info">
             <span class="tr-badge">TR Altyazı</span>
             <span id="tr-sync-filename"></span>
-          </div>
+          </summary>
           <div class="tr-sync-controls">
             <span class="tr-sync-label">Senkron:</span>
             <button class="sync-step" id="tr-offset-minus" type="button">-0.5 sn</button>
@@ -247,7 +254,7 @@
             <button class="sync-step" id="tr-offset-plus" type="button">+0.5 sn</button>
             <button class="text-link" id="tr-remove-button" type="button">Kaldır</button>
           </div>
-        </div>
+        </details>
 
         <section class="settings-panel hidden" id="settings-panel" aria-label="Okuma ve ses ayarları">
           <div class="settings-grid">

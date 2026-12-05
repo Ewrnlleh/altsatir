@@ -1,0 +1,9 @@
+{
+  "storage": {
+    "altsatir-vocabulary-v1": "[{\"term\":\"hello\",\"meaning\":\"merhaba\",\"sentence\":\"Hello there.\",\"start\":0,\"fileName\":\"legacy.srt\",\"addedAt\":123,\"reps\":2,\"interval\":3,\"ease\":2.5,\"nextReview\":456}]",
+    "altsatir-translations-v1": "[[\"Hello there.\",{\"text\":\"Merhaba.\",\"source\":\"online\"}]]",
+    "altsatir-session-v1": "{\"fileName\":\"legacy.srt\",\"current\":1,\"visited\":[0,1],\"cues\":[{\"start\":0,\"end\":2,\"text\":\"Hello there.\"},{\"start\":3,\"end\":5,\"text\":\"See you soon.\"}],\"rawCues\":[{\"start\":0,\"end\":2,\"text\":\"Hello there.\"},{\"start\":3,\"end\":5,\"text\":\"See you soon.\"}],\"turkishRaw\":[{\"start\":0,\"end\":2,\"text\":\"Merhaba.\"}],\"turkishFileName\":\"legacy-tr.srt\",\"turkishOffset\":0,\"syntheticTime\":false,\"combined\":true,\"bookmarks\":[0],\"translations\":[]}",
+    "altsatir-reading-v1": "{\"theme\":\"sepia\",\"fontSize\":19,\"lineHeight\":2.2,\"speechRate\":0.85,\"voiceUri\":\"\",\"recallMode\":true,\"autoSpeak\":false}"
+  },
+  "backup": "[\n  {\n    \"term\": \"hello\",\n    \"meaning\": \"merhaba\",\n    \"sentence\": \"Hello there.\",\n    \"start\": 0,\n    \"fileName\": \"legacy.srt\",\n    \"addedAt\": 123,\n    \"reps\": 2,\n    \"interval\": 3,\n    \"ease\": 2.5,\n    \"nextReview\": 456\n  }\n]"
+}
