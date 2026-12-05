@@ -1,27 +1,27 @@
 :root {
   color-scheme: light;
-  --bg: #f6f5f0;
-  --surface: #ffffff;
-  --surface-soft: #f0f3ec;
-  --surface-active: #edf5ea;
-  --surface-amber: #fff6e0;
-  --surface-teal: #eaf4f2;
-  --ink: #163029;
-  --ink-soft: #26493e;
-  --muted: #586d63;
-  --line: #dbe3d8;
-  --line-strong: #c2d0be;
-  --accent: #1d5f4c;
-  --accent-hover: #15493a;
-  --accent-soft: #dff0e5;
-  --amber: #8a5b14;
+  --bg: #fff8ed;
+  --surface: #fffefb;
+  --surface-soft: #fff1d9;
+  --surface-active: #e8f4e5;
+  --surface-amber: #fff0c8;
+  --surface-teal: #e4f3ef;
+  --ink: #263a32;
+  --ink-soft: #385348;
+  --muted: #596e62;
+  --line: #e8dccb;
+  --line-strong: #d0bea5;
+  --accent: #28774e;
+  --accent-hover: #1d603d;
+  --accent-soft: #e0f0dc;
+  --amber: #8a5717;
   --amber-bg: #f6d899;
   --amber-border: #e4c686;
   --teal: #1d6d66;
   --teal-border: #9fd0c9;
   --danger: #a63d33;
-  --shadow-sm: 0 2px 10px rgba(18, 48, 38, 0.05);
-  --shadow-md: 0 12px 32px rgba(18, 48, 38, 0.09);
+  --shadow-sm: 0 3px 0 rgba(85, 67, 43, 0.08);
+  --shadow-md: 0 8px 0 rgba(85, 67, 43, 0.06), 0 16px 34px rgba(85, 67, 43, 0.08);
   --shadow-lg: 0 18px 46px rgba(12, 34, 27, 0.18);
   --reading-size: 17px;
   --reading-leading: 1.8;
@@ -267,8 +267,45 @@ summary {
 
 /* Landing / Intro */
 .intro {
-  padding: 36px 0 24px;
-  max-width: 740px;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 34px 34px 32px;
+  margin: 22px 0 18px;
+  border: 2px solid var(--line);
+  border-radius: 28px;
+  background:
+    radial-gradient(circle at 88% 18%, rgba(255, 255, 255, 0.72), transparent 24%),
+    linear-gradient(120deg, var(--surface-active), var(--surface-amber));
+  box-shadow: var(--shadow-sm);
+}
+
+.intro::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: 50%;
+  right: 7%;
+  width: clamp(130px, 20vw, 220px);
+  aspect-ratio: 1;
+  transform: translateY(-45%) rotate(-12deg);
+  border: 14px solid rgba(40, 119, 78, 0.12);
+  border-radius: 42% 58% 64% 36% / 44% 42% 58% 56%;
+}
+
+.intro::after {
+  content: "✦";
+  position: absolute;
+  top: 22%;
+  right: 26%;
+  color: #e88458;
+  font-size: 34px;
+  line-height: 1;
+  transform: rotate(12deg);
+}
+
+.intro > * {
+  position: relative;
 }
 
 .eyebrow,
@@ -286,8 +323,9 @@ summary {
 
 .eyebrow-line {
   width: 22px;
-  height: 2px;
+  height: 4px;
   background: var(--accent);
+  border-radius: 999px;
 }
 
 .intro h1 {
@@ -296,6 +334,7 @@ summary {
   letter-spacing: -1.4px;
   line-height: 1.15;
   margin: 14px 0 12px;
+  max-width: 17ch;
 }
 
 .intro h1 em {
@@ -308,7 +347,7 @@ summary {
   line-height: 1.7;
   color: var(--muted);
   margin: 0;
-  max-width: 62ch;
+  max-width: 54ch;
 }
 
 /* Resume Card */
@@ -367,8 +406,8 @@ summary {
 /* Workspace Card */
 .workspace {
   background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 20px;
+  border: 2px solid var(--line);
+  border-radius: 24px;
   padding: 24px;
   box-shadow: var(--shadow-md);
 }
@@ -379,16 +418,16 @@ summary {
   padding: 4px;
   background: var(--surface-soft);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 14px;
   margin-bottom: 20px;
   flex-wrap: wrap;
 }
 
 .source-tab {
-  min-height: 38px;
-  padding: 8px 14px;
+  min-height: 42px;
+  padding: 8px 15px;
   border: 0;
-  border-radius: 9px;
+  border-radius: 11px;
   background: transparent;
   color: var(--muted);
   font-size: 13px;
@@ -399,6 +438,7 @@ summary {
   background: var(--surface);
   color: var(--ink);
   box-shadow: var(--shadow-sm);
+  outline: 1px solid var(--line);
 }
 
 .workspace-head {
@@ -438,12 +478,13 @@ summary {
   align-items: center;
   gap: 14px;
   border: 2px dashed var(--line-strong);
-  border-radius: 14px;
+  border-radius: 18px;
   padding: 20px;
   background: var(--surface-soft);
   color: var(--ink);
   min-height: 102px;
   cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease;
 }
 
 .upload-card:hover,
@@ -451,6 +492,7 @@ summary {
 .upload-card:focus-within {
   background: var(--surface-active);
   border-color: var(--accent);
+  transform: translateY(-2px);
 }
 
 .upload-card.ready {
@@ -471,7 +513,7 @@ summary {
   place-items: center;
   width: 44px;
   height: 44px;
-  border-radius: 11px;
+  border-radius: 15px;
   background: var(--accent-soft);
   color: var(--accent);
   font-size: 13px;
@@ -569,9 +611,9 @@ summary {
   justify-content: space-between;
   gap: 20px;
   padding: 20px;
-  border-radius: 14px;
+  border-radius: 20px;
   background: var(--surface-soft);
-  border: 1px solid var(--line);
+  border: 2px solid var(--line);
 }
 
 .sample-info {
@@ -657,6 +699,10 @@ summary {
 .primary-button {
   background: var(--accent);
   color: #fff;
+  border-color: var(--accent-hover);
+  border-bottom-width: 4px;
+  border-radius: 14px;
+  transition: transform 120ms ease, background-color 120ms ease;
 }
 
 :root[data-theme="dark"] .primary-button {
@@ -665,6 +711,11 @@ summary {
 
 .primary-button:hover:not(:disabled) {
   background: var(--accent-hover);
+  transform: translateY(-1px);
+}
+
+.primary-button:active:not(:disabled) {
+  transform: translateY(2px);
 }
 
 .secondary-button {
@@ -2119,7 +2170,13 @@ summary {
   }
 
   .intro {
-    padding: 20px 0 14px;
+    padding: 24px 20px;
+    margin: 14px 0;
+  }
+
+  .intro::before,
+  .intro::after {
+    display: none;
   }
 
   .workspace {

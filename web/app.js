@@ -356,9 +356,9 @@ function loadStudyDataset({ name, enCues, trCues = null, trName = '', syntheticT
   $('study').classList.add('hidden');
   $('english-name').textContent = `${name} · ${enCues.length} satır`;
   $('english-drop').classList.add('ready');
-  $('upload-message').textContent = 'Dosya hazır. Çalışmaya başlayabilirsin.';
+  $('upload-message').textContent = 'Hazır! İlk cümlene geçebilirsin.';
   $('start-button').disabled = false;
-  $('start-button').textContent = state.visited.size ? 'Kaldığın yerden devam et →' : 'Çalışmaya başla →';
+  $('start-button').textContent = state.visited.size ? 'Kaldığın yerden devam et →' : 'Hadi başlayalım →';
   updateResumeCard();
   scheduleSave();
   startStudy();
@@ -392,7 +392,7 @@ async function handleFile(file) {
     document.body.classList.remove('studying');
     $('study').classList.add('hidden');
     $('english-drop').classList.remove('ready');
-    $('english-name').textContent = 'Dosya seç veya buraya sürükle';
+    $('english-name').textContent = 'Dosya seç ya da buraya sürükle';
     $('upload-message').textContent = error.message || 'Dosya okunamadı.';
     $('start-button').disabled = true;
     updateResumeCard();
@@ -437,7 +437,7 @@ function clearPendingTurkish() {
   pendingTurkishRaw = null;
   pendingTurkishName = '';
   $('turkish-file').value = '';
-  $('turkish-name').textContent = 'Çevrimdışı eşleştirme için TR altyazı ekle';
+  $('turkish-name').textContent = 'Çevrimdışı çalışmak için eşleştir';
   $('turkish-drop').classList.remove('ready');
   $('clear-turkish').classList.add('hidden');
 }
@@ -2158,7 +2158,7 @@ $('forget-session').addEventListener('click', () => {
   $('forget-session').classList.add('hidden');
   $('english-drop').classList.remove('ready');
   $('english-file').value = '';
-  $('english-name').textContent = 'Dosya seç veya buraya sürükle';
+  $('english-name').textContent = 'Dosya seç ya da buraya sürükle';
   $('start-button').disabled = true;
   $('upload-message').textContent = 'Kayıt silindi. Yeni bir altyazı yükleyebilirsin.';
   $('word-popover').classList.add('hidden');

@@ -33,9 +33,9 @@
 
     <main id="main-content" tabindex="-1">
       <section class="intro" aria-labelledby="page-title">
-        <p class="eyebrow"><span class="eyebrow-line"></span>ALTYAZIDAN DOĞAL İNGİLİZCE</p>
-        <h1 id="page-title">İzlemeden önce sahneyi çöz, <em>izlerken yakala.</em></h1>
-        <p>Dizi veya film altyazını ekle; deyimleri, günlük konuşma kısaltmalarını ve cümleleri sesli dinleyerek çalış. İstersen Türkçe altyazıyı da eşleştirip çevrimdışı incele.</p>
+        <p class="eyebrow"><span class="eyebrow-line"></span>İNGİLİZCE, SAHNE SAHNE</p>
+        <h1 id="page-title">Bir sahne seç, <em>İngilizceni kap.</em></h1>
+        <p>Altyazını ekle ya da örnek sahneyle başla. Gerçek diyaloglarla çalış, yeni kelimeleri duy ve hemen hatırla.</p>
       </section>
 
       <section class="resume-card hidden" id="resume-card" aria-label="Son çalışman">
@@ -53,15 +53,15 @@
 
       <section class="workspace" aria-label="Altyazı çalışma alanı">
         <div class="source-tabs" role="tablist" aria-label="Başlangıç yöntemi">
-          <button class="source-tab is-active" id="tab-upload" type="button" role="tab" aria-selected="true" aria-controls="panel-upload">Dosya yükle (.srt / .vtt)</button>
+          <button class="source-tab is-active" id="tab-upload" type="button" role="tab" aria-selected="true" aria-controls="panel-upload">Altyazı yükle</button>
           <button class="source-tab" id="tab-paste" type="button" role="tab" aria-selected="false" aria-controls="panel-paste">Metin yapıştır</button>
-          <button class="source-tab" id="tab-sample" type="button" role="tab" aria-selected="false" aria-controls="panel-sample">Örnek sahneyle dene</button>
+          <button class="source-tab" id="tab-sample" type="button" role="tab" aria-selected="false" aria-controls="panel-sample">Örnekle başla</button>
         </div>
 
         <div class="source-panel" id="panel-upload" role="tabpanel" aria-labelledby="tab-upload">
           <div class="workspace-head">
             <div>
-              <h2>Altyazı dosyalarını seç</h2>
+              <h2>Hemen başlayalım!</h2>
             </div>
             <p>SRT veya VTT · Dosyan tarayıcında kalır</p>
           </div>
@@ -70,8 +70,8 @@
               <input id="english-file" type="file" accept=".srt,.vtt,text/plain,text/vtt" />
               <span class="upload-icon" aria-hidden="true">EN</span>
               <span class="upload-copy">
-                <strong>İngilizce altyazı (zorunlu)</strong>
-                <span id="english-name">Dosya seç veya buraya sürükle</span>
+                <strong>İngilizce altyazı</strong>
+                <span id="english-name">Dosya seç ya da buraya sürükle</span>
               </span>
               <span class="upload-plus" aria-hidden="true">+</span>
             </label>
@@ -82,7 +82,7 @@
                 <span class="upload-icon tr" aria-hidden="true">TR</span>
                 <span class="upload-copy">
                   <strong>Türkçe altyazı (isteğe bağlı)</strong>
-                  <span id="turkish-name">Çevrimdışı eşleştirme için TR altyazı ekle</span>
+                  <span id="turkish-name">Çevrimdışı çalışmak için eşleştir</span>
                 </span>
                 <span class="upload-plus" aria-hidden="true">+</span>
               </label>
@@ -90,15 +90,15 @@
             </div>
           </div>
           <div class="upload-actions">
-            <span id="upload-message" role="status">Dosyanı yüklediğinde çalışma otomatik başlar.</span>
-            <button class="primary-button" id="start-button" type="button" disabled>Çalışmaya başla <span>↗</span></button>
+            <span id="upload-message" role="status">Bir dosya seç, ilk cümlene hemen geç.</span>
+            <button class="primary-button" id="start-button" type="button" disabled>Hadi başlayalım <span>→</span></button>
           </div>
         </div>
 
         <div class="source-panel hidden" id="panel-paste" role="tabpanel" aria-labelledby="tab-paste">
           <div class="workspace-head">
             <div>
-              <h2>Diyalog, SRT veya düz metin yapıştır</h2>
+              <h2>Metnini buraya bırak</h2>
             </div>
             <p>Otomatik cümlelere ayrılır</p>
           </div>
@@ -122,18 +122,18 @@
           <div class="sample-box">
             <div class="sample-info">
               <span class="step-label">HAZIR DENEME SAHNESİ · 16 SATIR</span>
-              <h3>Kahve Dükkanında Buluşma</h3>
-              <p>İçinde günlük konuşma kısaltmaları (<code>gonna</code>, <code>wanna</code>, <code>dunno</code>), deyimler (<code>break the ice</code>, <code>piece of cake</code>), fiil kalıpları ve çok anlamlı kelimeler (<code>bank</code>, <code>fine</code>, <code>watch</code>) bulunan kısa bir sahneyle tüm özellikleri anında dene.</p>
+              <h3>Kahve molası</h3>
+              <p>Kısa, eğlenceli bir sahnede günlük ifadeleri keşfet. Dinle, tahmin et, öğrendiklerini hemen dene.</p>
               <label class="sample-checkbox">
                 <input id="sample-with-tr" type="checkbox" checked />
                 <span>Örnek Türkçe altyazıyı da eşleştir (tamamen çevrimdışı)</span>
               </label>
             </div>
-            <button class="primary-button" id="load-sample" type="button">Örnek sahneyi aç →</button>
+            <button class="primary-button" id="load-sample" type="button">Sahneyi oynat <span>→</span></button>
           </div>
         </div>
 
-        <p class="privacy-note" id="save-status">Son dosyan ve ilerlemen bu tarayıcıda kaydedilir. Türkçe altyazı eklemediğin satırlarda yalnızca seçtiğin kelime veya cümle çeviri servisine gönderilebilir.</p>
+        <p class="privacy-note" id="save-status">Altyazın ve ilerlemen bu tarayıcıda saklanır. Türkçe altyazısı olmayan satırlarda seçtiğin kelime veya cümle çeviri servisine gönderilebilir.</p>
       </section>
 
       <section class="study hidden" id="study" aria-label="Çalışma ekranı">
