@@ -35,6 +35,18 @@ test('panel yüksekliği değişince cümle konumu korunur; bilinçli ilerleme e
   assert.equal(c.anchoredScroll, 180);
   assert.equal(c.navigationScroll, 400);
 });
+test('başlangıç sekmeleri klavyeyle dolaşılır ve yalnız seçili sekme odak sırasındadır', () => {
+  const c = app();
+  vm.runInContext(`
+    $('tab-paste').focus = () => { globalThis.focusedTab = 'paste'; };
+    globalThis.prevented = false;
+    $('tab-upload').listeners.keydown({ key: 'ArrowRight', preventDefault() { prevented = true; } });
+  `, c);
+  assert.equal(c.prevented, true);
+  assert.equal(c.focusedTab, 'paste');
+  assert.equal(vm.runInContext('$("tab-upload").tabIndex', c), -1);
+  assert.equal(vm.runInContext('$("tab-paste").tabIndex', c), 0);
+});
 test('deyim çekimleri bulunur, cümle sınırı geçilmez', () => {
   const c = app();
   for (const phrase of ['gave up', 'giving up', 'spilled the beans', 'broke the ice', 'no pain, no gain']) {

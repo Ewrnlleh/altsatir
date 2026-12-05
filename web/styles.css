@@ -267,45 +267,9 @@ summary {
 
 /* Landing / Intro */
 .intro {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  padding: 34px 34px 32px;
-  margin: 22px 0 18px;
-  border: 2px solid var(--line);
-  border-radius: 28px;
-  background:
-    radial-gradient(circle at 88% 18%, rgba(255, 255, 255, 0.72), transparent 24%),
-    linear-gradient(120deg, var(--surface-active), var(--surface-amber));
-  box-shadow: var(--shadow-sm);
-}
-
-.intro::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  top: 50%;
-  right: 7%;
-  width: clamp(130px, 20vw, 220px);
-  aspect-ratio: 1;
-  transform: translateY(-45%) rotate(-12deg);
-  border: 14px solid rgba(40, 119, 78, 0.12);
-  border-radius: 42% 58% 64% 36% / 44% 42% 58% 56%;
-}
-
-.intro::after {
-  content: "✦";
-  position: absolute;
-  top: 22%;
-  right: 26%;
-  color: #e88458;
-  font-size: 34px;
-  line-height: 1;
-  transform: rotate(12deg);
-}
-
-.intro > * {
-  position: relative;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 48px 0 28px;
 }
 
 .eyebrow,
@@ -333,8 +297,8 @@ summary {
   font-weight: 700;
   letter-spacing: -1.4px;
   line-height: 1.15;
-  margin: 14px 0 12px;
-  max-width: 17ch;
+  margin: 0 0 10px;
+  max-width: 22ch;
 }
 
 .intro h1 em {
@@ -357,7 +321,8 @@ summary {
   justify-content: space-between;
   gap: 20px;
   padding: 20px 24px;
-  margin: 18px 0 20px;
+  max-width: 760px;
+  margin: 0 auto 18px;
   background: var(--surface-active);
   border: 1px solid var(--line-strong);
   border-radius: 18px;
@@ -405,8 +370,10 @@ summary {
 
 /* Workspace Card */
 .workspace {
+  max-width: 760px;
+  margin: 0 auto;
   background: var(--surface);
-  border: 2px solid var(--line);
+  border: 1px solid var(--line);
   border-radius: 24px;
   padding: 24px;
   box-shadow: var(--shadow-md);
@@ -463,9 +430,34 @@ summary {
 
 .upload-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 14px;
+  gap: 10px;
   margin-top: 16px;
+}
+
+.optional-upload summary,
+.extra-controls summary,
+.privacy-note summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.optional-upload summary {
+  padding: 12px 2px;
+}
+
+.optional-upload summary span {
+  margin-left: 4px;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.optional-help {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .upload-card-wrap {
@@ -670,6 +662,10 @@ summary {
   line-height: 1.5;
 }
 
+.upload-actions #start-button:disabled {
+  display: none;
+}
+
 .privacy-note {
   font-size: 12px;
   line-height: 1.6;
@@ -677,6 +673,10 @@ summary {
   padding-top: 14px;
   border-top: 1px solid var(--line);
   color: var(--muted);
+}
+
+.privacy-note p {
+  margin: 8px 0 0;
 }
 
 /* Buttons */
@@ -918,6 +918,22 @@ summary {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+.extra-controls {
+  flex-basis: 100%;
+}
+
+.extra-controls summary {
+  padding: 4px 0;
+}
+
+.extra-controls-content {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 8px;
 }
 
 .filter-tabs {
@@ -2170,13 +2186,8 @@ summary {
   }
 
   .intro {
-    padding: 24px 20px;
-    margin: 14px 0;
-  }
-
-  .intro::before,
-  .intro::after {
-    display: none;
+    padding: 32px 4px 24px;
+    margin: 0 auto;
   }
 
   .workspace {
@@ -2243,6 +2254,10 @@ summary {
     width: 100%;
     justify-content: space-between;
     gap: 6px;
+  }
+
+  .extra-controls-content .mode-toggle {
+    flex: 0 1 auto;
   }
 
   .filter-tabs {

@@ -11,6 +11,7 @@ Uygulama HTML, CSS ve JavaScript ile hazırlanmıştır. Derleme, hesap oluştur
   - **İsteğe bağlı Türkçe altyazı (.srt / .vtt) eşleştirme:** Aynı bölümün Türkçe altyazısını ekleyip çevrimdışı, anında ve doğal insan çevirisiyle çalışma; zaman kayması için `±0.5 sn` senkron kaydırma.
   - **Metin yapıştırma:** Zaman kodu olmayan düz İngilizce diyalog, makale veya şarkı sözlerini otomatik cümlelere bölerek çalışma.
   - **Yerleşik örnek sahne:** Çift altyazılı 16 satırlık hazır sahneyle tek tıkla deneme.
+- Türkçe altyazıyı başlangıçta **Türkçe altyazı ekle** bölümünden İngilizce dosyadan önce veya çalışma ekranında **Ayarlar** üzerinden ekleyebilirsiniz. Dakikaya gitme, kendini deneme ve oto-oku seçenekleri çalışma ekranındaki **Diğer araçlar** bölümündedir.
 - **Akıllı kalıp ve konuşma dili algılama:**
   - `web/idioms.js` içinde 91 deyim, ~100 yaygın dizi/film fiil kalıbı (`phrasal verb`, iyelik zamiri ve çekim desteğiyle) ve ~35 günlük konuşma kalıbı.
   - Günlük konuşma kısaltmaları (`gonna`, `wanna`, `gotta`, `dunno`, `kinda` vb.) ve standart kısaltmalar (`I'd`, `won't`, `let's`) için tıklayınca çevrimdışı açılım ve Türkçe anlam.

@@ -33,9 +33,8 @@
 
     <main id="main-content" tabindex="-1">
       <section class="intro" aria-labelledby="page-title">
-        <p class="eyebrow"><span class="eyebrow-line"></span>İNGİLİZCE, SAHNE SAHNE</p>
-        <h1 id="page-title">Bir sahne seç, <em>İngilizceni kap.</em></h1>
-        <p>Altyazını ekle ya da örnek sahneyle başla. Gerçek diyaloglarla çalış, yeni kelimeleri duy ve hemen hatırla.</p>
+        <h1 id="page-title">İngilizceyi <em>sahne sahne öğren.</em></h1>
+        <p>Bir altyazı ekle veya örnek sahneyle hemen başla.</p>
       </section>
 
       <section class="resume-card hidden" id="resume-card" aria-label="Son çalışman">
@@ -46,7 +45,7 @@
           <div class="resume-progress-track" aria-hidden="true"><div id="resume-progress-bar"></div></div>
         </div>
         <div class="resume-actions">
-          <button class="primary-button" id="resume-button" type="button">Kaldığın yerden devam et →</button>
+          <button class="primary-button" id="resume-button" type="button">Devam et →</button>
           <button class="text-button hidden" id="forget-session" type="button">Kaydı sil</button>
         </div>
       </section>
@@ -54,16 +53,16 @@
       <section class="workspace" aria-label="Altyazı çalışma alanı">
         <div class="source-tabs" role="tablist" aria-label="Başlangıç yöntemi">
           <button class="source-tab is-active" id="tab-upload" type="button" role="tab" aria-selected="true" aria-controls="panel-upload">Altyazı yükle</button>
-          <button class="source-tab" id="tab-paste" type="button" role="tab" aria-selected="false" aria-controls="panel-paste">Metin yapıştır</button>
-          <button class="source-tab" id="tab-sample" type="button" role="tab" aria-selected="false" aria-controls="panel-sample">Örnekle başla</button>
+          <button class="source-tab" id="tab-paste" type="button" role="tab" aria-selected="false" aria-controls="panel-paste" tabindex="-1">Metin yapıştır</button>
+          <button class="source-tab" id="tab-sample" type="button" role="tab" aria-selected="false" aria-controls="panel-sample" tabindex="-1">Örnek sahne</button>
         </div>
 
         <div class="source-panel" id="panel-upload" role="tabpanel" aria-labelledby="tab-upload">
           <div class="workspace-head">
             <div>
-              <h2>Hemen başlayalım!</h2>
+              <h2>Altyazını seç</h2>
             </div>
-            <p>SRT veya VTT · Dosyan tarayıcında kalır</p>
+            <p>SRT veya VTT</p>
           </div>
           <div class="upload-grid">
             <label class="upload-card" id="english-drop" for="english-file">
@@ -76,7 +75,10 @@
               <span class="upload-plus" aria-hidden="true">+</span>
             </label>
 
-            <div class="upload-card-wrap">
+            <details class="optional-upload">
+              <summary>Türkçe altyazı ekle <span>İsteğe bağlı</span></summary>
+              <p class="optional-help">İngilizce dosyadan önce ekle; çalışma sırasında da ekleyebilirsin.</p>
+              <div class="upload-card-wrap">
               <label class="upload-card upload-card-secondary" id="turkish-drop" for="turkish-file">
                 <input id="turkish-file" type="file" accept=".srt,.vtt,text/plain,text/vtt" />
                 <span class="upload-icon tr" aria-hidden="true">TR</span>
@@ -87,53 +89,58 @@
                 <span class="upload-plus" aria-hidden="true">+</span>
               </label>
               <button class="clear-tr-button hidden" id="clear-turkish" type="button" aria-label="Türkçe altyazıyı kaldır">×</button>
-            </div>
+              </div>
+            </details>
           </div>
           <div class="upload-actions">
-            <span id="upload-message" role="status">Bir dosya seç, ilk cümlene hemen geç.</span>
-            <button class="primary-button" id="start-button" type="button" disabled>Hadi başlayalım <span>→</span></button>
+            <span id="upload-message" role="status">Dosyanı seçtiğinde çalışma başlar.</span>
+            <button class="primary-button" id="start-button" type="button" disabled>Çalışmaya dön →</button>
           </div>
         </div>
 
         <div class="source-panel hidden" id="panel-paste" role="tabpanel" aria-labelledby="tab-paste">
           <div class="workspace-head">
             <div>
-              <h2>Metnini buraya bırak</h2>
+              <h2>İngilizce metnini yapıştır</h2>
             </div>
             <p>Otomatik cümlelere ayrılır</p>
           </div>
           <div class="paste-fields">
             <label class="paste-title-label">
               <span>Başlık (isteğe bağlı)</span>
-              <input id="paste-title" type="text" maxlength="120" placeholder="Örn. Severance S01E01 açılış sahnesi" autocomplete="off" />
+              <input id="paste-title" type="text" maxlength="120" placeholder="Örn. Kahve molası" autocomplete="off" />
             </label>
             <label class="paste-body-label">
               <span>İngilizce metin veya SRT/VTT içeriği</span>
-              <textarea id="paste-input" rows="7" placeholder="İngilizce altyazı bloklarını ya da düz konuşma metnini buraya yapıştır..."></textarea>
+              <textarea id="paste-input" rows="7" placeholder="Metnini veya altyazı içeriğini buraya yapıştır..."></textarea>
             </label>
           </div>
           <div class="upload-actions">
-            <span id="paste-message" role="status">Zaman kodu içermeyen düz metinleri de cümlelere bölerek çalışabilirsin.</span>
-            <button class="primary-button" id="paste-start" type="button">Metinle çalışmaya başla →</button>
+            <span id="paste-message" role="status">Düz metin veya altyazı kullanabilirsin.</span>
+            <button class="primary-button" id="paste-start" type="button">Çalışmaya başla →</button>
           </div>
         </div>
 
         <div class="source-panel hidden" id="panel-sample" role="tabpanel" aria-labelledby="tab-sample">
           <div class="sample-box">
             <div class="sample-info">
-              <span class="step-label">HAZIR DENEME SAHNESİ · 16 SATIR</span>
+              <span class="step-label">ÖRNEK SAHNE · 16 SATIR</span>
               <h3>Kahve molası</h3>
-              <p>Kısa, eğlenceli bir sahnede günlük ifadeleri keşfet. Dinle, tahmin et, öğrendiklerini hemen dene.</p>
+              <p>Kısa bir sahneyle günlük ifadeleri keşfet.</p>
               <label class="sample-checkbox">
                 <input id="sample-with-tr" type="checkbox" checked />
-                <span>Örnek Türkçe altyazıyı da eşleştir (tamamen çevrimdışı)</span>
+                <span>Türkçe altyazıyı ekle</span>
               </label>
             </div>
-            <button class="primary-button" id="load-sample" type="button">Sahneyi oynat <span>→</span></button>
+            <button class="primary-button" id="load-sample" type="button">Örnekle başla <span>→</span></button>
           </div>
         </div>
 
-        <p class="privacy-note" id="save-status">Altyazın ve ilerlemen bu tarayıcıda saklanır. Türkçe altyazısı olmayan satırlarda seçtiğin kelime veya cümle çeviri servisine gönderilebilir.</p>
+        <details class="privacy-note">
+          <summary>Verilerin hakkında</summary>
+          <p>Altyazın ve ilerlemen bu tarayıcıda saklanır. Türkçe altyazısı olmayan satırlarda seçtiğin kelime veya cümle çeviri servisine gönderilebilir.</p>
+        </details>
+        <p class="mini-status" id="save-status" role="status"></p>
       </section>
 
       <section class="study hidden" id="study" aria-label="Çalışma ekranı">
@@ -166,11 +173,6 @@
               <input id="subtitle-search" type="search" placeholder="Kelime veya ifade ara (/)" autocomplete="off" />
               <button class="clear-search hidden" id="clear-search" type="button" aria-label="Aramayı temizle">×</button>
             </label>
-            <form class="jump-form" id="jump-form">
-              <label for="jump-time" class="visually-hidden">Dakikaya git</label>
-              <input id="jump-time" type="text" inputmode="numeric" placeholder="12:30" aria-describedby="jump-help" />
-              <button type="submit">Git</button>
-            </form>
           </div>
 
           <div class="control-pills">
@@ -179,9 +181,19 @@
               <button id="marked-lines" type="button" aria-pressed="false">★ İşaretli <span id="marked-count">0</span></button>
               <button id="idiom-lines" type="button" aria-pressed="false">✦ Kalıplar <span id="idiom-count">0</span></button>
             </div>
-            <button class="mode-toggle" id="recall-toggle" type="button" aria-pressed="false" title="Çeviriyi gizle, önce kendin tahmin et (T)">🎯 Kendini dene</button>
-            <button class="mode-toggle" id="autospeak-toggle" type="button" aria-pressed="false" title="Yeni cümleye geçince otomatik seslendir">🔊 Oto-oku</button>
           </div>
+          <details class="extra-controls">
+            <summary id="extra-controls-summary">Diğer araçlar</summary>
+            <div class="extra-controls-content">
+              <form class="jump-form" id="jump-form">
+                <label for="jump-time" class="visually-hidden">Dakikaya git</label>
+                <input id="jump-time" type="text" inputmode="numeric" placeholder="12:30" aria-describedby="jump-help" />
+                <button type="submit">Git</button>
+              </form>
+              <button class="mode-toggle" id="recall-toggle" type="button" aria-pressed="false" title="Çeviriyi gizle, önce kendin tahmin et (T)">Kendini dene</button>
+              <button class="mode-toggle" id="autospeak-toggle" type="button" aria-pressed="false" title="Yeni cümleye geçince otomatik seslendir">Oto-oku</button>
+            </div>
+          </details>
         </div>
 
         <div class="tr-sync-bar hidden" id="tr-sync-bar" role="region" aria-label="Türkçe altyazı eşleme ayarı">

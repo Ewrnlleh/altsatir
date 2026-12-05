@@ -358,7 +358,7 @@ function loadStudyDataset({ name, enCues, trCues = null, trName = '', syntheticT
   $('english-drop').classList.add('ready');
   $('upload-message').textContent = 'Hazır! İlk cümlene geçebilirsin.';
   $('start-button').disabled = false;
-  $('start-button').textContent = state.visited.size ? 'Kaldığın yerden devam et →' : 'Hadi başlayalım →';
+  $('start-button').textContent = 'Çalışmaya dön →';
   updateResumeCard();
   scheduleSave();
   startStudy();
@@ -634,6 +634,8 @@ function syncStudyOptions() {
   $('idiom-count').textContent = state.english ? state.english.filter(hasPattern).length : 0;
   $('recall-toggle').setAttribute('aria-pressed', String(state.recallMode));
   $('autospeak-toggle').setAttribute('aria-pressed', String(state.autoSpeak));
+  const activeTools = [state.recallMode && 'Kendini dene', state.autoSpeak && 'Oto-oku'].filter(Boolean);
+  $('extra-controls-summary').textContent = activeTools.length ? `Diğer araçlar · ${activeTools.join(', ')} açık` : 'Diğer araçlar';
 }
 
 function setFilter(mode) {
@@ -1917,6 +1919,7 @@ function switchSourceTab(tabId) {
     const active = btnId === tabId;
     $(btnId).classList.toggle('is-active', active);
     $(btnId).setAttribute('aria-selected', String(active));
+    $(btnId).tabIndex = active ? 0 : -1;
     $(panelId).classList.toggle('hidden', !active);
   }
 }
@@ -1959,6 +1962,21 @@ trDropZone.addEventListener('drop', event => {
 $('tab-upload').addEventListener('click', () => switchSourceTab('tab-upload'));
 $('tab-paste').addEventListener('click', () => switchSourceTab('tab-paste'));
 $('tab-sample').addEventListener('click', () => switchSourceTab('tab-sample'));
+for (const tabId of ['tab-upload', 'tab-paste', 'tab-sample']) {
+  $(tabId).addEventListener('keydown', event => {
+    const tabs = ['tab-upload', 'tab-paste', 'tab-sample'];
+    const index = tabs.indexOf(tabId);
+    let next;
+    if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+    else if (event.key === 'ArrowLeft') next = (index + tabs.length - 1) % tabs.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = tabs.length - 1;
+    else return;
+    event.preventDefault();
+    switchSourceTab(tabs[next]);
+    $(tabs[next]).focus();
+  });
+}
 $('paste-start').addEventListener('click', () => handlePastedText($('paste-input').value, $('paste-title').value));
 $('load-sample').addEventListener('click', () => loadSampleSubtitle($('sample-with-tr').checked));
 
