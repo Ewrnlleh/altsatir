@@ -62,7 +62,10 @@ $('cancel-loading').addEventListener('click', () => {
 });
 
 $('subtitle-search').addEventListener('input', () => {
-  if (state.english) { renderTranscript(); updateProgress(); }
+  if (!state.english) return;
+  if ($('subtitle-search').value.trim()) setLineListVisible(true);
+  renderTranscript();
+  updateProgress();
 });
 $('clear-search').addEventListener('click', () => {
   $('subtitle-search').value = '';
@@ -111,8 +114,11 @@ $('tr-remove-button').addEventListener('click', () => {
 $('jump-form').addEventListener('submit', event => {
   event.preventDefault();
   if (!state.english?.length) return;
-  const seconds = parseJumpTime($('jump-time').value);
-  if (seconds === null) { $('browse-status').textContent = 'Dakikayı 12:30 veya 01:12:30 biçiminde yaz.'; return; }
+  const raw = $('jump-time').value;
+  const lineNumber = parseJumpLine(raw);
+  if (lineNumber !== null) { jumpToLineNumber(lineNumber); return; }
+  const seconds = parseJumpTime(raw);
+  if (seconds === null) { $('browse-status').textContent = 'Dakikayı 12:30, 01:12:30 veya satırı #15 biçiminde yaz.'; return; }
   jumpToTime(seconds);
 });
 
@@ -127,7 +133,8 @@ $('new-files').addEventListener('click', () => {
   $('start-button').textContent = 'Çalışmaya dön →';
 });
 
-$('prev-button').addEventListener('click', () => moveLine(-1));
+$('prev-button').addEventListener('click', () => { moveLine(-1); $('study-menu').open = false; });
+$('dock-prev').addEventListener('click', () => moveLine(-1));
 $('next-button').addEventListener('click', () => moveLine(1));
 $('previous-word').addEventListener('click', () => moveWord(-1));
 $('next-word').addEventListener('click', () => moveWord(1));
@@ -149,6 +156,7 @@ $('stop-speech').addEventListener('click', stopSpeech);
 $('speech-rate').addEventListener('change', () => { stopSpeech(); saveReadingSettings(); });
 $('speech-voice').addEventListener('change', () => { stopSpeech(); saveReadingSettings(); });
 $('transcript').addEventListener('scroll', positionWordMeaning);
+window.addEventListener('scroll', positionWordMeaning, { passive: true });
 window.addEventListener('resize', positionWordMeaning);
 
 $('toggle-settings').addEventListener('click', () => {
@@ -180,7 +188,8 @@ $('toggle-study-tools').addEventListener('click', () => {
 
 $('quick-theme-toggle').addEventListener('click', () => {
   const order = ['light', 'sepia', 'dark'];
-  const next = order[(order.indexOf(readingSettings.theme) + 1) % order.length];
+  const currentTheme = document.documentElement.dataset.theme || readingSettings.theme;
+  const next = order[(order.indexOf(currentTheme) + 1) % order.length];
   $('reading-theme').value = next;
   saveReadingSettings();
 });
@@ -301,6 +310,8 @@ $('forget-session').addEventListener('click', () => {
 });
 
 document.addEventListener('click', event => {
+  const menu = $('study-menu');
+  if (menu.open && !menu.contains?.(event.target)) menu.open = false;
   const popover = $('word-popover');
   if (popover.classList.contains('hidden')) return;
   if (!popover.contains?.(event.target) && !event.target?.closest?.('.subtitle-word, .pattern-chip, .word-navigation')) {
@@ -311,30 +322,52 @@ document.addEventListener('click', event => {
 });
 
 document.addEventListener('keydown', event => {
-  if (event.key === 'Tab') {
-    const dialog = ['vocabulary-panel', 'insights-drawer', 'shortcuts-modal']
-      .map(id => $(id)).find(panel => !panel.classList.contains('hidden'));
-    if (dialog) {
-      const focusable = [...dialog.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])')]
-        .filter(node => node.getClientRects().length);
+  const dialog = activeOverlay ? $(activeOverlay) : null;
+  const activeTag = document.activeElement?.tagName;
+  const inEditable = ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag) || document.activeElement?.isContentEditable;
+  const hasModifier = event.altKey || event.ctrlKey || event.metaKey;
+
+  if (dialog) {
+    if (event.key === 'Tab') {
+      const focusable = [...(dialog.querySelectorAll?.('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])') || [])]
+        .filter(node => node.getClientRects?.().length);
       if (focusable.length) {
         const first = focusable[0];
         const last = focusable[focusable.length - 1];
-        if (event.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) {
+        if (event.shiftKey && (document.activeElement === first || !dialog.contains?.(document.activeElement))) {
           event.preventDefault();
           last.focus();
-        } else if (!event.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) {
+        } else if (!event.shiftKey && (document.activeElement === last || !dialog.contains?.(document.activeElement))) {
           event.preventDefault();
           first.focus();
         }
       }
+      return;
     }
-  }
-  const activeTag = document.activeElement?.tagName;
-  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag) || document.activeElement?.isContentEditable || event.altKey || event.ctrlKey || event.metaKey) {
-    if (event.key === 'Escape') closeDrawers();
+    if (event.key === 'Escape' || (!inEditable && !hasModifier && event.key === '?' && activeOverlay === 'shortcuts-modal')) {
+      event.preventDefault();
+      stopSpeech();
+      closeDrawers();
+      return;
+    }
+    if (!inEditable && !hasModifier && activeOverlay === 'vocabulary-panel' && vocabTab === 'cards' && flashcardIndex < flashcardDeck.length) {
+      if (!flashcardFlipped && (event.code === 'Space' || event.key === 'Enter') && activeTag !== 'BUTTON') {
+        event.preventDefault();
+        flashcardFlipped = true;
+        renderFlashcardView();
+        return;
+      }
+      if (flashcardFlipped && (event.key === '1' || event.key === '2' || event.key === '3')) {
+        event.preventDefault();
+        const ratings = { 1: 'again', 2: 'good', 3: 'easy' };
+        rateCurrentFlashcard(ratings[event.key]);
+        return;
+      }
+    }
     return;
   }
+
+  if (inEditable || hasModifier) return;
 
   if (event.key === 'Escape') {
     closeDrawers();
@@ -373,7 +406,20 @@ document.addEventListener('keydown', event => {
     speakText(state.english[state.current].text, null, 0.7);
     return;
   }
-  if ((keyLower === 't' || event.key === 'Enter') && activeTag !== 'BUTTON' && state.recallMode) {
+  if (keyLower === 't') {
+    event.preventDefault();
+    if (!state.recallMode) {
+      state.recallMode = true;
+      readingSettings.recallMode = true;
+      saveReadingSettings();
+      return;
+    }
+    if (state.revealedIndices.has(state.current)) state.revealedIndices.delete(state.current);
+    else state.revealedIndices.add(state.current);
+    renderInlineTranslation(state.current);
+    return;
+  }
+  if (event.key === 'Enter' && !['BUTTON', 'SUMMARY', 'A'].includes(activeTag) && state.recallMode) {
     event.preventDefault();
     if (state.revealedIndices.has(state.current)) state.revealedIndices.delete(state.current);
     else state.revealedIndices.add(state.current);

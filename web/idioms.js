@@ -203,6 +203,7 @@ globalThis.SUBTITLE_IDIOMS = [
   ['try on', 'kıyafet denemek', 'phrasal'],
   ['turn around', 'arkasını dönmek / durumu tersine çevirmek', 'phrasal'],
   ['work on', 'üzerinde çalışmak / geliştirmek', 'phrasal'],
+  ['talk through', 'etraflıca konuşup netleştirmek', 'phrasal'],
 
   // Everyday spoken expressions (~35)
   ['make sense', 'mantıklı gelmek / anlamlı olmak', 'expression'],
@@ -242,8 +243,10 @@ globalThis.SUBTITLE_IDIOMS = [
 ];
 
 globalThis.VERB_FORMS = [
-  ['be', 'am', 'is', 'are', 'was', 'were', 'been', 'being'],
-  ['have', 'has', 'had', 'having'],
+  ['be', 'am', 'is', 'are', 'was', 'were', 'been', 'being', "i'm", "you're", "he's", "she's", "it's", "we're", "they're", "isn't", "aren't", "wasn't", "weren't"],
+  ['have', 'has', 'having'],
+  ['had', "i'd", "you'd", "he'd", "she'd", "we'd", "they'd", "hadn't"],
+  ['would', "i'd", "you'd", "he'd", "she'd", "we'd", "they'd", "wouldn't"],
   ['do', 'does', 'did', 'done', 'doing'],
   ['give', 'gives', 'gave', 'given', 'giving'],
   ['get', 'gets', 'got', 'gotten', 'getting'],
@@ -326,7 +329,8 @@ globalThis.VERB_FORMS = [
   ['stick', 'sticks', 'stuck', 'sticking'],
   ['think', 'thinks', 'thought', 'thinking'],
   ['try', 'tries', 'tried', 'trying'],
-  ['change', 'changes', 'changed', 'changing']
+  ['change', 'changes', 'changed', 'changing'],
+  ['talk', 'talks', 'talked', 'talking']
 ];
 
 globalThis.SPOKEN_FORMS = {

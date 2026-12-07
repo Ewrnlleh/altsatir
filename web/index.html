@@ -11,7 +11,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="referrer" content="no-referrer" />
-  <meta name="theme-color" content="#f6f5f0" />
+  <meta name="theme-color" content="#f7f3e9" />
   <meta name="description" content="Dizi ve film altyazılarıyla İngilizce öğren: çift altyazı, deyim ve konuşma dili algılama, aktif hatırlama ve aralıklı tekrar." />
   <title>AltSatır — Dizi ve film altyazılarıyla İngilizce öğren</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
@@ -161,7 +161,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
         <div class="source-panel hidden" id="panel-sample" role="tabpanel" aria-labelledby="tab-sample">
           <div class="sample-box">
             <div class="sample-info">
-              <span class="step-label">ÖRNEK SAHNE · 16 SATIR</span>
+              <span class="step-label">ÖRNEK SAHNE · 15 CÜMLE</span>
               <h3>Kahve molası</h3>
               <p>Kısa bir sahneyle günlük ifadeleri keşfet.</p>
               <label class="sample-checkbox">
@@ -242,7 +242,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
             <div class="extra-controls-content">
               <form class="jump-form" id="jump-form">
                 <label for="jump-time" class="visually-hidden">Dakikaya git</label>
-                <input id="jump-time" type="text" inputmode="numeric" placeholder="12:30" aria-describedby="jump-help" />
+                <input id="jump-time" type="text" inputmode="numeric" placeholder="12:30 veya #15" aria-describedby="jump-help" />
                 <button type="submit">Git</button>
               </form>
               <button class="mode-toggle" id="recall-toggle" type="button" aria-pressed="false" title="Çeviriyi gizle, önce kendin tahmin et (T)">Kendini dene</button>
@@ -325,7 +325,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
 
         <p class="browse-status visually-hidden" id="browse-status" role="status"></p>
         <p class="phrase-hint hidden" id="phrase-hint" role="status">İlk ve son kelimeyi seçerek bir ifade oluştur.</p>
-        <span class="visually-hidden" id="jump-help">Dakika:saniye veya saat:dakika:saniye yaz.</span>
+        <span class="visually-hidden" id="jump-help">Dakika:saniye, saat:dakika:saniye veya #satır numarası yaz.</span>
 
         <div class="transcript" id="transcript" role="list" aria-label="Altyazı satırları"></div>
         <div class="scene-complete hidden" id="scene-complete" role="status">
@@ -334,6 +334,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
         </div>
 
         <nav class="study-nav" aria-label="Cümle gezinme">
+            <button class="dock-prev-button" id="dock-prev" type="button" aria-label="Önceki cümle" title="Önceki cümle (↑ / K)">←</button>
             <div class="dock-speech-controls">
               <button class="dock-audio-button" id="dock-speak" type="button" title="Seçili cümleyi dinle (Boşluk)">▶ Dinle</button>
               <button class="dock-stop-button" id="stop-speech" type="button" disabled title="Sesi durdur (Esc)">■ Durdur</button>
@@ -347,7 +348,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
   </div>
 
   <!-- Paylaşılan yüzen kelime/ifade kartı -->
-  <div class="word-popover hidden" id="word-popover" role="dialog" aria-label="Kelime ve ifade anlamı">
+  <div class="word-popover hidden" id="word-popover" role="dialog" aria-labelledby="popover-term" aria-label="Kelime ve ifade anlamı">
     <div class="popover-header">
       <div class="popover-title-wrap">
         <strong id="popover-term"></strong>

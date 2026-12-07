@@ -7,10 +7,11 @@ function app(initialStorage = {}) {
   const items = new Map();
   const storage = new Map(Object.entries(initialStorage));
   const element = () => ({ textContent: '', value: '', disabled: false, dataset: {}, listeners: {}, style: { setProperty() {} },
+    get parentElement() { return this._parent || (this._parent = element()); }, set parentElement(v) { this._parent = v; },
     classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
     append() {}, replaceChildren() {}, setAttribute() {}, addEventListener(event, callback) { this.listeners[event] = callback; }, querySelector() { return null; }, querySelectorAll() { return []; } });
   const context = vm.createContext({ console, setTimeout, clearTimeout, TextEncoder, TextDecoder, AbortController, URL,
-    document: { body: element(), documentElement: element(), listeners: {}, createElement: element, createElementNS: element, addEventListener(event, callback) { this.listeners[event] = callback; }, getElementById(id) { if (!items.has(id)) items.set(id, element()); return items.get(id); } },
+    document: { body: element(), documentElement: element(), listeners: {}, createElement: element, createElementNS: element, createTextNode: text => ({ textContent: String(text ?? '') }), createDocumentFragment: element, addEventListener(event, callback) { this.listeners[event] = callback; }, getElementById(id) { if (!items.has(id)) items.set(id, element()); return items.get(id); } },
     window: { addEventListener() {} }, localStorage: {
       getItem(key) { return storage.get(key) || null; }, setItem(key, value) { storage.set(key, value); }, removeItem(key) { storage.delete(key); }
     } });
@@ -466,4 +467,253 @@ test('sepia teması ve yeni okuma ayarları doğrulanır', () => {
   assert.equal(s.speechRate, 1.15);
   assert.equal(s.recallMode, true);
   assert.equal(s.autoSpeak, true);
+});
+test('boş satırsız SRT, ASS satır sonu, tipografik HTML entity ve tanımsız Windows-1254 baytları çözülür', () => {
+  const c = app();
+  const compactSrt = [
+    '1',
+    '00:00:01,000 --> 00:00:03,000',
+    'Wait&hellip; don&rsquo;t go\\Nright now &mdash; please.',
+    '2',
+    '00:00:03,500 --> 00:00:05,000',
+    'Okay, fine.'
+  ].join('\n');
+  const cues = vm.runInContext(`parseSubtitles(${JSON.stringify(compactSrt)})`, c);
+  assert.equal(cues.length, 2);
+  assert.equal(cues[0].text, 'Wait… don’t go right now — please.');
+  assert.equal(cues[1].text, 'Okay, fine.');
+
+  const dirtyWin1254 = Uint8Array.from([0x81, 0x20, 0xfe, 0x65, 0x79]);
+  const decoded = c.SubtitleCodec.decode(dirtyWin1254);
+  assert.match(decoded, /şey$/);
+});
+function withDom(c) {
+  const create = c.document.createElement;
+  c.document.createTextNode = text => ({ textContent: text });
+  c.document.createDocumentFragment = () => create('fragment');
+  c.document.getElementById('progress-bar').parentElement = create('div');
+  return c;
+}
+test('örnek sahne ve yeni Türkçe altyazı seçimi eski kayıt tarafından ezilmez; bekleyen Türkçe sıfırlanır', async () => {
+  const c = withDom(app());
+  vm.runInContext(`
+    loadSampleSubtitle(true);
+    saveSession();
+    loadSampleSubtitle(false);
+  `, c);
+  assert.equal(vm.runInContext('state.turkishRaw', c), null);
+  assert.equal(vm.runInContext('state.turkishMatches', c), null);
+
+  const enSrt = '1\n00:00:01,000 --> 00:00:03,000\nHello there.\n';
+  const trSrt = '1\n00:00:01,000 --> 00:00:03,000\nSelam.\n';
+  c.enFile1 = { name: 'ep1.en.srt', size: enSrt.length, arrayBuffer: async () => new TextEncoder().encode(enSrt).buffer };
+  c.trFile1 = { name: 'ep1.tr.srt', size: trSrt.length, arrayBuffer: async () => new TextEncoder().encode(trSrt).buffer };
+  await vm.runInContext('handleFile(enFile1);', c);
+  vm.runInContext('saveSession();', c);
+  assert.equal(vm.runInContext('state.turkishRaw', c), null);
+  await vm.runInContext('handleTurkishFile(trFile1, false);', c);
+  await vm.runInContext('handleFile(enFile1);', c);
+  assert.equal(vm.runInContext('state.turkishMatches[0]', c), 'Selam.');
+  assert.equal(vm.runInContext('pendingTurkishRaw', c), null);
+});
+test('Cloze kıvrık kesme işaretini eşler, SRS tekrarını tek kez sayar ve ikinci Enter ile ilerler', () => {
+  const c = app();
+  const cloze = c.StudyTools.buildClozeSentence("don't", 'I don’t know.');
+  assert.equal(cloze.masked, 'I _____ know.');
+  assert.equal(cloze.answer, 'don’t');
+
+  const create = c.document.createElement;
+  const created = [];
+  c.document.createElement = tag => { const node = create(tag); node.tagName = tag.toUpperCase(); created.push(node); return node; };
+  vm.runInContext(`
+    vocabulary = [
+      { term: "don't", meaning: 'yapma', sentence: 'I don’t know.', start: 1, fileName: 'a.srt', reps: 0, interval: 0, ease: 2.5, nextReview: 0 },
+      { term: 'bank', meaning: 'banka', sentence: 'Go to the bank.', start: 5, fileName: 'a.srt', reps: 0, interval: 0, ease: 2.5, nextReview: 0 }
+    ];
+    buildClozeDeck();
+  `, c);
+  const input = created.find(n => n.tagName === 'INPUT');
+  const form = created.find(n => n.tagName === 'FORM');
+  input.value = "don't";
+  form.listeners.submit({ preventDefault() {} });
+  assert.equal(vm.runInContext('vocabulary[0].reps', c), 1);
+  assert.equal(vm.runInContext('clozeIndex', c), 0);
+  form.listeners.submit({ preventDefault() {} });
+  assert.equal(vm.runInContext('vocabulary[0].reps', c), 1);
+  assert.equal(vm.runInContext('clozeIndex', c), 1);
+});
+test('ifade genişletme yerleşik deyimi çevrimdışı tanır ve ağ isteği atmaz', () => {
+  const c = withDom(app());
+  vm.runInContext(`
+    state.rawCues = [{ start: 0, end: 3, text: 'Never give up today.' }];
+    rebuildEnglishCues(false);
+    state.current = 0;
+    translateSentence = () => { throw new Error('ağ kullanılmamalı'); };
+    selectWord(0, 6, 'give', 5000, false);
+    clearTimeout(wordTranslationTimer);
+    extendWordSelection(1);
+  `, c);
+  assert.equal(vm.runInContext('state.selectedWord.text', c), 'give up');
+  assert.equal(vm.runInContext('state.selectedWord.idiom.category', c), 'phrasal');
+  assert.equal(vm.runInContext('$("popover-meaning").textContent', c), 'pes etmek / vazgeçmek');
+});
+test('çekmece açıkken arka plan kısayolları engellenir; kart tekrarında klavye kısayolları çalışır', () => {
+  const c = app();
+  vm.runInContext(`
+    state.rawCues = [{ start: 0, end: 2, text: 'First line.' }, { start: 3, end: 5, text: 'Second line.' }];
+    rebuildEnglishCues(false);
+    state.current = 0;
+    vocabulary = [{ term: 'first', meaning: 'ilk', sentence: 'First line.', start: 0, fileName: 'a.srt', reps: 0, interval: 0, ease: 2.5, nextReview: 0 }];
+    openVocabularyDrawer('cards');
+    document.activeElement = { tagName: 'DIV' };
+    document.listeners.keydown({ key: 'ArrowDown', code: 'ArrowDown', preventDefault() {} });
+    document.listeners.keydown({ key: 'b', code: 'KeyB', preventDefault() {} });
+  `, c);
+  assert.equal(vm.runInContext('state.current', c), 0);
+  assert.equal(vm.runInContext('state.bookmarks.size', c), 0);
+
+  vm.runInContext(`
+    document.listeners.keydown({ key: ' ', code: 'Space', preventDefault() {} });
+  `, c);
+  assert.equal(vm.runInContext('flashcardFlipped', c), true);
+
+  vm.runInContext(`
+    document.listeners.keydown({ key: '2', code: 'Digit2', preventDefault() {} });
+  `, c);
+  assert.equal(vm.runInContext('vocabulary[0].reps', c), 1);
+  assert.equal(vm.runInContext('flashcardIndex', c), 1);
+
+  vm.runInContext(`
+    document.listeners.keydown({ key: 'Escape', code: 'Escape', preventDefault() {} });
+  `, c);
+  assert.equal(vm.runInContext('activeOverlay', c), null);
+});
+test('odak düğmedeyken T kısayolu Kendini dene modunu açar ve çeviriyi açıp gizler', () => {
+  const c = app();
+  vm.runInContext(`
+    state.rawCues = [{ start: 0, end: 2, text: 'Hello world.' }];
+    rebuildEnglishCues(false);
+    state.current = 0;
+    state.recallMode = false;
+    document.activeElement = { tagName: 'BUTTON' };
+    document.listeners.keydown({ key: 't', code: 'KeyT', preventDefault() {} });
+  `, c);
+  assert.equal(vm.runInContext('state.recallMode', c), true);
+  vm.runInContext(`document.listeners.keydown({ key: 't', code: 'KeyT', preventDefault() {} });`, c);
+  assert.equal(vm.runInContext('state.revealedIndices.has(0)', c), true);
+  vm.runInContext(`document.listeners.keydown({ key: 't', code: 'KeyT', preventDefault() {} });`, c);
+  assert.equal(vm.runInContext('state.revealedIndices.has(0)', c), false);
+});
+test('bölüm özeti sık kelime tıklaması arama panelini ve cümle listesini açar; sentetik zamanda sahte hız gösterilmez', () => {
+  const c = withDom(app());
+  const create = c.document.createElement;
+  const created = [];
+  c.document.createElement = tag => {
+    const node = create(tag);
+    node.children = [];
+    node.append = (...args) => { node.children.push(...args); };
+    created.push(node);
+    return node;
+  };
+  vm.runInContext(`
+    const cues = StudyTools.parsePlainText('We need to solve this problem and give up nothing.\\nThis problem is tricky.');
+    loadStudyDataset({ name: 'Makale', enCues: cues, syntheticTime: true, explicitTr: true });
+    state.onlyBookmarks = true;
+    openInsightsDrawer();
+  `, c);
+  const statLabels = created.filter(n => n.className === 'stat-card').map(card => card.children[0]?.textContent);
+  assert.ok(statLabels.includes('Toplam kelime'));
+  assert.equal(statLabels.includes('Konuşma hızı'), false);
+
+  const chip = created.find(n => n.className === 'word-freq-chip');
+  assert.ok(chip, 'sık kelime düğmesi oluşmalı');
+  chip.listeners.click();
+  assert.equal(vm.runInContext('state.onlyBookmarks', c), false);
+  assert.equal(vm.runInContext('$("subtitle-search").value', c), 'problem');
+  assert.equal(vm.runInContext('$("study-controls").open', c), true);
+  assert.equal(vm.runInContext('$("toggle-line-list").textContent', c), 'Cümleleri gizle');
+});
+test('Türkçe altyazı içeriğinde de arama yapılır ve satır numarasıyla atlanabilir', () => {
+  const c = withDom(app());
+  vm.runInContext(`
+    state.rawCues = [{ start: 0, end: 2, text: 'Hello world.' }, { start: 3, end: 5, text: 'Second line.' }];
+    state.turkishRaw = [{ start: 0, end: 2, text: 'Merhaba dünya.' }, { start: 3, end: 5, text: 'İkinci satır.' }];
+    rebuildEnglishCues(false);
+    $('subtitle-search').value = 'merhaba';
+  `, c);
+  assert.deepEqual(Array.from(vm.runInContext('visibleIndices()', c)), [0]);
+  assert.equal(vm.runInContext('parseJumpLine("#2")', c), 2);
+  vm.runInContext('jumpToLineNumber(2);', c);
+  assert.equal(vm.runInContext('state.current', c), 1);
+});
+test('WebVTT NOTE ve STYLE blokları altyazı satırı olarak ayrıştırılmaz', () => {
+  const c = app();
+  const vtt = [
+    'WEBVTT',
+    '',
+    'STYLE',
+    '::cue { color: white; }',
+    '',
+    'NOTE',
+    '00:00:01.000 --> 00:00:03.000',
+    'Bu bir yorum satırıdır.',
+    '',
+    '00:00:04.000 --> 00:00:06.000',
+    'Actual line.'
+  ].join('\n');
+  const cues = vm.runInContext(`parseSubtitles(${JSON.stringify(vtt)})`, c);
+  assert.equal(cues.length, 1);
+  assert.equal(cues[0].text, 'Actual line.');
+});
+test('kısaltmalı kalıplar ve ayrılabilen fiil kalıpları yakalanır; ayrılmayanlar yanlış eşleşmez', () => {
+  const c = app();
+  for (const sample of ["I'm supposed to leave.", "I'd rather stay.", "You'd better run.", 'We can figure it out.', 'Never let me down.', 'We talked this through.']) {
+    assert.equal(vm.runInContext(`findIdiomMatches(${JSON.stringify(sample)}).length`, c), 1, sample);
+  }
+  assert.equal(vm.runInContext('findIdiomMatches("Do not count me on this.").length', c), 0);
+});
+test('bağlam anlamı çekimli fiil ve sıfatlarda kök bularak çalışır', () => {
+  const c = app();
+  assert.equal(c.StudyTools.contextMeaning('running', 'She has been running a business for years.'), 'yönetmek / işletmek');
+  assert.equal(c.StudyTools.contextMeaning('kidding', 'Relax, just kidding!'), 'şaka yapmak');
+  assert.equal(c.StudyTools.contextMeaning('parked', 'He parked the car outside.'), 'park etmek');
+  assert.equal(c.StudyTools.contextMeaning('left', 'Turn to your left.'), 'sol');
+});
+test('kelime listesi aramasında İngilizce büyük I ile Türkçe İ/ı çakışmaz', () => {
+  const c = app();
+  const rendered = [];
+  c.document.getElementById('vocabulary-list').replaceChildren = (...nodes) => { rendered.length = 0; rendered.push(...nodes); };
+  vm.runInContext(`
+    vocabulary = [
+      { term: "I'd", meaning: 'isterdim', sentence: "I'd rather stay.", start: 1, fileName: 'a.srt' },
+      { term: 'Ice', meaning: 'buz', sentence: 'Break the Ice.', start: 2, fileName: 'a.srt' },
+      { term: 'light', meaning: 'Işık', sentence: 'Turn on the light.', start: 3, fileName: 'a.srt' }
+    ];
+    $('vocabulary-search').value = 'ice';
+    renderVocabulary();
+  `, c);
+  assert.equal(rendered.filter(n => n.className === 'vocabulary-entry').length, 1);
+  vm.runInContext(`$('vocabulary-search').value = "i'd"; renderVocabulary();`, c);
+  assert.equal(rendered.filter(n => n.className === 'vocabulary-entry').length, 1);
+  vm.runInContext(`$('vocabulary-search').value = 'ışık'; renderVocabulary();`, c);
+  assert.equal(rendered.filter(n => n.className === 'vocabulary-entry').length, 1);
+});
+test('klavyeyle kelime gezintisi çok kelimeli deyimi tek adımda geçer', () => {
+  const c = app();
+  vm.runInContext(`
+    state.rawCues = [{ start: 0, end: 4, text: 'We must break the ice now.' }];
+    rebuildEnglishCues(false);
+    state.current = 0;
+    translateSentence = async () => ({ text: 'çeviri', source: 'test' });
+    selectIdiom(0, 8, state.english[0].idioms[0]);
+    moveWord(1, false);
+  `, c);
+  assert.equal(vm.runInContext('state.selectedWord.text', c), 'now');
+  vm.runInContext('selectIdiom(0, 8, state.english[0].idioms[0]); moveWord(-1, false);', c);
+  assert.equal(vm.runInContext('state.selectedWord.text', c), 'must');
+});
+test('MyMemory kota uyarısı çeviri olarak kabul edilmez ve önbelleğe yazılmaz', async () => {
+  const c = app();
+  vm.runInContext('globalThis.fetch = async () => ({ ok: true, text: async () => JSON.stringify({ responseStatus: 200, quotaFinished: true, responseData: { translatedText: "MYMEMORY WARNING: YOU USED ALL AVAILABLE FREE TRANSLATIONS" } }) });', c);
+  await assert.rejects(vm.runInContext('translateOnline("hello")', c), /yanıt veremiyor/);
 });

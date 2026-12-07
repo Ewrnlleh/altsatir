@@ -48,7 +48,7 @@ const CONTEXT_RULES = {
   shot: [[/\b(take a|nice|great|best|one more|give it a) shot\b/i, 'deneme / şans / şut'], [/\b(gun|fired a|was|got) shot\b/i, 'ateş etmek / vurulmak'], [/\b(flu|vaccine|tetanus|tequila|espresso) shot\b/i, 'aşı / tek içimlik']],
   suit: [[/\b(wear|wearing|new|black|business|tailored) suit\b/i, 'takım elbise'], [/\b(suit yourself|suits you|doesn't suit)\b/i, 'uymak / yakışmak']],
   ring: [[/\b(wedding|engagement|diamond|gold) ring\b/i, 'yüzük'], [/\b(phone|bell|doorbell|give me a) ring\b|\bring a bell\b/i, 'çalmak / telefon etmek']],
-  park: [[/\b(national|central|public|amusement|theme) park\b|\bwalk in the park\b/i, 'park'], [/\b(park the|parked|parking) (car|truck|van|here|outside)\b/i, 'park etmek']],
+  park: [[/\b(national|central|public|amusement|theme) park\b|\bwalk in the park\b/i, 'park'], [/\b(park|parked|parking) (the )?(car|truck|van|here|outside)\b/i, 'park etmek']],
   rock: [[/\b(rock and roll|rock music|rock band|rock star)\b/i, 'rock müzik'], [/\b(throw a|climbing|heavy|big) rock\b/i, 'kaya / taş']],
   fall: [[/\b(in the|this|last|next) fall\b/i, 'sonbahar'], [/\b(fall down|fall over|fell off|afraid to fall)\b/i, 'düşmek']],
   trip: [[/\b(road|business|school|round|day) trip\b|\btake a trip\b/i, 'yolculuk / gezi'], [/\b(trip over|tripped on)\b/i, 'ayağı takılmak']],
@@ -75,8 +75,12 @@ globalThis.StudyTools = {
   settingsKey: 'altsatir-reading-v1',
   limits: { fileBytes: 2 * 1024 * 1024, cues: 6000, cueText: 1000, totalText: 500000, maxTime: 7 * 24 * 3600 },
   decodeEntities(text) {
-    const named = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
-    return text.replace(/&(#x[\da-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi, (entity, key) => {
+    const named = {
+      amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ',
+      ndash: '–', mdash: '—', hellip: '…', rsquo: '’', lsquo: '‘',
+      rdquo: '”', ldquo: '“', iexcl: '¡', iquest: '¿'
+    };
+    return text.replace(/&(#x[\da-f]+|#\d+|amp|lt|gt|quot|apos|nbsp|ndash|mdash|hellip|rsquo|lsquo|rdquo|ldquo|iexcl|iquest);/gi, (entity, key) => {
       if (!key.startsWith('#')) return named[key.toLowerCase()];
       const value = key[1].toLowerCase() === 'x' ? parseInt(key.slice(2), 16) : Number(key.slice(1));
       return value > 0 && value <= 0x10ffff && !(value >= 0xd800 && value <= 0xdfff) ? String.fromCodePoint(value) : entity;
@@ -281,7 +285,36 @@ globalThis.StudyTools = {
   },
   contextMeaning(word, sentence) {
     if (!word || !sentence) return null;
-    return CONTEXT_RULES[word.toLowerCase()]?.find(([pattern]) => pattern.test(sentence))?.[1] || null;
+    const w = String(word).toLowerCase().replace(/[’‘`]/g, "'").trim();
+    if (!w) return null;
+    const candidates = new Set([w]);
+    for (const group of globalThis.VERB_FORMS || []) {
+      if (group.includes(w)) candidates.add(group[0]);
+    }
+    if (w.endsWith('ing') && w.length > 4) {
+      candidates.add(w.slice(0, -3));
+      candidates.add(`${w.slice(0, -3)}e`);
+      if (w.at(-4) === w.at(-5)) candidates.add(w.slice(0, -4));
+    }
+    if (w.endsWith('ed') && w.length > 3) {
+      candidates.add(w.slice(0, -2));
+      candidates.add(w.slice(0, -1));
+      if (w.at(-3) === w.at(-4)) candidates.add(w.slice(0, -3));
+      if (w.endsWith('ied')) candidates.add(`${w.slice(0, -3)}y`);
+    }
+    if (w.endsWith('es') && w.length > 3) {
+      candidates.add(w.slice(0, -2));
+      if (w.endsWith('ies')) candidates.add(`${w.slice(0, -3)}y`);
+    }
+    if (w.endsWith('s') && !w.endsWith('ss') && w.length > 3) {
+      candidates.add(w.slice(0, -1));
+    }
+    for (const key of candidates) {
+      if (!Object.hasOwn(CONTEXT_RULES, key)) continue;
+      const matched = CONTEXT_RULES[key].find(([pattern]) => pattern.test(sentence))?.[1];
+      if (matched) return matched;
+    }
+    return null;
   },
   analyzeEpisode(cues, findMatchesFn) {
     const steps = this.analyzeEpisodeSteps(cues, findMatchesFn);
@@ -424,7 +457,10 @@ globalThis.StudyTools = {
     if (!term || !sentence) return null;
     const trimmed = term.trim();
     if (!trimmed) return null;
-    const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+    const escaped = trimmed
+      .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      .replace(/['’‘`]/g, "['’‘`]")
+      .replace(/\s+/g, '\\s+');
     const regex = new RegExp(`(?<![A-Za-z])${escaped}(?![A-Za-z])`, 'i');
     const match = sentence.match(regex);
     if (!match) return null;

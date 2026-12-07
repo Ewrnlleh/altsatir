@@ -391,7 +391,7 @@ kbd { display: inline-block; padding: 3px 6px; border: 1px solid var(--line-stro
 .primary-button { box-shadow: 0 4px 0 var(--accent-hover); }
 .primary-button:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 var(--accent-hover); }
 .study-topline { min-height: 54px; }
-.study-meta { display: none; }
+.study-meta { display: block; margin: 2px 0 0; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .study-file-meta { overflow: hidden; }
 .study-filename { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 14px; }
 .study-menu > summary, .study-header-actions, .tool-chip { border-color: var(--comic-line); }
@@ -433,6 +433,13 @@ kbd { display: inline-block; padding: 3px 6px; border: 1px solid var(--line-stro
 .scene-complete .character { width: 68px; height: 54px; }
 .study-nav { width: min(560px, calc(100% - 24px)); border: 0; background: transparent; box-shadow: none; }
 .dock-speech-controls { flex: 1; }
+.dock-prev-button {
+  flex: 0 0 auto; min-width: 52px; min-height: 54px; padding: 8px 14px;
+  border: 2px solid var(--comic-line); border-radius: 12px; background: var(--surface); color: var(--ink);
+  box-shadow: 0 4px 0 var(--comic-line); font-size: 17px; font-weight: 800;
+}
+.dock-prev-button:hover:not(:disabled) { background: var(--surface-active); }
+.dock-prev-button:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 var(--comic-line); }
 .dock-audio-button, .dock-stop-button, .study-nav > .primary-button { flex: 1; min-height: 54px; font-size: 15px; }
 .dock-audio-button, .dock-stop-button { border-color: var(--comic-line); background: var(--surface); color: var(--ink); box-shadow: 0 4px 0 var(--comic-line); }
 .dock-speech-controls:has(.dock-stop-button:not(:disabled)) .dock-audio-button { display: none; }
@@ -479,6 +486,7 @@ kbd { display: inline-block; padding: 3px 6px; border: 1px solid var(--line-stro
   .study-progress .progress-track { display: block; }
   .study-nav-center { gap: 5px; }
   .study-nav-progress { flex: 0 1 auto; }
+  .dock-prev-button { min-width: 46px; min-height: 44px; padding: 8px 10px; font-size: 15px; }
   .dock-audio-button, .dock-stop-button, .study-nav > .primary-button { padding: 8px; font-size: 14px; }
   .drawer { padding: 16px; }
   .drawer-tabs { margin: 14px 0; }

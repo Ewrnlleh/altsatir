@@ -11,7 +11,7 @@ Uygulama HTML, CSS ve JavaScript ile hazırlanmıştır. Derleme, hesap oluştur
   - UTF-8, Windows-1254/ISO-8859-9 ve UTF-16 altyazıları otomatik çözümleme.
   - **İsteğe bağlı Türkçe altyazı (.srt / .vtt) eşleştirme:** Aynı bölümün Türkçe altyazısını ekleyip çevrimdışı, anında ve doğal insan çevirisiyle çalışma; zaman kayması için `±0.5 sn` senkron kaydırma.
   - **Metin yapıştırma:** Zaman kodu olmayan düz İngilizce diyalog, makale veya şarkı sözlerini otomatik cümlelere bölerek çalışma.
-  - **Yerleşik örnek sahne:** Ana ekrandan çift altyazılı 16 satırlık hazır sahneyi tek tıkla deneyin; başlangıç seçeneklerinde Türkçe altyazıyı kapatabilirsiniz.
+  - **Yerleşik örnek sahne:** Ana ekrandan çift altyazılı 15 cümlelik hazır sahneyi tek tıkla deneyin; başlangıç seçeneklerinde Türkçe altyazıyı kapatabilirsiniz.
 - Türkçe altyazıyı başlangıçta **Türkçe altyazı ekle** bölümünden İngilizce dosyadan önce veya çalışma ekranında **Araçlar → Ayarlar** üzerinden ekleyebilirsiniz. **Araçlar → Ara ve filtrele**, arama ve diğer çalışma araçlarını; **Cümle listesi** tüm satırları açar. Büyük önceki/sonraki kelime düğmeleri diğer çalışma araçlarındadır.
 - **Akıllı kalıp ve konuşma dili algılama:**
   - `web/idioms.js` içinde 91 deyim, ~100 yaygın dizi/film fiil kalıbı (`phrasal verb`, iyelik zamiri ve çekim desteğiyle) ve ~35 günlük konuşma kalıbı.
@@ -78,7 +78,7 @@ Depoyu Vercel'e bağlarken **Root Directory** olarak proje kökünü (`.`) seçi
 ## Proje yapısı
 
 ```text
-pestil-app/
+altsatir/
 ├── README.md
 ├── vercel.json # Vercel statik yayın ayarları
 ├── tests/

@@ -1,0 +1,57 @@
+const CACHE_NAME = 'altsatir-shell-v2';
+const ASSETS = [
+  './',
+  './index.html',
+  './styles.css',
+  './favicon.svg',
+  './manifest.webmanifest',
+  './dictionary.js',
+  './idioms.js',
+  './study-tools.js',
+  './subtitle-codec.js',
+  './session.js',
+  './subtitles.js',
+  './reader.js',
+  './library.js',
+  './app.js',
+  './fonts/balsamiq-sans-bold-latin.woff2',
+  './fonts/balsamiq-sans-bold-latin-ext.woff2'
+];
+
+self.addEventListener('install', event => {
+  event.waitUntil(
+    caches.open(CACHE_NAME)
+      .then(cache => cache.addAll(ASSETS))
+      .then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener('activate', event => {
+  event.waitUntil(
+    caches.keys()
+      .then(keys => Promise.all(keys.filter(key => key !== CACHE_NAME && key.startsWith('altsatir-shell-')).map(key => caches.delete(key))))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', event => {
+  const { request } = event;
+  if (request.method !== 'GET') return;
+  let url;
+  try { url = new URL(request.url); } catch { return; }
+  if (url.origin !== self.location.origin) return;
+
+  event.respondWith(
+    caches.match(request).then(cached => {
+      const networkFetch = fetch(request).then(response => {
+        if (response && response.ok && response.type === 'basic') {
+          const clone = response.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put(request, clone)).catch(() => {});
+        }
+        return response;
+      }).catch(() => cached || (request.mode === 'navigate' ? caches.match('./index.html') : undefined));
+
+      return cached || networkFetch;
+    })
+  );
+});

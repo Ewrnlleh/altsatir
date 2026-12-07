@@ -9,12 +9,17 @@ function hasPattern(cue) {
 }
 
 function visibleIndices() {
-  const query = $('subtitle-search').value.trim().toLocaleLowerCase('en');
+  const rawQuery = $('subtitle-search').value.trim();
+  const enQuery = rawQuery.toLocaleLowerCase('en');
+  const trQuery = rawQuery.toLocaleLowerCase('tr');
   return state.english.map((cue, index) => ({ cue, index }))
-    .filter(({ cue }) => {
+    .filter(({ cue, index }) => {
       if (state.onlyBookmarks && !isBookmarked(cue)) return false;
       if (state.onlyIdioms && !hasPattern(cue)) return false;
-      return !query || cue.text.toLocaleLowerCase('en').includes(query);
+      if (!rawQuery) return true;
+      if (cue.text.toLocaleLowerCase('en').includes(enQuery)) return true;
+      const trMatch = state.turkishMatches?.[index];
+      return Boolean(trMatch && trMatch.toLocaleLowerCase('tr').includes(trQuery));
     })
     .map(({ index }) => index);
 }
@@ -31,9 +36,11 @@ function updateProgress() {
   progress.setAttribute('aria-valuemax', String(state.english.length));
   progress.setAttribute('aria-valuenow', String(state.visited.size));
   const visible = visibleIndices();
-  $('prev-button').disabled = !visible.some(index => index < state.current);
+  const noPrev = !visible.some(index => index < state.current);
+  $('prev-button').disabled = noPrev;
+  $('dock-prev').disabled = noPrev;
   $('next-button').disabled = !visible.some(index => index > state.current);
-  const atEnd = state.current === state.english.length - 1;
+  const atEnd = visible.length > 0 && state.current === state.english.length - 1 && visible.includes(state.current);
   $('next-button').classList.toggle('hidden', atEnd);
   $('finish-practice').classList.toggle('hidden', !atEnd);
   $('quick-review').classList.toggle('hidden', atEnd);
@@ -444,6 +451,10 @@ function selectIdiom(index, offset, idiom) {
   renderWordSelection();
 }
 
+function findExactIdiom(index, startOffset, endOffset) {
+  return (state.english?.[index]?.idioms || []).find(item => item.startOffset === startOffset && item.endOffset === endOffset) || null;
+}
+
 function selectWord(index, offset, text, translationDelay = 0, extend = false) {
   selectLine(index, false);
   clearTimeout(wordTranslationTimer);
@@ -454,11 +465,12 @@ function selectWord(index, offset, text, translationDelay = 0, extend = false) {
   const words = getLineWords(cueText);
   const lastWord = words.find(word => word.index === endOffset);
   const selectedText = cueText.slice(startOffset, endOffset + (lastWord?.[0].length || text.length)).replace(/’/g, "'");
-  const selected = { index, offset, anchorOffset, startOffset, endOffset, text: selectedText };
+  const matchedIdiom = findExactIdiom(index, startOffset, endOffset);
+  const selected = { index, offset, anchorOffset, startOffset, endOffset, text: selectedText, ...(matchedIdiom ? { idiom: matchedIdiom } : {}) };
   state.selectedWord = selected;
 
   const normalized = normalizeWord(selectedText);
-  const hasOffline = Boolean(spokenForms[normalized] || StudyTools.contextMeaning(selectedText, cueText));
+  const hasOffline = Boolean(matchedIdiom || spokenForms[normalized] || StudyTools.contextMeaning(selectedText, cueText));
   const refresh = () => { if (state.selectedWord === selected) renderWordSelection(); };
   const translate = () => {
     if (state.selectedWord === selected && !hasOffline) ensureTranslation(selected.text).then(refresh).catch(refresh);
@@ -485,17 +497,20 @@ function extendWordSelection(direction) {
   const endWord = words[newLast];
   const endOffset = endWord.index;
   const nextText = cueText.slice(startOffset, endOffset + endWord[0].length).replace(/’/g, "'");
+  const matchedIdiom = findExactIdiom(selected.index, startOffset, endOffset);
   const nextSelected = {
     index: selected.index,
     offset: direction < 0 ? startOffset : endOffset,
     anchorOffset: startOffset,
     startOffset,
     endOffset,
-    text: nextText
+    text: nextText,
+    ...(matchedIdiom ? { idiom: matchedIdiom } : {})
   };
   state.selectedWord = nextSelected;
+  const hasOffline = Boolean(matchedIdiom || spokenForms[normalizeWord(nextText)] || StudyTools.contextMeaning(nextText, cueText));
   const refresh = () => { if (state.selectedWord === nextSelected) renderWordSelection(); };
-  ensureTranslation(nextText).then(refresh).catch(refresh);
+  if (!hasOffline) ensureTranslation(nextText).then(refresh).catch(refresh);
   renderWordSelection();
 }
 
@@ -617,7 +632,7 @@ function renderTranscript() {
     const actions = el('div', 'inline-actions');
     const listen = el('button', '', '▶ Dinle');
     listen.type = 'button';
-    listen.setAttribute('aria-label', `${fmt(cue.start)} satırını dinle`);
+    listen.setAttribute('aria-label', `${state.syntheticTime ? `${index + 1}.` : fmt(cue.start)} satırını dinle`);
     listen.addEventListener('click', event => { event.stopPropagation(); speakText(cue.text, listen); });
 
     const slowListen = el('button', '', '0,7× Yavaş');
@@ -673,11 +688,18 @@ function renderTranscript() {
     if (version !== transcriptRenderVersion || source !== state.english) return;
     if (start + pageSize < indices.length) pageButton('↓ Sonraki cümleleri göster', indices[start + pageSize]);
     if (!matches.length) {
-      const emptyText = state.onlyBookmarks
-        ? 'İşaretli cümle yok. İstediğin satırda "Sonra bak" düğmesine basabilirsin.'
-        : state.onlyIdioms
-          ? 'Bu bölümde veya aramada eşleşen deyim/kalıp içeren satır bulunamadı.'
-          : 'Bu aramayla eşleşen altyazı bulunamadı.';
+      const hasQuery = Boolean($('subtitle-search').value.trim());
+      const emptyText = hasQuery
+        ? state.onlyBookmarks
+          ? 'İşaretli cümleler arasında bu aramayla eşleşen satır bulunamadı.'
+          : state.onlyIdioms
+            ? 'Kalıp içeren cümleler arasında bu aramayla eşleşen satır bulunamadı.'
+            : 'Bu aramayla eşleşen altyazı bulunamadı.'
+        : state.onlyBookmarks
+          ? 'İşaretli cümle yok. İstediğin satırda "Sonra bak" düğmesine basabilirsin.'
+          : state.onlyIdioms
+            ? 'Bu bölümde yerleşik kalıp listesiyle eşleşen satır bulunamadı.'
+            : 'Gösterilecek altyazı bulunamadı.';
       fragment.append(el('p', 'transcript-empty', emptyText));
     }
     list.replaceChildren(fragment);
@@ -733,11 +755,35 @@ function parseJumpTime(value) {
   return parts.length === 2 ? numbers[0] * 60 + numbers[1] : numbers[0] * 3600 + numbers[1] * 60 + numbers[2];
 }
 
+function parseJumpLine(value) {
+  const trimmed = value.trim();
+  const match = trimmed.match(/^(#)?(\d+)$/);
+  if (!match) return null;
+  if (!match[1] && !state.syntheticTime) return null;
+  const line = Number(match[2]);
+  return Number.isInteger(line) && line >= 1 ? line : null;
+}
+
+function jumpToLineNumber(lineNumber) {
+  const targetIndex = Math.max(0, Math.min(state.english.length - 1, lineNumber - 1));
+  $('subtitle-search').value = '';
+  if (state.onlyBookmarks && !isBookmarked(state.english[targetIndex])) state.onlyBookmarks = false;
+  if (state.onlyIdioms && !hasPattern(state.english[targetIndex])) state.onlyIdioms = false;
+  syncStudyOptions();
+  renderTranscript();
+  selectLine(targetIndex);
+  $('browse-status').textContent = `#${targetIndex + 1}. cümleye geçildi.`;
+}
+
 function jumpToTime(seconds) {
   const index = state.english.findIndex(cue => cue.end >= seconds);
+  const targetIndex = index < 0 ? state.english.length - 1 : index;
   $('subtitle-search').value = '';
+  if (state.onlyBookmarks && !isBookmarked(state.english[targetIndex])) state.onlyBookmarks = false;
+  if (state.onlyIdioms && !hasPattern(state.english[targetIndex])) state.onlyIdioms = false;
+  syncStudyOptions();
   renderTranscript();
-  selectLine(index < 0 ? state.english.length - 1 : index);
+  selectLine(targetIndex);
   $('browse-status').textContent = `${fmt(seconds)} için en yakın satır: ${fmt(state.english[state.current].start)}`;
 }
 
@@ -805,6 +851,7 @@ function speakText(text, button, customRate) {
   stopSpeech();
   const version = speechVersion;
   const utterance = new SpeechSynthesisUtterance(text);
+  activeUtterance = utterance;
   utterance.lang = 'en-US';
   const rate = Number($('speech-rate').value);
   utterance.rate = Number.isFinite(customRate) ? customRate : ([0.65, 0.85, 1, 1.15].includes(rate) ? rate : 0.85);
@@ -815,6 +862,7 @@ function speakText(text, button, customRate) {
   $('speech-status').textContent = 'Seslendiriliyor.';
   const finish = () => {
     if (version !== speechVersion) return;
+    activeUtterance = null;
     isSpeaking = false;
     $('stop-speech').disabled = true;
     $('speech-status').textContent = 'Seslendirme tamamlandı.';
@@ -822,19 +870,25 @@ function speakText(text, button, customRate) {
   utterance.onend = finish;
   utterance.onerror = () => {
     if (version !== speechVersion) return;
+    activeUtterance = null;
     isSpeaking = false;
     $('stop-speech').disabled = true;
     $('speech-status').textContent = 'Seslendirme başlatılamadı.';
   };
+  if (speechSynthesis.paused) speechSynthesis.resume?.();
   speechSynthesis.speak(utterance);
 }
 
 function stopSpeech() {
+  const wasActive = isSpeaking || Boolean(globalThis.speechSynthesis?.speaking || globalThis.speechSynthesis?.pending);
   speechVersion++;
+  activeUtterance = null;
   isSpeaking = false;
-  if ('speechSynthesis' in window) speechSynthesis.cancel();
   $('stop-speech').disabled = true;
-  $('speech-status').textContent = 'Seslendirme durduruldu.';
+  if (wasActive) {
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    $('speech-status').textContent = 'Seslendirme durduruldu.';
+  }
 }
 
 function moveWord(direction, extend = false) {
@@ -843,7 +897,16 @@ function moveWord(direction, extend = false) {
   const words = getLineWords(cue.text);
   if (!words.length) return;
   const selected = state.selectedWord;
-  const current = selected?.index === state.current ? words.findIndex(word => word.index === selected.offset) : -1;
+  let current = -1;
+  if (selected?.index === state.current) {
+    const refOffset = !extend
+      ? (direction > 0 ? selected.endOffset : selected.startOffset)
+      : (selected.idiom ? (direction > 0 ? selected.endOffset : selected.startOffset) : selected.offset);
+    current = words.findIndex(word => word.index === refOffset);
+    if (extend && selected.idiom) {
+      state.selectedWord.anchorOffset = direction > 0 ? selected.startOffset : selected.endOffset;
+    }
+  }
   const next = current < 0 ? (direction > 0 ? 0 : words.length - 1) : current + direction;
   if (next < 0 || next >= words.length) return;
   const word = words[next];

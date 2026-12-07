@@ -9,12 +9,18 @@ function restoreTranslations(saved) {
   }
 }
 
-function adoptSavedStudy(saved, prepared = null) {
+function adoptSavedStudy(saved, prepared = null, trOverride = null) {
   state.rawCues = saved.rawCues || saved.cues;
   state.combined = saved.rawCues ? saved.combined !== false : false;
-  state.turkishRaw = Array.isArray(saved.turkishRaw) ? saved.turkishRaw : null;
-  state.turkishFileName = typeof saved.turkishFileName === 'string' ? saved.turkishFileName : '';
-  state.turkishOffset = Number.isFinite(saved.turkishOffset) ? saved.turkishOffset : 0;
+  if (trOverride) {
+    state.turkishRaw = Array.isArray(trOverride.trCues) ? trOverride.trCues : null;
+    state.turkishFileName = typeof trOverride.trName === 'string' ? trOverride.trName : '';
+    state.turkishOffset = 0;
+  } else {
+    state.turkishRaw = Array.isArray(saved.turkishRaw) ? saved.turkishRaw : null;
+    state.turkishFileName = typeof saved.turkishFileName === 'string' ? saved.turkishFileName : '';
+    state.turkishOffset = Number.isFinite(saved.turkishOffset) ? saved.turkishOffset : 0;
+  }
   state.syntheticTime = Boolean(saved.syntheticTime);
   if (prepared) applyPreparedCues(prepared);
   else rebuildEnglishCues(state.combined);
@@ -133,12 +139,14 @@ function updateVocabBadges() {
 
 function renderVocabulary() {
   updateVocabBadges();
-  const query = $('vocabulary-search').value.trim().toLocaleLowerCase('tr');
+  const foldSearch = s => String(s || '').toLocaleLowerCase('tr').replace(/ı/g, 'i');
+  const rawQuery = $('vocabulary-search').value.trim();
+  const query = foldSearch(rawQuery);
   const matches = vocabulary.filter(entry => {
     const due = StudyTools.isDue(entry);
     if (vocabFilter === 'due' && !due) return false;
     if (vocabFilter === 'learned' && (due || !(entry.reps > 0))) return false;
-    return `${entry.term} ${entry.meaning} ${entry.sentence}`.toLocaleLowerCase('tr').includes(query);
+    return foldSearch(`${entry.term} ${entry.meaning} ${entry.sentence}`).includes(query);
   });
 
   const children = [];
@@ -224,7 +232,18 @@ function renderVocabulary() {
       jumpBtn.type = 'button';
       jumpBtn.addEventListener('click', () => {
         closeDrawers();
-        jumpToTime(entry.start);
+        const exact = state.english.findIndex(c => c.text === entry.sentence && Math.abs(c.start - entry.start) < 2);
+        const targetIdx = exact >= 0 ? exact : state.english.findIndex(c => c.text === entry.sentence);
+        if (targetIdx >= 0) {
+          $('subtitle-search').value = '';
+          if (state.onlyBookmarks && !isBookmarked(state.english[targetIdx])) state.onlyBookmarks = false;
+          if (state.onlyIdioms && !hasPattern(state.english[targetIdx])) state.onlyIdioms = false;
+          syncStudyOptions();
+          renderTranscript();
+          selectLine(targetIdx, true);
+        } else {
+          jumpToTime(entry.start);
+        }
       });
       meta.append(jumpBtn);
     }
@@ -233,7 +252,7 @@ function renderVocabulary() {
   }
 
   if (!children.length) {
-    const emptyText = query
+    const emptyText = rawQuery
       ? 'Bu aramayla eşleşen kayıt yok.'
       : vocabFilter === 'due'
         ? 'Şu an tekrar zamanı gelen kelime yok. Harikasın!'
@@ -241,6 +260,20 @@ function renderVocabulary() {
     children.push(el('p', 'vocabulary-empty', emptyText));
   }
   $('vocabulary-list').replaceChildren(...children);
+}
+
+function rateCurrentFlashcard(rating) {
+  if (flashcardIndex >= flashcardDeck.length) return;
+  const cardData = flashcardDeck[flashcardIndex];
+  const updated = StudyTools.reviewVocabularyItem(cardData, rating);
+  const idx = vocabulary.indexOf(cardData);
+  if (idx >= 0) vocabulary[idx] = updated;
+  flashcardDeck[flashcardIndex] = updated;
+  persistVocabulary();
+  updateVocabBadges();
+  flashcardIndex++;
+  flashcardFlipped = false;
+  renderFlashcardView();
 }
 
 function buildFlashcardDeck() {
@@ -308,16 +341,7 @@ function renderFlashcardView() {
     const rateBtn = (label, rating, cls) => {
       const btn = el('button', `srs-btn ${cls}`, label);
       btn.type = 'button';
-      btn.addEventListener('click', () => {
-        const updated = StudyTools.reviewVocabularyItem(cardData, rating);
-        const idx = vocabulary.indexOf(cardData);
-        if (idx >= 0) vocabulary[idx] = updated;
-        persistVocabulary();
-        updateVocabBadges();
-        flashcardIndex++;
-        flashcardFlipped = false;
-        renderFlashcardView();
-      });
+      btn.addEventListener('click', () => rateCurrentFlashcard(rating));
       return btn;
     };
     ratings.append(rateBtn('Tekrar sor (5 dk)', 'again', 'again'), rateBtn('İyi', 'good', 'good'), rateBtn('Kolay', 'easy', 'easy'));
@@ -327,9 +351,10 @@ function renderFlashcardView() {
 }
 
 function buildClozeDeck() {
-  clozeDeck = vocabulary
+  const all = vocabulary
     .map(entry => ({ entry, cloze: StudyTools.buildClozeSentence(entry.term, entry.sentence) }))
     .filter(item => item.cloze);
+  clozeDeck = [...all.filter(item => StudyTools.isDue(item.entry)), ...all.filter(item => !StudyTools.isDue(item.entry))];
   clozeIndex = 0;
   clozeChecked = false;
   renderClozeView();
@@ -382,19 +407,26 @@ function renderClozeView() {
   nextBtn.addEventListener('click', () => { clozeIndex++; clozeChecked = false; renderClozeView(); });
   controls.append(showAnswerBtn, listenSentenceBtn, nextBtn);
 
+  let clozeReviewed = false;
+  const norm = s => s.trim().toLowerCase().replace(/[’‘`]/g, "'").replace(/\s+/g, ' ');
   const evaluate = revealOnly => {
     clozeChecked = true;
+    checkBtn.textContent = 'Sonraki →';
     feedback.classList.remove('hidden', 'is-ok', 'is-miss');
-    const guess = input.value.trim().toLowerCase();
-    const expected = cloze.answer.trim().toLowerCase();
-    if (!revealOnly && guess === expected) {
+    if (!revealOnly && norm(input.value) === norm(cloze.answer)) {
       feedback.textContent = `✓ Doğru! "${cloze.answer}"`;
       feedback.classList.add('is-ok');
-      const idx = vocabulary.indexOf(entry);
-      if (idx >= 0) {
-        vocabulary[idx] = StudyTools.reviewVocabularyItem(entry, 'good');
-        persistVocabulary();
-        updateVocabBadges();
+      if (!clozeReviewed) {
+        clozeReviewed = true;
+        const currentItem = clozeDeck[clozeIndex];
+        const idx = vocabulary.indexOf(currentItem.entry);
+        if (idx >= 0) {
+          const updated = StudyTools.reviewVocabularyItem(currentItem.entry, 'good');
+          vocabulary[idx] = updated;
+          currentItem.entry = updated;
+          persistVocabulary();
+          updateVocabBadges();
+        }
       }
     } else {
       feedback.textContent = revealOnly ? `Cevap: ${cloze.answer}` : `Doğru cevap: "${cloze.answer}"`;
@@ -402,11 +434,21 @@ function renderClozeView() {
     }
   };
 
-  inputRow.addEventListener('submit', e => { e.preventDefault(); evaluate(false); });
+  inputRow.addEventListener('submit', e => {
+    e.preventDefault();
+    if (clozeChecked) {
+      clozeIndex++;
+      clozeChecked = false;
+      renderClozeView();
+    } else {
+      evaluate(false);
+    }
+  });
   showAnswerBtn.addEventListener('click', () => evaluate(true));
 
   card.append(inputRow, feedback, controls);
   container.replaceChildren(progress, card);
+  input.focus?.();
 }
 
 function downloadTextFile(filename, content, mimeType) {
@@ -430,10 +472,13 @@ function renderInsightsDrawer() {
     return box;
   };
   const durationMin = episodeAnalysis.durationSeconds ? `${Math.round(episodeAnalysis.durationSeconds / 60)} dk` : '—';
+  const thirdStat = state.syntheticTime
+    ? statCard('Toplam kelime', episodeAnalysis.wordCount)
+    : statCard('Konuşma hızı', episodeAnalysis.wordsPerMinute ? `${episodeAnalysis.wordsPerMinute} klm/dk` : durationMin);
   stats.replaceChildren(
     statCard('Toplam cümle', episodeAnalysis.cueCount),
     statCard('Benzersiz kelime', episodeAnalysis.uniqueWords),
-    statCard('Konuşma hızı', episodeAnalysis.wordsPerMinute ? `${episodeAnalysis.wordsPerMinute} klm/dk` : durationMin),
+    thirdStat,
     statCard('Yakalanan kalıp', episodeAnalysis.expressions.length)
   );
 
@@ -449,7 +494,8 @@ function renderInsightsDrawer() {
         el('p', '', exp.meaning)
       );
       const actions = el('div', 'insight-item-actions');
-      const goBtn = el('button', '', `${fmt(state.english[exp.firstIndex]?.start || 0)} ↗`);
+      const jumpLabel = state.syntheticTime ? `#${exp.firstIndex + 1}` : fmt(state.english[exp.firstIndex]?.start || 0);
+      const goBtn = el('button', '', `${jumpLabel} ↗`);
       goBtn.type = 'button';
       goBtn.addEventListener('click', () => {
         closeDrawers();
@@ -496,7 +542,14 @@ function renderInsightsDrawer() {
       btn.type = 'button';
       btn.addEventListener('click', () => {
         closeDrawers();
+        state.onlyBookmarks = false;
+        state.onlyIdioms = false;
         $('subtitle-search').value = item.word;
+        $('study-controls').classList.remove('hidden');
+        $('study-controls').open = true;
+        $('toggle-study-tools').setAttribute('aria-expanded', 'true');
+        setLineListVisible(true);
+        syncStudyOptions();
         renderTranscript();
         const visible = visibleIndices();
         if (visible.length) selectLine(visible[0], true);
@@ -508,6 +561,7 @@ function renderInsightsDrawer() {
 }
 
 function closeDrawers(restoreFocus = true) {
+  activeOverlay = null;
   $('drawer-backdrop').classList.add('hidden');
   $('vocabulary-panel').classList.add('hidden');
   $('insights-drawer').classList.add('hidden');
@@ -520,7 +574,9 @@ function closeDrawers(restoreFocus = true) {
 
 function openVocabularyDrawer(tab = vocabTab) {
   closeDrawers(false);
+  $('study-menu').open = false;
   drawerOpener = document.activeElement;
+  activeOverlay = 'vocabulary-panel';
   $('drawer-backdrop').classList.remove('hidden');
   $('vocabulary-panel').classList.remove('hidden');
   switchVocabTab(tab);
@@ -530,7 +586,9 @@ function openVocabularyDrawer(tab = vocabTab) {
 function openInsightsDrawer() {
   if (!state.english) return;
   closeDrawers(false);
+  $('study-menu').open = false;
   drawerOpener = document.activeElement;
+  activeOverlay = 'insights-drawer';
   renderInsightsDrawer();
   $('drawer-backdrop').classList.remove('hidden');
   $('insights-drawer').classList.remove('hidden');
@@ -539,7 +597,9 @@ function openInsightsDrawer() {
 
 function openShortcutsModal() {
   closeDrawers(false);
+  $('study-menu').open = false;
   drawerOpener = document.activeElement;
+  activeOverlay = 'shortcuts-modal';
   $('drawer-backdrop').classList.remove('hidden');
   $('shortcuts-modal').classList.remove('hidden');
   $('close-shortcuts-modal').focus?.();
@@ -569,9 +629,9 @@ function applyReadingSettings() {
   document.documentElement.style.setProperty('--reading-size', `${readingSettings.fontSize}px`);
   document.documentElement.style.setProperty('--reading-leading', String(readingSettings.lineHeight));
 
-  const themeColors = { light: '#f6f5f0', sepia: '#f3ebd9', dark: '#0f1714' };
+  const themeColors = { light: '#f7f3e9', sepia: '#eee5d2', dark: '#142329' };
   const metaTheme = document.querySelector?.('meta[name="theme-color"]');
-  if (metaTheme) metaTheme.setAttribute('content', themeColors[resolvedTheme] || '#f6f5f0');
+  if (metaTheme) metaTheme.setAttribute('content', themeColors[resolvedTheme] || '#f7f3e9');
 
   $('reading-theme').value = readingSettings.theme;
   $('reading-size').value = readingSettings.fontSize;

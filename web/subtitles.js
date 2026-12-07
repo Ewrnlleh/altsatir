@@ -4,12 +4,24 @@ const possessiveForms = new Set(['my', 'your', 'his', 'her', 'its', 'our', 'thei
 const verbForms = globalThis.VERB_FORMS || [];
 const spokenForms = globalThis.SPOKEN_FORMS || {};
 
+const separableObjectPronouns = new Set(['it', 'this', 'that', 'them', 'me', 'you', 'him', 'her', 'us']);
+const separablePhrasals = new Set([
+  'figure out', 'put off', 'look up', 'work out', 'break up', 'make up', 'calm down', 'check out',
+  'cut off', 'drop off', 'get back', 'keep up', 'let down', 'leave out', 'mess up', 'pass out',
+  'pay off', 'pick up', 'point out', 'pull off', 'set up', 'shut up', 'slow down', 'sort out',
+  'take off', 'take over', 'turn down', 'turn up', 'wake up', 'wear out', 'bring up', 'hang up',
+  'kick out', 'knock out', 'back up', 'blow up', 'cheer up', 'fill out', 'give away', 'give up',
+  'hold back', 'lay off', 'line up', 'make out', 'pay back', 'pull over', 'put on', 'sign up',
+  'think over', 'throw away', 'try on', 'turn around', 'talk through'
+]);
+
 const idiomsByFirstWord = new Map();
 for (const entry of globalThis.SUBTITLE_IDIOMS || []) {
   const [phrase, meaning, category = 'idiom'] = entry;
   const words = [...phrase.matchAll(wordPattern)].map(match => normalizeWord(match[0]));
   if (!words.length) continue;
   const forms = verbForms.find(list => list.includes(words[0])) || [words[0]];
+  const separable = category === 'phrasal' && words.length === 2 && separablePhrasals.has(phrase.toLowerCase());
   for (const form of forms) {
     const candidates = idiomsByFirstWord.get(form) || [];
     candidates.push({
@@ -17,7 +29,8 @@ for (const entry of globalThis.SUBTITLE_IDIOMS || []) {
       canonical: phrase,
       meaning,
       category,
-      allowComma: phrase.includes(',')
+      allowComma: phrase.includes(','),
+      separable
     });
     candidates.sort((a, b) => b.words.length - a.words.length);
     idiomsByFirstWord.set(form, candidates);
@@ -29,7 +42,7 @@ function findIdiomMatches(text) {
   const matches = [];
   for (let i = 0; i < words.length;) {
     const candidates = idiomsByFirstWord.get(normalizeWord(words[i][0])) || [];
-    const found = candidates.find(candidate => candidate.words.every((word, j) => {
+    let found = candidates.find(candidate => candidate.words.every((word, j) => {
       const current = words[i + j];
       if (!current) return false;
       const token = normalizeWord(current[0]);
@@ -40,8 +53,18 @@ function findIdiomMatches(text) {
       const separator = text.slice(previous.index + previous[0].length, current.index);
       return (candidate.allowComma ? /^[\s,-]+$/ : /^[\s-]+$/).test(separator);
     }));
+    let span = found ? found.words.length : 0;
+    if (!found && words[i + 2] && separableObjectPronouns.has(normalizeWord(words[i + 1][0]))) {
+      const sep1 = text.slice(words[i].index + words[i][0].length, words[i + 1].index);
+      const sep2 = text.slice(words[i + 1].index + words[i + 1][0].length, words[i + 2].index);
+      if (/^\s+$/.test(sep1) && /^\s+$/.test(sep2)) {
+        const thirdToken = normalizeWord(words[i + 2][0]);
+        found = candidates.find(candidate => candidate.separable && candidate.words[1] === thirdToken);
+        if (found) span = 3;
+      }
+    }
     if (!found) { i++; continue; }
-    const last = words[i + found.words.length - 1];
+    const last = words[i + span - 1];
     matches.push({
       startOffset: words[i].index,
       endOffset: last.index,
@@ -50,7 +73,7 @@ function findIdiomMatches(text) {
       category: found.category,
       canonical: found.canonical
     });
-    i += found.words.length;
+    i += span;
   }
   return matches;
 }
@@ -75,21 +98,36 @@ function parseTimestamp(value) {
 
 function parseSubtitles(content) {
   if (content.length > StudyTools.limits.fileBytes) throw new Error('Altyazı dosyası çok büyük. En fazla 2 MB destekleniyor.');
-  const blocks = content.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim().split(/\n\s*\n/);
+  const allLines = content.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim().split('\n');
   const cues = [];
-  for (const block of blocks) {
-    const lines = block.split('\n').map(line => line.trim());
-    const timingIndex = lines.findIndex(line => line.includes('-->'));
-    if (timingIndex < 0) continue;
-    const parts = lines[timingIndex].split(/\s*-->\s*/);
+  for (let i = 0; i < allLines.length;) {
+    const line = allLines[i].trim();
+    if (/^(?:NOTE|STYLE|REGION)(?:\s|$)/.test(line)) {
+      i++;
+      while (i < allLines.length && allLines[i].trim()) i++;
+      continue;
+    }
+    if (!line.includes('-->')) { i++; continue; }
+    const parts = line.split(/\s*-->\s*/);
+    let j = i + 1;
+    const textLines = [];
+    while (j < allLines.length) {
+      const next = allLines[j].trim();
+      if (!next) { j++; break; }
+      if (next.includes('-->')) break;
+      if (/^\d+$/.test(next) && j + 1 < allLines.length && allLines[j + 1].includes('-->')) break;
+      textLines.push(next);
+      j++;
+    }
+    i = j;
     if (parts.length !== 2) continue;
     const start = parseTimestamp(parts[0]);
     const end = parseTimestamp(parts[1].split(/\s+/)[0]);
     if (start === null || end === null || end <= start) continue;
-    const rawText = lines.slice(timingIndex + 1).join(' ');
+    const rawText = textLines.join(' ');
     if (rawText.length > StudyTools.limits.cueText * 4) throw new Error('Altyazı satırının ham metni çok uzun.');
     const text = StudyTools.decodeEntities(rawText
-      .replace(/<[^<>]*>/g, '').replace(/\{\\[^{}]*\}/g, '')
+      .replace(/<[^<>]*>/g, '').replace(/\{\\[^{}]*\}/g, '').replace(/\\[NnHh]/g, ' ')
     ).replace(/\s+/g, ' ').trim();
     if (text) cues.push({ start, end, text });
     if (text.length > StudyTools.limits.cueText || cues.length > StudyTools.limits.cues) {
@@ -171,14 +209,14 @@ function updateInsightsBadge() {
   $('study-meta').textContent = parts.join(' · ');
 }
 
-function loadStudyDataset({ name, enCues, trCues = null, trName = '', syntheticTime = false }, existingVersion = null) {
+function loadStudyDataset({ name, enCues, trCues = null, trName = '', syntheticTime = false, explicitTr = false }, existingVersion = null) {
   const version = existingVersion === null ? ++loadVersion : existingVersion;
   const saved = (() => { try { return StudyTools.readSession(localStorage); } catch { return null; } })();
   const matchingSaved = saved && JSON.stringify(saved.rawCues || saved.cues) === JSON.stringify(enCues) ? saved : null;
   const combine = matchingSaved ? (matchingSaved.rawCues ? matchingSaved.combined !== false : false) : state.combined;
   const finish = prepared => {
     if (version !== loadVersion) return;
-    finishStudyDataset({ name, enCues, trCues, trName, syntheticTime }, matchingSaved, prepared);
+    finishStudyDataset({ name, enCues, trCues, trName, syntheticTime, explicitTr }, matchingSaved, prepared);
   };
   if (enCues.length > 400 && typeof requestAnimationFrame === 'function') {
     showLoading('Sahne hazırlanıyor…');
@@ -192,7 +230,7 @@ function loadStudyDataset({ name, enCues, trCues = null, trName = '', syntheticT
   finish(null);
 }
 
-function finishStudyDataset({ name, enCues, trCues, trName, syntheticTime }, saved, prepared) {
+function finishStudyDataset({ name, enCues, trCues, trName, syntheticTime, explicitTr = false }, saved, prepared) {
   state.rawCues = enCues;
   state.turkishRaw = trCues;
   state.turkishFileName = trName;
@@ -217,7 +255,7 @@ function finishStudyDataset({ name, enCues, trCues, trName, syntheticTime }, sav
   state.errors.clear();
 
   if (saved) {
-    adoptSavedStudy(saved, prepared);
+    adoptSavedStudy(saved, prepared, explicitTr ? { trCues, trName } : null);
     restoreTranslations(saved);
   } else if (prepared) {
     applyPreparedCues(prepared);
@@ -226,7 +264,7 @@ function finishStudyDataset({ name, enCues, trCues, trName, syntheticTime }, sav
   }
   syncStudyOptions();
   $('study').classList.add('hidden');
-  $('english-name').textContent = `${name} · ${enCues.length} satır`;
+  $('english-name').textContent = `${name} · ${state.english.length} satır`;
   $('english-drop').classList.add('ready');
   $('upload-message').textContent = 'Hazır! İlk cümlene geçebilirsin.';
   $('start-button').disabled = false;
@@ -254,13 +292,16 @@ async function handleFile(file) {
     const cues = parseSubtitles(await SubtitleCodec.read(file));
     if (loading !== loadVersion) return;
     if (!cues.length) throw new Error('Dosyada okunabilir altyazı satırı bulunamadı.');
+    const hadPendingTr = Boolean(pendingTurkishRaw);
     await loadStudyDataset({
       name: file.name,
       enCues: cues,
       trCues: pendingTurkishRaw,
       trName: pendingTurkishName,
-      syntheticTime: false
+      syntheticTime: false,
+      explicitTr: hadPendingTr
     }, loading);
+    if (loading === loadVersion && hadPendingTr) clearPendingTurkish();
   } catch (error) {
     if (loading !== loadVersion) return;
     invalidateSession();
@@ -276,6 +317,8 @@ async function handleFile(file) {
     showUploadCharacter('error');
     $('start-button').disabled = true;
     updateResumeCard();
+  } finally {
+    $('english-file').value = '';
   }
 }
 
@@ -285,6 +328,7 @@ async function handleTurkishFile(file, insideStudy = false) {
   if (!/\.(srt|vtt)$/i.test(file.name)) {
     statusEl.textContent = 'Türkçe altyazı için .srt veya .vtt dosyası seç.';
     if (!insideStudy) showUploadCharacter('error');
+    if (insideStudy) $('study-tr-file').value = ''; else $('turkish-file').value = '';
     return;
   }
   try {
@@ -293,11 +337,6 @@ async function handleTurkishFile(file, insideStudy = false) {
     if (!insideStudy) showUploadCharacter('thinking');
     const cues = parseSubtitles(await SubtitleCodec.read(file));
     if (!cues.length) throw new Error('Türkçe altyazı dosyasında satır bulunamadı.');
-    pendingTurkishRaw = cues;
-    pendingTurkishName = file.name;
-    $('turkish-name').textContent = `${file.name} · ${cues.length} satır`;
-    $('turkish-drop').classList.add('ready');
-    $('clear-turkish').classList.remove('hidden');
 
     if (insideStudy && state.english) {
       state.turkishRaw = cues;
@@ -309,12 +348,19 @@ async function handleTurkishFile(file, insideStudy = false) {
       scheduleSave();
       statusEl.textContent = `${file.name} eşleştirildi.`;
     } else {
+      pendingTurkishRaw = cues;
+      pendingTurkishName = file.name;
+      $('turkish-name').textContent = `${file.name} · ${cues.length} satır`;
+      $('turkish-drop').classList.add('ready');
+      $('clear-turkish').classList.remove('hidden');
       statusEl.textContent = 'Türkçe altyazı hazır. İngilizce altyazı yüklediğinde otomatik eşleşir.';
       showUploadCharacter('happy');
     }
   } catch (error) {
     statusEl.textContent = error.message || 'Türkçe altyazı okunamadı.';
     if (!insideStudy) showUploadCharacter('error');
+  } finally {
+    if (insideStudy) $('study-tr-file').value = ''; else $('turkish-file').value = '';
   }
 }
 
@@ -347,7 +393,8 @@ async function handlePastedText(rawText, rawTitle = '') {
       enCues: cues,
       trCues: null,
       trName: '',
-      syntheticTime: !isSubtitle
+      syntheticTime: !isSubtitle,
+      explicitTr: true
     }, loading);
   } catch (error) {
     if (loading !== loadVersion) return;
@@ -364,7 +411,8 @@ function loadSampleSubtitle(withTurkish = true) {
     enCues: sample.enCues.map(c => ({ ...c })),
     trCues: withTurkish ? sample.trCues.map(c => ({ ...c })) : null,
     trName: withTurkish ? sample.trFileName : '',
-    syntheticTime: false
+    syntheticTime: false,
+    explicitTr: true
   });
 }
 
@@ -409,6 +457,9 @@ async function translateOnline(text) {
     if (Number(data?.responseStatus) !== 200 || typeof data.responseData?.translatedText !== 'string' || !data.responseData.translatedText.trim() || data.responseData.translatedText.length > 10000) {
       throw new Error('Çeviri servisi şu anda yanıt veremiyor.');
     }
+    if (data?.quotaFinished || /^MYMEMORY WARNING:/i.test(data.responseData.translatedText.trim())) {
+      throw new Error('Çeviri servisi şu anda yanıt veremiyor (günlük kota doldu).');
+    }
     results.push(StudyTools.decodeEntities(data.responseData.translatedText).trim());
   }
   return results.join(' ');
@@ -438,15 +489,28 @@ async function readTranslationResponse(response) {
   } finally { reader.releaseLock(); }
 }
 
+let deviceTranslatorPromise = null;
+
 async function translateSentence(text) {
   if (typeof globalThis.Translator === 'function') {
     try {
-      const availability = await Translator.availability({ sourceLanguage: 'en', targetLanguage: 'tr' });
-      if (availability === 'available') {
-        const translator = await Translator.create({ sourceLanguage: 'en', targetLanguage: 'tr' });
-        return { text: await translator.translate(text), source: 'device' };
+      if (!deviceTranslatorPromise) {
+        deviceTranslatorPromise = (async () => {
+          const availability = await Translator.availability({ sourceLanguage: 'en', targetLanguage: 'tr' });
+          if (availability !== 'available') return null;
+          return Translator.create({ sourceLanguage: 'en', targetLanguage: 'tr' });
+        })().catch(() => {
+          deviceTranslatorPromise = null;
+          return null;
+        });
       }
-    } catch { /* Fall back to online translation. */ }
+      const translator = await deviceTranslatorPromise;
+      if (translator) return { text: await translator.translate(text), source: 'device' };
+      deviceTranslatorPromise = null;
+    } catch {
+      deviceTranslatorPromise = null;
+      /* Fall back to online translation. */
+    }
   }
   return { text: await translateOnline(text), source: 'online' };
 }

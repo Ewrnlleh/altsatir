@@ -72,6 +72,7 @@ let fileName = '';
 let vocabulary = [];
 let vocabularyStorageProblem = false;
 let drawerOpener = null;
+let activeOverlay = null;
 let readingSettings = {
   theme: 'light',
   fontSize: 17,
@@ -95,6 +96,7 @@ let clozeChecked = false;
 let episodeAnalysis = null;
 let speechVersion = 0;
 let isSpeaking = false;
+let activeUtterance = null;
 
 const translationCacheKey = 'altsatir-translations-v1';
 const translationCache = new Map();

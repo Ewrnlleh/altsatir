@@ -23,7 +23,12 @@ globalThis.SubtitleCodec = {
       return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
     } catch (error) {
       if (error.name !== 'TypeError') throw error;
-      return new TextDecoder('windows-1254', { fatal: true }).decode(bytes);
+      try {
+        return new TextDecoder('windows-1254', { fatal: true }).decode(bytes);
+      } catch (winError) {
+        if (winError.name !== 'TypeError') throw winError;
+        return new TextDecoder('windows-1254').decode(bytes);
+      }
     }
   },
 
