@@ -9,12 +9,18 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
 <html lang="tr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="referrer" content="no-referrer" />
   <meta name="theme-color" content="#f7f3e9" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="AltSatır" />
   <meta name="description" content="Dizi ve film altyazılarıyla İngilizce öğren: çift altyazı, deyim ve konuşma dili algılama, aktif hatırlama ve aralıklı tekrar." />
   <title>AltSatır — Dizi ve film altyazılarıyla İngilizce öğren</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="stylesheet" href="./styles.css" />
   <script defer src="./dictionary.js"></script>
@@ -42,7 +48,17 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
   <div class="app-shell">
     <header class="topbar">
       <a class="brand" href="./index.html" aria-label="AltSatır ana sayfa">
-        <span class="brand-mark">a<span>·</span></span>
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 64 64" focusable="false">
+            <path d="M19.5 15.5h30a7 7 0 0 1 7 7v17a7 7 0 0 1-7 7h-19l-11 8v-8a7 7 0 0 1-7-7v-17a7 7 0 0 1 7-7Z" fill="#20334A"/>
+            <path d="M17 13h30a7 7 0 0 1 7 7v17a7 7 0 0 1-7 7H28l-11 8v-8a7 7 0 0 1-7-7V20a7 7 0 0 1 7-7Z" fill="#FFF9DF" stroke="#18283E" stroke-width="3.6" stroke-linejoin="round"/>
+            <path d="M16.5 24h13.5" stroke="#D64D3E" stroke-width="4" stroke-linecap="round"/>
+            <path d="M16.5 32.5h9.5" stroke="#205E73" stroke-width="4" stroke-linecap="round"/>
+            <circle cx="37.5" cy="25" r="2.3" fill="#20334A"/>
+            <circle cx="45.5" cy="25" r="2.3" fill="#20334A"/>
+            <path d="M36.5 32q5 4.6 10 0" fill="none" stroke="#20334A" stroke-width="2.8" stroke-linecap="round"/>
+          </svg>
+        </span>
         <span>altsatır</span>
       </a>
       <div class="topbar-actions">

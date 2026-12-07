@@ -1,9 +1,13 @@
-const CACHE_NAME = 'altsatir-shell-v3';
+const CACHE_NAME = 'altsatir-shell-v4';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
   './favicon.svg',
+  './icons/apple-touch-icon.png',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+  './icons/icon-maskable-512.png',
   './manifest.webmanifest',
   './dictionary.js',
   './idioms.js',

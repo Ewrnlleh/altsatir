@@ -1123,3 +1123,55 @@ test('Eksiklikler: çekmece sekmeleri ok tuşlarıyla gezer; Anki TSV kişisel n
   assert.match(c.exportedContent, /give up\tpes etmek \[Not: önemli\]/);
   assert.doesNotMatch(c.exportedContent, /bridge/);
 });
+test('Mobil PWA ve yeni ikon seti: SVG, PNG boyutları, manifest, HTML meta ve mobil kart boşluğu geçerlidir', () => {
+  const favicon = fs.readFileSync(path.join(__dirname, '..', 'web', 'favicon.svg'), 'utf8');
+  assert.match(favicon, /#F4C84C/i);
+  assert.doesNotMatch(favicon, /#173e3a/i);
+
+  const expectedIcons = [
+    ['apple-touch-icon.png', 180, 180],
+    ['icon-192.png', 192, 192],
+    ['icon-512.png', 512, 512],
+    ['icon-maskable-512.png', 512, 512]
+  ];
+  const pngSig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  for (const [file, width, height] of expectedIcons) {
+    const buf = fs.readFileSync(path.join(__dirname, '..', 'web', 'icons', file));
+    assert.equal(buf.subarray(0, 8).equals(pngSig), true, `${file} geçerli PNG imzası taşımalı`);
+    assert.equal(buf.readUInt32BE(16), width, `${file} genişliği ${width} olmalı`);
+    assert.equal(buf.readUInt32BE(20), height, `${file} yüksekliği ${height} olmalı`);
+  }
+
+  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'web', 'manifest.webmanifest'), 'utf8'));
+  assert.ok(manifest.icons.some(i => i.sizes === '192x192' && i.type === 'image/png'));
+  assert.ok(manifest.icons.some(i => i.sizes === '512x512' && i.purpose === 'any'));
+  assert.ok(manifest.icons.some(i => i.sizes === '512x512' && i.purpose === 'maskable'));
+
+  const html = fs.readFileSync(path.join(__dirname, '..', 'web', 'index.html'), 'utf8');
+  assert.match(html, /viewport-fit=cover/);
+  assert.match(html, /apple-touch-icon/);
+  assert.match(html, /apple-mobile-web-app-capable/);
+
+  const sw = fs.readFileSync(path.join(__dirname, '..', 'web', 'sw.js'), 'utf8');
+  assert.match(sw, /icons\/icon-192\.png/);
+  assert.match(sw, /icons\/icon-maskable-512\.png/);
+
+  const c = withDom(app());
+  vm.runInContext(`
+    document.documentElement.clientWidth = 390;
+    document.documentElement.clientHeight = 700;
+    state.selectedWord = { index: 0, offset: 0 };
+    const popover = $('word-popover');
+    popover.getBoundingClientRect = () => ({ width: 370, height: 180 });
+    const list = $('transcript');
+    list.getBoundingClientRect = () => ({ top: 100, bottom: 620 });
+    list.querySelector = () => ({
+      querySelector: () => ({ getBoundingClientRect: () => ({ left: 220, top: 520, bottom: 550 }) })
+    });
+    positionWordMeaning();
+    globalThis.mobileLeft = parseFloat(popover.style.left);
+    globalThis.mobileTop = parseFloat(popover.style.top);
+  `, c);
+  assert.equal(c.mobileLeft, 10);
+  assert.ok(c.mobileTop + 180 <= 700 - 86, `mobil kart alt çubuğun üstünde kalmalı (top=${c.mobileTop})`);
+});

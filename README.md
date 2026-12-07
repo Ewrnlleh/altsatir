@@ -17,7 +17,7 @@ Uygulama HTML, CSS ve JavaScript ile hazırlanmıştır. Derleme, hesap oluştur
   - Son çalışılan **10 bölüme kadar** ilerleme yüzdesi, işaretlenen satırlar, konum ve Türkçe altyazı eşlemesiyle tarayıcıda saklama; bölümler arası kayıpsız geçiş, tekli veya toplu raf temizleme.
 - **Tam Çevrimdışı Deneyim (Çekirdek Sözlük + PWA):**
   - `web/dictionary.js` içinde **8.700+ kelimelik** CEFR seviyeli (`A1–C1`) çevrimdışı EN→TR çekirdek sözlük ve düzensiz/ekli çekim çözümleyici (`knives → knife`, `whispering → whisper`). Tek kelime tıklandığında internet gerekmeden anında (`0 ms`) anlam açılır.
-  - `web/manifest.webmanifest` ve `web/sw.js` (App Shell Service Worker) ile cihaza kurulabilir ve çevrimdışı açılabilir PWA desteği.
+  - `web/manifest.webmanifest`, `web/sw.js` (App Shell Service Worker) ve `web/icons/` altındaki iOS/Android PNG uygulama ikonlarıyla (`180×180`, `192×192`, `512×512`, `maskable`) telefona ve masaüstüne kurulabilir çevrimdışı PWA desteği.
 - **Yerel Video/Ses Senkronu (Shadowing Modu):**
   - Cihazdaki `.mp4`, `.webm`, `.mkv`, `.mp3`, `.m4a`, `.wav` dosyasını sunucuya yüklemeden (`URL.createObjectURL`) sahneye bağlama; repliğe tıklayınca videoyu o ana sarma, **▶ Repliği oynat (`P`)**, **↻ Döngü (`L`)**, **⏸ Sonda dur** (otomatik duraklatma) ve **⇄ Takip** (otomatik cümle takibi).
 - **Akıllı kalıp ve konuşma dili algılama:**
@@ -113,7 +113,8 @@ altsatir/
     ├── library.js           # Sahne Rafı, kelime listesi, kartlar, boşluk, dikte ve ayarlar
     ├── app.js               # Olay bağlama, kısayollar, SW kaydı ve başlatma
     ├── fonts/               # Yerel Balsamiq Sans başlık yazısı ve OFL lisansı
-    └── favicon.svg          # Sekme simgesi
+    ├── icons/               # Mobil PWA ve iOS ana ekran PNG ikonları (180, 192, 512, maskable)
+    └── favicon.svg          # Vektör AltSatır konuşma balonu sekme simgesi
 ```
 
 ## Geliştirme ve kontrol

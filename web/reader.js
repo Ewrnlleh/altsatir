@@ -482,9 +482,10 @@ function positionWordMeaning() {
   const box = popover.getBoundingClientRect();
   const width = box.width || 320;
   const height = box.height || 180;
-  const left = Math.max(10, Math.min(anchor.left, vw - width - 10));
-  const preferredTop = anchor.bottom + 8 + height <= vh - 10 ? anchor.bottom + 8 : anchor.top - height - 8;
-  const top = Math.max(10, Math.min(preferredTop, vh - height - 10));
+  const bottomPad = vw <= 760 ? 86 : 10;
+  const left = width >= vw - 24 ? 10 : Math.max(10, Math.min(anchor.left, vw - width - 10));
+  const preferredTop = anchor.bottom + 8 + height <= vh - bottomPad ? anchor.bottom + 8 : anchor.top - height - 8;
+  const top = Math.max(10, Math.min(preferredTop, vh - height - bottomPad));
   popover.style.left = `${left}px`;
   popover.style.top = `${top}px`;
 }
