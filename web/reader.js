@@ -56,13 +56,17 @@ function moveLine(direction) {
 
 function syncStudyOptions() {
   $('combine-sentences').checked = state.combined;
+  $('clean-sdh').checked = state.cleanSdh;
   $('all-lines').setAttribute('aria-pressed', String(!state.onlyBookmarks && !state.onlyIdioms));
   $('marked-lines').setAttribute('aria-pressed', String(state.onlyBookmarks));
   $('idiom-lines').setAttribute('aria-pressed', String(state.onlyIdioms));
   $('marked-count').textContent = state.english ? state.english.filter(isBookmarked).length : 0;
   $('idiom-count').textContent = state.english ? state.english.filter(hasPattern).length : 0;
   $('recall-toggle').setAttribute('aria-pressed', String(state.recallMode));
+  $('quick-recall').setAttribute('aria-pressed', String(state.recallMode));
   $('autospeak-toggle').setAttribute('aria-pressed', String(state.autoSpeak));
+  $('quick-autospeak').setAttribute('aria-pressed', String(state.autoSpeak));
+  $('quick-media').setAttribute('aria-pressed', String(Boolean(state.mediaUrl)));
   const activeTools = [state.recallMode && 'Kendini dene', state.autoSpeak && 'Oto-oku'].filter(Boolean);
   $('extra-controls-summary').textContent = activeTools.length ? `Diğer araçlar · ${activeTools.join(', ')} açık` : 'Diğer araçlar';
 }
@@ -93,6 +97,16 @@ function toggleBookmark(index) {
   }
   updateProgress();
   scheduleSave();
+}
+
+function changeSdhCleaning(enabled) {
+  state.cleanSdh = Boolean(enabled);
+  readingSettings.cleanSdh = state.cleanSdh;
+  saveReadingSettings();
+  if (!state.english) return;
+  const currentSource = state.english[state.current]?.sourceIndices?.[0] ?? 0;
+  const visitedSources = new Set([...state.visited].flatMap(i => state.english[i]?.sourceIndices || []));
+  finishGrouping(state.combined, currentSource, visitedSources, null);
 }
 
 function changeGrouping(enabled) {
@@ -300,6 +314,9 @@ function updateSelectedLine(index, scroll = true, fromUserNav = false) {
     list.scrollTop += sentenceRect.top - list.getBoundingClientRect().top - list.clientTop - (list.clientHeight - sentenceRect.height) / 2;
   }
 
+  if (state.mediaUrl && !state.syntheticTime && !mediaAutoAdvancing) {
+    seekMediaToCue(index);
+  }
   if (fromUserNav && state.autoSpeak) speak();
 }
 
@@ -347,6 +364,7 @@ function updateWordSelection() {
   const normalizedSelected = normalizeWord(selected.text);
   const spoken = !selected.idiom && spokenForms[normalizedSelected];
   const contextual = !selected.idiom && !spoken && StudyTools.contextMeaning(selected.text, cueText);
+  const dictEntry = !selected.idiom && !spoken && !contextual && StudyTools.dictionaryLookup(selected.text);
   const result = state.translations.get(selected.text);
 
   $('popover-term').textContent = selected.text;
@@ -373,6 +391,15 @@ function updateWordSelection() {
     badge.classList.add('is-context');
     badge.classList.remove('hidden');
     meaning = contextual;
+  } else if (dictEntry) {
+    badge.textContent = `Sözlük · ${dictEntry.level}`;
+    badge.classList.add('is-dict');
+    badge.classList.remove('hidden');
+    if (dictEntry.lemma !== normalizedSelected) {
+      expandedEl.textContent = `Kök: ${dictEntry.lemma}`;
+      expandedEl.classList.remove('hidden');
+    }
+    meaning = dictEntry.meaning;
   } else if (result) {
     meaning = result.text;
   }
@@ -470,7 +497,7 @@ function selectWord(index, offset, text, translationDelay = 0, extend = false) {
   state.selectedWord = selected;
 
   const normalized = normalizeWord(selectedText);
-  const hasOffline = Boolean(matchedIdiom || spokenForms[normalized] || StudyTools.contextMeaning(selectedText, cueText));
+  const hasOffline = Boolean(matchedIdiom || spokenForms[normalized] || StudyTools.contextMeaning(selectedText, cueText) || StudyTools.dictionaryLookup(selectedText));
   const refresh = () => { if (state.selectedWord === selected) renderWordSelection(); };
   const translate = () => {
     if (state.selectedWord === selected && !hasOffline) ensureTranslation(selected.text).then(refresh).catch(refresh);
@@ -508,7 +535,7 @@ function extendWordSelection(direction) {
     ...(matchedIdiom ? { idiom: matchedIdiom } : {})
   };
   state.selectedWord = nextSelected;
-  const hasOffline = Boolean(matchedIdiom || spokenForms[normalizeWord(nextText)] || StudyTools.contextMeaning(nextText, cueText));
+  const hasOffline = Boolean(matchedIdiom || spokenForms[normalizeWord(nextText)] || StudyTools.contextMeaning(nextText, cueText) || StudyTools.dictionaryLookup(nextText));
   const refresh = () => { if (state.selectedWord === nextSelected) renderWordSelection(); };
   if (!hasOffline) ensureTranslation(nextText).then(refresh).catch(refresh);
   renderWordSelection();
@@ -796,9 +823,80 @@ function startStudy() {
   document.body.classList.add('studying');
   $('subtitle-search').value = '';
   $('jump-time').value = '';
+  syncMediaStage();
   renderTranscript();
   selectLine(state.current);
   $('study').scrollIntoView?.({ block: 'start' });
+}
+
+function syncMediaStage() {
+  const hasMedia = Boolean(state.mediaUrl) && !state.syntheticTime;
+  $('media-stage').classList.toggle('hidden', !hasMedia);
+  $('quick-media').setAttribute('aria-pressed', String(hasMedia));
+  $('quick-media').textContent = hasMedia ? '🎬 Medya açık' : '🎬 Medya';
+  if (!hasMedia) return;
+  const media = $('study-media');
+  $('media-play-toggle').textContent = media.paused !== false ? '▶ Repliği oynat' : '⏸ Duraklat';
+  $('media-loop-toggle').setAttribute('aria-pressed', String(state.mediaLoop));
+  $('media-autopause-toggle').setAttribute('aria-pressed', String(state.mediaAutoPause));
+  $('media-follow-toggle').setAttribute('aria-pressed', String(state.mediaFollow));
+}
+
+function seekMediaToCue(index) {
+  if (!state.mediaUrl || state.syntheticTime || !state.english?.[index]) return;
+  const media = $('study-media');
+  media.currentTime = Math.max(0, state.english[index].start - 0.04);
+}
+
+function playCurrentCueMedia() {
+  if (!state.mediaUrl || state.syntheticTime || !state.english?.[state.current]) return;
+  stopSpeech();
+  const media = $('study-media');
+  seekMediaToCue(state.current);
+  const p = media.play?.();
+  if (p?.catch) p.catch(() => {});
+  syncMediaStage();
+}
+
+function toggleCueMediaPlayback() {
+  if (!state.mediaUrl || state.syntheticTime || !state.english?.[state.current]) return;
+  const media = $('study-media');
+  if (media.paused === false) {
+    media.pause?.();
+    syncMediaStage();
+  } else {
+    playCurrentCueMedia();
+  }
+}
+
+function toggleMediaLoop() {
+  state.mediaLoop = !state.mediaLoop;
+  syncMediaStage();
+}
+
+function handleMediaTimeUpdate() {
+  if (!state.mediaUrl || !state.english?.length || state.syntheticTime) return;
+  const media = $('study-media');
+  const t = Number(media.currentTime) || 0;
+  const cue = state.english[state.current];
+  if (state.mediaLoop && cue && t >= cue.end) {
+    media.currentTime = Math.max(0, cue.start - 0.04);
+    if (media.paused) media.play?.()?.catch?.(() => {});
+    return;
+  }
+  if (state.mediaAutoPause && cue && t >= cue.end) {
+    if (media.paused === false) media.pause?.();
+    syncMediaStage();
+    return;
+  }
+  if (state.mediaFollow && media.paused === false) {
+    const idx = state.english.findIndex(c => t >= c.start && t < c.end);
+    if (idx >= 0 && idx !== state.current) {
+      mediaAutoAdvancing = true;
+      try { selectLine(idx, true, false); }
+      finally { mediaAutoAdvancing = false; }
+    }
+  }
 }
 
 function speak() {
@@ -850,7 +948,8 @@ function speakText(text, button, customRate) {
   }
   stopSpeech();
   const version = speechVersion;
-  const utterance = new SpeechSynthesisUtterance(text);
+  const spokenText = StudyTools.cleanSpeechText ? StudyTools.cleanSpeechText(text) : text;
+  const utterance = new SpeechSynthesisUtterance(spokenText);
   activeUtterance = utterance;
   utterance.lang = 'en-US';
   const rate = Number($('speech-rate').value);

@@ -1,8 +1,11 @@
 // Event listeners
-$('english-file').addEventListener('change', event => handleFile(event.target.files[0]));
+$('english-file').addEventListener('change', event => handleSubtitleFiles(event.target.files));
 $('turkish-file').addEventListener('change', event => handleTurkishFile(event.target.files[0], false));
 $('study-tr-file').addEventListener('change', event => handleTurkishFile(event.target.files[0], true));
 $('clear-turkish').addEventListener('click', clearPendingTurkish);
+$('landing-media-file').addEventListener('change', event => attachMediaFile(event.target.files[0]));
+$('study-media-file').addEventListener('change', event => attachMediaFile(event.target.files[0]));
+$('clear-landing-media').addEventListener('click', detachMediaFile);
 
 const dropZone = $('english-drop');
 dropZone.addEventListener('dragover', event => { event.preventDefault(); dropZone.classList.add('dragging'); });
@@ -10,7 +13,7 @@ dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragging
 dropZone.addEventListener('drop', event => {
   event.preventDefault();
   dropZone.classList.remove('dragging');
-  handleFile(event.dataTransfer.files[0]);
+  handleSubtitleFiles(event.dataTransfer.files);
 });
 
 const trDropZone = $('turkish-drop');
@@ -20,6 +23,15 @@ trDropZone.addEventListener('drop', event => {
   event.preventDefault();
   trDropZone.classList.remove('dragging');
   handleTurkishFile(event.dataTransfer.files[0], false);
+});
+
+const mediaDropZone = $('media-drop');
+mediaDropZone.addEventListener('dragover', event => { event.preventDefault(); mediaDropZone.classList.add('dragging'); });
+mediaDropZone.addEventListener('dragleave', () => mediaDropZone.classList.remove('dragging'));
+mediaDropZone.addEventListener('drop', event => {
+  event.preventDefault();
+  mediaDropZone.classList.remove('dragging');
+  attachMediaFile(event.dataTransfer.files[0]);
 });
 
 $('tab-upload').addEventListener('click', () => switchSourceTab('tab-upload'));
@@ -77,34 +89,52 @@ $('all-lines').addEventListener('click', () => { if (state.english) setFilter('a
 $('marked-lines').addEventListener('click', () => { if (state.english) setFilter('bookmarks'); });
 $('idiom-lines').addEventListener('click', () => { if (state.english) setFilter('idioms'); });
 $('combine-sentences').addEventListener('change', event => changeGrouping(event.target.checked));
+$('clean-sdh').addEventListener('change', event => changeSdhCleaning(event.target.checked));
 
-$('recall-toggle').addEventListener('click', () => {
+const toggleRecallMode = () => {
   state.recallMode = !state.recallMode;
   readingSettings.recallMode = state.recallMode;
   saveReadingSettings();
-});
-$('autospeak-toggle').addEventListener('click', () => {
+};
+const toggleAutoSpeakMode = () => {
   state.autoSpeak = !state.autoSpeak;
   readingSettings.autoSpeak = state.autoSpeak;
   saveReadingSettings();
-});
+};
+$('recall-toggle').addEventListener('click', toggleRecallMode);
+$('quick-recall').addEventListener('click', toggleRecallMode);
+$('autospeak-toggle').addEventListener('click', toggleAutoSpeakMode);
+$('quick-autospeak').addEventListener('click', toggleAutoSpeakMode);
 
 $('tr-offset-minus').addEventListener('click', () => {
   state.turkishOffset = Number((state.turkishOffset - 0.5).toFixed(1));
+  $('tr-sync-status').textContent = '';
   syncTurkishMatches();
   renderInlineTranslation(state.current);
   scheduleSave();
 });
 $('tr-offset-plus').addEventListener('click', () => {
   state.turkishOffset = Number((state.turkishOffset + 0.5).toFixed(1));
+  $('tr-sync-status').textContent = '';
   syncTurkishMatches();
   renderInlineTranslation(state.current);
   scheduleSave();
+});
+$('tr-auto-sync').addEventListener('click', () => {
+  if (!state.english?.length || !state.turkishRaw?.length) return;
+  const result = StudyTools.estimateTurkishOffset(state.english, state.turkishRaw);
+  state.turkishOffset = result.offset;
+  syncTurkishMatches();
+  renderInlineTranslation(state.current);
+  scheduleSave();
+  const sign = result.offset > 0 ? '+' : '';
+  $('tr-sync-status').textContent = `Otomatik hizalandı: ${sign}${result.offset.toFixed(1)} sn (${result.matchedCount}/${result.totalCount} eşleşme)`;
 });
 $('tr-remove-button').addEventListener('click', () => {
   state.turkishRaw = null;
   state.turkishFileName = '';
   state.turkishOffset = 0;
+  $('tr-sync-status').textContent = '';
   syncTurkishMatches();
   updateInsightsBadge();
   renderInlineTranslation(state.current);
@@ -170,11 +200,47 @@ function setLineListVisible(visible) {
   $('study').classList.toggle('show-lines', visible);
   $('toggle-line-list').setAttribute('aria-pressed', String(visible));
   $('toggle-line-list').textContent = visible ? 'Cümleleri gizle' : 'Cümle listesi';
+  $('quick-line-list').setAttribute('aria-pressed', String(visible));
+  $('quick-line-list').textContent = visible ? 'Cümleleri gizle' : 'Cümle listesi';
 }
 
 $('toggle-line-list').addEventListener('click', () => {
   setLineListVisible(!$('study').classList.contains('show-lines'));
   $('study-menu').open = false;
+});
+$('quick-line-list').addEventListener('click', () => {
+  setLineListVisible(!$('study').classList.contains('show-lines'));
+});
+$('open-media-picker').addEventListener('click', () => {
+  $('study-menu').open = false;
+  $('study-media-file').click?.();
+});
+$('quick-media').addEventListener('click', () => {
+  if (state.mediaUrl && !state.syntheticTime) {
+    $('media-stage').classList.toggle('hidden');
+  } else {
+    $('study-media-file').click?.();
+  }
+});
+$('media-play-toggle').addEventListener('click', toggleCueMediaPlayback);
+$('media-loop-toggle').addEventListener('click', toggleMediaLoop);
+$('media-autopause-toggle').addEventListener('click', () => {
+  state.mediaAutoPause = !state.mediaAutoPause;
+  syncMediaStage();
+});
+$('media-follow-toggle').addEventListener('click', () => {
+  state.mediaFollow = !state.mediaFollow;
+  syncMediaStage();
+});
+$('media-remove').addEventListener('click', detachMediaFile);
+$('study-media').addEventListener('timeupdate', handleMediaTimeUpdate);
+$('study-media').addEventListener('play', syncMediaStage);
+$('study-media').addEventListener('pause', syncMediaStage);
+$('study-media').addEventListener('ended', syncMediaStage);
+$('study-media').addEventListener('error', () => {
+  if (!state.mediaUrl) return;
+  $('media-status').textContent = 'Bu medya biçimi tarayıcıda doğrudan oynatılamadı (MP4, WebM veya MP3 önerilir).';
+  $('media-status').classList.remove('hidden');
 });
 
 $('toggle-study-tools').addEventListener('click', () => {
@@ -213,6 +279,8 @@ $('popover-expand-right').addEventListener('click', () => extendWordSelection(1)
 $('topbar-vocab-button').addEventListener('click', () => openVocabularyDrawer('list'));
 $('open-vocab').addEventListener('click', () => openVocabularyDrawer('list'));
 $('open-practice').addEventListener('click', () => openVocabularyDrawer('cards'));
+$('open-dictation').addEventListener('click', () => openVocabularyDrawer('dictation'));
+$('quick-dictation').addEventListener('click', () => openVocabularyDrawer('dictation'));
 $('quick-review').addEventListener('click', () => openVocabularyDrawer('cards'));
 $('finish-practice').addEventListener('click', () => openVocabularyDrawer('cards'));
 $('open-insights').addEventListener('click', openInsightsDrawer);
@@ -225,6 +293,12 @@ $('drawer-backdrop').addEventListener('click', closeDrawers);
 $('vocab-tab-list').addEventListener('click', () => switchVocabTab('list'));
 $('vocab-tab-cards').addEventListener('click', () => switchVocabTab('cards'));
 $('vocab-tab-cloze').addEventListener('click', () => switchVocabTab('cloze'));
+$('vocab-tab-dictation').addEventListener('click', () => switchVocabTab('dictation'));
+$('vocabulary-source-filter').addEventListener('change', event => {
+  vocabSourceFilter = event.target.value;
+  renderVocabulary();
+});
+$('clear-shelf').addEventListener('click', clearSceneShelf);
 
 for (const [id, filter] of [['vocab-filter-all', 'all'], ['vocab-filter-due', 'due'], ['vocab-filter-learned', 'learned']]) {
   $(id).addEventListener('click', () => {
@@ -279,6 +353,11 @@ $('forget-session').addEventListener('click', () => {
   clearTimeout(prefetchTimer);
   clearTimeout(wordTranslationTimer);
   invalidateSession();
+  const activeId = state.english?.length ? StudyTools.sceneId(fileName, state.rawCues || state.english) : '';
+  if (activeId) {
+    sceneShelf = sceneShelf.filter(item => item.id !== activeId);
+    persistShelf();
+  }
   state.english = null;
   state.rawCues = null;
   state.turkishRaw = null;
@@ -406,6 +485,16 @@ document.addEventListener('keydown', event => {
     speakText(state.english[state.current].text, null, 0.7);
     return;
   }
+  if (keyLower === 'p' && state.mediaUrl && !state.syntheticTime) {
+    event.preventDefault();
+    toggleCueMediaPlayback();
+    return;
+  }
+  if (keyLower === 'l' && state.mediaUrl && !state.syntheticTime) {
+    event.preventDefault();
+    toggleMediaLoop();
+    return;
+  }
   if (keyLower === 't') {
     event.preventDefault();
     if (!state.recallMode) {
@@ -475,4 +564,12 @@ try {
 renderVocabulary();
 applyReadingSettings();
 restoreTranslationCache();
+restoreShelf();
 restoreSession();
+
+if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && typeof location !== 'undefined' &&
+    (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}

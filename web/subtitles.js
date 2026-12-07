@@ -96,8 +96,71 @@ function parseTimestamp(value) {
   return Number.isFinite(seconds) && seconds <= StudyTools.limits.maxTime ? seconds : null;
 }
 
+function parseAssTimestamp(value) {
+  const match = value.trim().match(/^(\d+):(\d{2}):(\d{2})[.](\d{1,3})$/);
+  if (!match) return null;
+  if (Number(match[2]) > 59 || Number(match[3]) > 59) return null;
+  const frac = match[4].length === 2 ? Number(match[4]) / 100 : Number(match[4].padEnd(3, '0')) / 1000;
+  const seconds = Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]) + frac;
+  return Number.isFinite(seconds) && seconds <= StudyTools.limits.maxTime ? seconds : null;
+}
+
+function parseAssSubtitles(content) {
+  const lines = content.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n');
+  const cues = [];
+  let inEvents = false;
+  let fields = ['Layer', 'Start', 'End', 'Style', 'Name', 'MarginL', 'MarginR', 'MarginV', 'Effect', 'Text'];
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    if (/^\[.+\]$/.test(line)) {
+      inEvents = /^\[Events\]$/i.test(line);
+      continue;
+    }
+    if (inEvents && /^Format:/i.test(line)) {
+      fields = line.slice(7).split(',').map(f => f.trim());
+      continue;
+    }
+    if (!/^Dialogue:/i.test(line)) continue;
+    const startIdx = fields.findIndex(f => f.toLowerCase() === 'start');
+    const endIdx = fields.findIndex(f => f.toLowerCase() === 'end');
+    const textIdx = fields.findIndex(f => f.toLowerCase() === 'text');
+    if (startIdx < 0 || endIdx < 0 || textIdx < 0) continue;
+    const body = line.slice(9).trim();
+    const cols = [];
+    let pos = 0;
+    for (let k = 0; k < textIdx; k++) {
+      const comma = body.indexOf(',', pos);
+      if (comma < 0) break;
+      cols.push(body.slice(pos, comma));
+      pos = comma + 1;
+    }
+    if (cols.length < textIdx) continue;
+    cols.push(body.slice(pos));
+    const start = parseAssTimestamp(cols[startIdx] || '');
+    const end = parseAssTimestamp(cols[endIdx] || '');
+    if (start === null || end === null || end <= start) continue;
+    const rawText = cols[textIdx] || '';
+    if (rawText.length > StudyTools.limits.cueText * 4) throw new Error('Altyazı satırının ham metni çok uzun.');
+    const withoutDrawings = rawText.replace(/\{[^}]*\\p[1-9][^}]*\}[^{]*(?:\{[^}]*\\p0[^}]*\})?/g, ' ');
+    const text = StudyTools.decodeEntities(withoutDrawings
+      .replace(/\{[^{}]*\}/g, '').replace(/<[^<>]*>/g, '').replace(/\\[NnHh]/g, ' ')
+    ).replace(/\s+/g, ' ').trim();
+    if (text) cues.push({ start, end, text });
+    if (text.length > StudyTools.limits.cueText || cues.length > StudyTools.limits.cues) {
+      throw new Error('Altyazı sınırı aşıldı: en fazla 6000 satır ve satır başına 1000 karakter.');
+    }
+  }
+  cues.sort((a, b) => a.start - b.start);
+  if (cues.length && !StudyTools.validCues(cues)) throw new Error('Altyazı geçersiz veya toplam metin sınırı aşıldı.');
+  return cues;
+}
+
 function parseSubtitles(content) {
   if (content.length > StudyTools.limits.fileBytes) throw new Error('Altyazı dosyası çok büyük. En fazla 2 MB destekleniyor.');
+  if (/^\s*\[Script Info\]/im.test(content) || /^\s*Dialogue:\s*\d+,/im.test(content)) {
+    return parseAssSubtitles(content);
+  }
   const allLines = content.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim().split('\n');
   const cues = [];
   for (let i = 0; i < allLines.length;) {
@@ -141,7 +204,8 @@ function parseSubtitles(content) {
 
 function rebuildEnglishCues(combine) {
   state.combined = combine;
-  state.english = StudyTools.groupCues(state.rawCues, combine).map(cue => ({
+  const sourceCues = StudyTools.cleanCuesSdh(state.rawCues, state.cleanSdh);
+  state.english = StudyTools.groupCues(sourceCues, combine).map(cue => ({
     ...cue,
     idioms: findIdiomMatches(cue.text)
   }));
@@ -151,7 +215,8 @@ function rebuildEnglishCues(combine) {
 }
 
 async function prepareEnglishCues(rawCues, combine, cancelled) {
-  const grouped = StudyTools.groupCues(rawCues, combine);
+  const sourceCues = StudyTools.cleanCuesSdh(rawCues, state.cleanSdh);
+  const grouped = StudyTools.groupCues(sourceCues, combine);
   const english = [];
   for (let start = 0; start < grouped.length; start += 75) {
     if (cancelled()) return null;
@@ -209,10 +274,18 @@ function updateInsightsBadge() {
   $('study-meta').textContent = parts.join(' · ');
 }
 
+function findMatchingSavedScene(name, enCues) {
+  const targetId = StudyTools.sceneId(name, enCues);
+  const rawJson = JSON.stringify(enCues);
+  const fromShelf = sceneShelf.find(item => item.id === targetId || JSON.stringify(item.rawCues || item.cues) === rawJson);
+  if (fromShelf) return fromShelf;
+  const saved = (() => { try { return StudyTools.readSession(localStorage); } catch { return null; } })();
+  return saved && JSON.stringify(saved.rawCues || saved.cues) === rawJson ? saved : null;
+}
+
 function loadStudyDataset({ name, enCues, trCues = null, trName = '', syntheticTime = false, explicitTr = false }, existingVersion = null) {
   const version = existingVersion === null ? ++loadVersion : existingVersion;
-  const saved = (() => { try { return StudyTools.readSession(localStorage); } catch { return null; } })();
-  const matchingSaved = saved && JSON.stringify(saved.rawCues || saved.cues) === JSON.stringify(enCues) ? saved : null;
+  const matchingSaved = findMatchingSavedScene(name, enCues);
   const combine = matchingSaved ? (matchingSaved.rawCues ? matchingSaved.combined !== false : false) : state.combined;
   const finish = prepared => {
     if (version !== loadVersion) return;
@@ -231,6 +304,11 @@ function loadStudyDataset({ name, enCues, trCues = null, trName = '', syntheticT
 }
 
 function finishStudyDataset({ name, enCues, trCues, trName, syntheticTime, explicitTr = false }, saved, prepared) {
+  if (state.english?.length) {
+    const outgoingId = StudyTools.sceneId(fileName, state.rawCues || state.english);
+    const incomingId = StudyTools.sceneId(name, enCues);
+    if (outgoingId !== incomingId) saveSession();
+  }
   state.rawCues = enCues;
   state.turkishRaw = trCues;
   state.turkishFileName = trName;
@@ -275,11 +353,123 @@ function finishStudyDataset({ name, enCues, trCues, trName, syntheticTime, expli
   startStudy();
 }
 
+const subtitleExtPattern = /\.(srt|vtt|ass|ssa)$/i;
+const mediaExtPattern = /\.(mp4|webm|mkv|mov|mp3|m4a|wav|ogg|aac|flac)$/i;
+
+function isMediaFile(file) {
+  if (!file) return false;
+  return mediaExtPattern.test(file.name || '') || Boolean(file.type && (file.type.startsWith('video/') || file.type.startsWith('audio/')));
+}
+
+function attachMediaFile(file) {
+  if (!file) return;
+  if (!isMediaFile(file)) {
+    $('media-status').textContent = 'Lütfen MP4, WebM, MKV veya MP3/M4A/WAV dosyası seç.';
+    $('media-status').classList.remove('hidden');
+    return;
+  }
+  if (state.mediaUrl) URL.revokeObjectURL?.(state.mediaUrl);
+  state.mediaUrl = URL.createObjectURL ? URL.createObjectURL(file) : `blob:local/${encodeURIComponent(file.name)}`;
+  state.mediaName = file.name;
+  state.mediaIsAudio = /\.(mp3|m4a|wav|ogg|aac|flac)$/i.test(file.name) || Boolean(file.type?.startsWith('audio/'));
+  const media = $('study-media');
+  media.src = state.mediaUrl;
+  media.classList.toggle('is-audio', state.mediaIsAudio);
+  $('landing-media-name').textContent = file.name;
+  $('media-drop').classList.add('ready');
+  $('clear-landing-media').classList.remove('hidden');
+  $('media-filename').textContent = file.name;
+  $('media-status').textContent = '';
+  $('media-status').classList.add('hidden');
+  if (typeof syncMediaStage === 'function') syncMediaStage();
+}
+
+function detachMediaFile() {
+  const media = $('study-media');
+  media.pause?.();
+  if (state.mediaUrl) URL.revokeObjectURL?.(state.mediaUrl);
+  state.mediaUrl = '';
+  state.mediaName = '';
+  state.mediaIsAudio = false;
+  state.mediaLoop = false;
+  state.mediaAutoPause = false;
+  media.src = '';
+  media.removeAttribute?.('src');
+  media.load?.();
+  $('landing-media-file').value = '';
+  $('study-media-file').value = '';
+  $('landing-media-name').textContent = 'Dosya seç ya da buraya sürükle';
+  $('media-drop').classList.remove('ready');
+  $('clear-landing-media').classList.add('hidden');
+  $('media-filename').textContent = '';
+  $('media-status').textContent = '';
+  $('media-status').classList.add('hidden');
+  if (typeof syncMediaStage === 'function') syncMediaStage();
+}
+
+async function handleSubtitleFiles(fileList) {
+  const files = [...(fileList || [])].filter(Boolean);
+  if (!files.length) return;
+  const mediaFile = files.find(isMediaFile);
+  const subFiles = files.filter(f => subtitleExtPattern.test(f.name || ''));
+  if (mediaFile) attachMediaFile(mediaFile);
+  if (!subFiles.length) {
+    if (!mediaFile) return handleFile(files[0]);
+    $('upload-message').textContent = `${mediaFile.name} bağlandı. Şimdi altyazı dosyanı seçebilirsin.`;
+    showUploadCharacter('happy');
+    return;
+  }
+  if (subFiles.length === 1) return handleFile(subFiles[0]);
+
+  const loading = ++loadVersion;
+  try {
+    const pair = subFiles.slice(0, 2);
+    for (const f of pair) {
+      if (f.size > StudyTools.limits.fileBytes) throw new Error('Altyazı dosyası çok büyük. En fazla 2 MB destekleniyor.');
+    }
+    showLoading('Çift altyazı eşleştiriliyor…');
+    $('upload-message').textContent = 'İngilizce ve Türkçe altyazı algılanıyor…';
+    showUploadCharacter('thinking');
+    const parsed = [];
+    for (const f of pair) {
+      const cues = parseSubtitles(await SubtitleCodec.read(f));
+      if (loading !== loadVersion) return;
+      if (!cues.length) throw new Error(`${f.name} dosyasında okunabilir satır bulunamadı.`);
+      parsed.push({ name: f.name, cues, lang: StudyTools.detectSubtitleLanguage(cues, f.name) });
+    }
+    let en = parsed[0];
+    let tr = parsed[1];
+    if (parsed[0].lang === 'tr' && parsed[1].lang !== 'tr') {
+      en = parsed[1];
+      tr = parsed[0];
+    } else if (parsed[1].lang === 'en' && parsed[0].lang !== 'en') {
+      en = parsed[1];
+      tr = parsed[0];
+    }
+    await loadStudyDataset({
+      name: en.name,
+      enCues: en.cues,
+      trCues: tr.cues,
+      trName: tr.name,
+      syntheticTime: false,
+      explicitTr: true
+    }, loading);
+    if (loading === loadVersion) clearPendingTurkish();
+  } catch (error) {
+    if (loading !== loadVersion) return;
+    $('upload-message').textContent = error.message || 'Çift altyazı okunamadı.';
+    hideLoading();
+    showUploadCharacter('error');
+  } finally {
+    $('english-file').value = '';
+  }
+}
+
 async function handleFile(file) {
   if (!file) return;
   const loading = ++loadVersion;
-  if (!/\.(srt|vtt)$/i.test(file.name)) {
-    $('upload-message').textContent = 'Lütfen .srt veya .vtt uzantılı bir dosya seç.';
+  if (!subtitleExtPattern.test(file.name)) {
+    $('upload-message').textContent = 'Lütfen .srt, .vtt veya .ass uzantılı bir dosya seç.';
     hideLoading();
     showUploadCharacter('error');
     return;
@@ -325,8 +515,8 @@ async function handleFile(file) {
 async function handleTurkishFile(file, insideStudy = false) {
   if (!file) return;
   const statusEl = insideStudy ? $('study-tr-status') : $('upload-message');
-  if (!/\.(srt|vtt)$/i.test(file.name)) {
-    statusEl.textContent = 'Türkçe altyazı için .srt veya .vtt dosyası seç.';
+  if (!subtitleExtPattern.test(file.name)) {
+    statusEl.textContent = 'Türkçe altyazı için .srt, .vtt veya .ass dosyası seç.';
     if (!insideStudy) showUploadCharacter('error');
     if (insideStudy) $('study-tr-file').value = ''; else $('turkish-file').value = '';
     return;

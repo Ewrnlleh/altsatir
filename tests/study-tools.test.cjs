@@ -15,7 +15,7 @@ function app(initialStorage = {}) {
     window: { addEventListener() {} }, localStorage: {
       getItem(key) { return storage.get(key) || null; }, setItem(key, value) { storage.set(key, value); }, removeItem(key) { storage.delete(key); }
     } });
-  for (const file of ['idioms.js', 'study-tools.js', 'subtitle-codec.js', 'session.js', 'subtitles.js', 'reader.js', 'library.js', 'app.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'web', file), 'utf8'), context);
+  for (const file of ['dictionary.js', 'idioms.js', 'study-tools.js', 'subtitle-codec.js', 'session.js', 'subtitles.js', 'reader.js', 'library.js', 'app.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'web', file), 'utf8'), context);
   return context;
 }
 test('panel yüksekliği değişince cümle konumu korunur; bilinçli ilerleme engellenmez', () => {
@@ -716,4 +716,281 @@ test('MyMemory kota uyarısı çeviri olarak kabul edilmez ve önbelleğe yazıl
   const c = app();
   vm.runInContext('globalThis.fetch = async () => ({ ok: true, text: async () => JSON.stringify({ responseStatus: 200, quotaFinished: true, responseData: { translatedText: "MYMEMORY WARNING: YOU USED ALL AVAILABLE FREE TRANSLATIONS" } }) });', c);
   await assert.rejects(vm.runInContext('translateOnline("hello")', c), /yanıt veremiyor/);
+});
+test('Paket 1: Sahne Rafı 10 bölüme kadar ilerleme ve işaretleri saklar, kayıpsız geçiş yapar', () => {
+  const c = withDom(app());
+  vm.runInContext(`
+    const ep1 = [
+      { start: 0, end: 2, text: 'First episode line one.' },
+      { start: 3, end: 5, text: 'First episode line two.' },
+      { start: 6, end: 8, text: 'First episode line three.' }
+    ];
+    const ep2 = [
+      { start: 0, end: 2, text: 'Second episode opening.' },
+      { start: 3, end: 5, text: 'Second episode closing.' }
+    ];
+    loadStudyDataset({ name: 'ep1.srt', enCues: ep1, explicitTr: true });
+    selectLine(1, false);
+    toggleBookmark(1);
+    saveSession();
+    globalThis.ep1Id = StudyTools.sceneId('ep1.srt', ep1);
+
+    loadStudyDataset({ name: 'ep2.srt', enCues: ep2, explicitTr: true });
+    saveSession();
+    globalThis.shelfCountAfterTwo = sceneShelf.length;
+    globalThis.ep1StillInShelf = sceneShelf.some(item => item.id === ep1Id);
+
+    openShelfScene(ep1Id);
+  `, c);
+  assert.equal(c.shelfCountAfterTwo, 2);
+  assert.equal(c.ep1StillInShelf, true);
+  assert.equal(vm.runInContext('fileName', c), 'ep1.srt');
+  assert.equal(vm.runInContext('state.current', c), 1);
+  assert.equal(vm.runInContext('state.bookmarks.has(1)', c), true);
+
+  vm.runInContext(`
+    for (let i = 3; i <= 14; i++) {
+      const cues = [{ start: 0, end: 2, text: 'Episode ' + i + ' line.' }];
+      upsertShelfSession({
+        id: StudyTools.sceneId('ep' + i + '.srt', cues),
+        fileName: 'ep' + i + '.srt',
+        updatedAt: Date.now() + i,
+        current: 0,
+        visited: [0],
+        cues,
+        rawCues: cues,
+        bookmarks: [],
+        combined: false
+      });
+    }
+  `, c);
+  assert.equal(vm.runInContext('sceneShelf.length', c), 10);
+  assert.equal(vm.runInContext('StudyTools.readShelf(localStorage).length', c), 10);
+  vm.runInContext('const victim = sceneShelf[1].id; removeShelfScene(victim);', c);
+  assert.equal(vm.runInContext('sceneShelf.length', c), 9);
+});
+test('Paket 2: çevrimdışı çekirdek sözlük çekimli kelimeleri ağsız çözer; PWA dosyaları geçerlidir', () => {
+  const c = withDom(app());
+  assert.ok(vm.runInContext('CORE_DICTIONARY.size', c) >= 5000);
+  const knives = vm.runInContext('StudyTools.dictionaryLookup("knives")', c);
+  assert.equal(knives.lemma, 'knife');
+  assert.equal(knives.meaning, 'bıçak');
+  assert.equal(knives.level, 'A1');
+  const whispering = vm.runInContext('StudyTools.dictionaryLookup("whispering")', c);
+  assert.equal(whispering.lemma, 'whisper');
+  assert.match(whispering.meaning, /fısılda/);
+  const exhausted = vm.runInContext('StudyTools.dictionaryLookup("exhausted")', c);
+  assert.equal(exhausted.lemma, 'exhausted');
+  assert.equal(exhausted.level, 'B1');
+
+  vm.runInContext(`
+    state.rawCues = [{ start: 0, end: 3, text: 'Why are they whispering here?' }];
+    rebuildEnglishCues(false);
+    state.current = 0;
+    translateSentence = () => { throw new Error('çevrimdışı sözlük varken ağ çağrılmamalı'); };
+    selectWord(0, 13, 'whispering', 0, false);
+  `, c);
+  assert.match(vm.runInContext('$("popover-meaning").textContent', c), /fısılda/);
+  assert.equal(vm.runInContext('$("popover-badge").textContent', c), 'Sözlük · A1');
+  assert.equal(vm.runInContext('$("popover-expanded").textContent', c), 'Kök: whisper');
+
+  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'web', 'manifest.webmanifest'), 'utf8'));
+  assert.equal(manifest.display, 'standalone');
+  assert.ok(Array.isArray(manifest.icons) && manifest.icons.length > 0);
+  const swSource = fs.readFileSync(path.join(__dirname, '..', 'web', 'sw.js'), 'utf8');
+  assert.match(swSource, /\.\/dictionary\.js/);
+});
+test('Paket 3a: Dinle ve Yaz dikte LCS değerlendirmesi, ipucu aşamaları ve iki aşamalı ilerleme çalışır', () => {
+  const c = withDom(app());
+  const exact = c.StudyTools.gradeDictation('I don’t know why!', "i don't know why");
+  assert.equal(exact.exact, true);
+  assert.equal(exact.accuracy, 100);
+  const partial = c.StudyTools.gradeDictation('We need to figure it out', 'We need figure out');
+  assert.equal(partial.exact, false);
+  assert.equal(partial.matchedCount, 4);
+  assert.equal(partial.expectedCount, 6);
+  assert.equal(partial.accuracy, 67);
+
+  assert.equal(vm.runInContext('buildDictationHint("Hello world!", 1)', c), '_____  _____');
+  assert.equal(vm.runInContext('buildDictationHint("Hello world!", 2)', c), 'H____  w____');
+
+  const create = c.document.createElement;
+  const created = [];
+  c.document.createElement = tag => { const node = create(tag); node.tagName = tag.toUpperCase(); created.push(node); return node; };
+  vm.runInContext(`
+    state.rawCues = [
+      { start: 0, end: 2, text: 'We should go now.' },
+      { start: 3, end: 5, text: 'Take care of yourself.' }
+    ];
+    rebuildEnglishCues(false);
+    fileName = 'scene.srt';
+    openVocabularyDrawer('dictation');
+  `, c);
+  const form = created.find(n => n.tagName === 'FORM');
+  const input = created.find(n => n.tagName === 'INPUT');
+  input.value = 'we should go now';
+  form.listeners.submit({ preventDefault() {} });
+  assert.equal(vm.runInContext('dictationChecked', c), true);
+  assert.equal(vm.runInContext('dictationIndex', c), 0);
+  form.listeners.submit({ preventDefault() {} });
+  assert.equal(vm.runInContext('dictationIndex', c), 1);
+  assert.equal(vm.runInContext('dictationChecked', c), false);
+});
+test('Paket 3b: bölüm filtresi kart/boşluk destelerini sınırlar; cümle içi vurgulama ve not saklanır', () => {
+  const c = withDom(app());
+  const create = c.document.createElement;
+  const created = [];
+  c.document.createElement = tag => {
+    const node = create(tag);
+    node.tagName = tag.toUpperCase();
+    node.children = [];
+    node.append = (...args) => { node.children.push(...args); };
+    created.push(node);
+    return node;
+  };
+  vm.runInContext(`
+    state.rawCues = [{ start: 0, end: 3, text: 'I don’t care about money.' }];
+    rebuildEnglishCues(false);
+    fileName = 'ep1.srt';
+    vocabulary = [
+      { term: "don't", meaning: 'yapma', note: 'kısa konuşma formu', sentence: 'I don’t care about money.', start: 1, fileName: 'ep1.srt', reps: 0, interval: 0, ease: 2.5, nextReview: 0 },
+      { term: 'bridge', meaning: 'köprü', sentence: 'Cross the bridge now.', start: 4, fileName: 'ep2.srt', reps: 0, interval: 0, ease: 2.5, nextReview: 0 }
+    ];
+    vocabSourceFilter = '__current__';
+    renderVocabulary();
+    buildFlashcardDeck();
+    buildClozeDeck();
+  `, c);
+  assert.equal(vm.runInContext('getScopedVocabulary().length', c), 1);
+  assert.equal(vm.runInContext('flashcardDeck.length', c), 1);
+  assert.equal(vm.runInContext('clozeDeck.length', c), 1);
+  assert.equal(vm.runInContext('flashcardDeck[0].fileName', c), 'ep1.srt');
+  const mark = created.find(n => n.tagName === 'MARK' && n.className === 'term-highlight');
+  assert.ok(mark, 'hedef kelime <mark> ile vurgulanmalı');
+  assert.equal(mark.textContent, 'don’t');
+  const noteNode = created.find(n => n.className === 'vocab-note');
+  assert.ok(noteNode, 'kişisel not görünmeli');
+  assert.match(noteNode.textContent, /kısa konuşma formu/);
+
+  const validated = c.StudyTools.validateVocabularyEntry({
+    term: 'whisper', meaning: 'fısıldamak', sentence: 'Do not whisper.', start: 2, fileName: 'ep1.srt', note: 'x'.repeat(600)
+  });
+  assert.equal(validated.note.length, 500);
+});
+test('Paket 4a: çift dosya EN+TR sıradan bağımsız algılanır ve ASS/SSA altyazı ayrıştırılır', async () => {
+  const c = withDom(app());
+  const assContent = [
+    '[Script Info]',
+    'Title: Sample',
+    '[Events]',
+    'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+    'Dialogue: 0,0:00:01.50,0:00:03.75,Default,,0,0,0,,{\\an8}{\\i1}Hello\\Nworld{\\i0}',
+    'Dialogue: 0,0:00:04.00,0:00:05.00,Default,,0,0,0,,{\\p1}m 0 0 l 100 0{\\p0}',
+    'Dialogue: 0,0:00:05.00,0:00:07.25,Default,,0,0,0,,Second, with comma.'
+  ].join('\n');
+  const assCues = vm.runInContext(`parseSubtitles(${JSON.stringify(assContent)})`, c);
+  assert.equal(assCues.length, 2);
+  assert.equal(assCues[0].start, 1.5);
+  assert.equal(assCues[0].end, 3.75);
+  assert.equal(assCues[0].text, 'Hello world');
+  assert.equal(assCues[1].text, 'Second, with comma.');
+
+  const trSrt = '1\n00:00:01,000 --> 00:00:03,000\nŞimdi değil, daha sonra görüşürüz.\n\n2\n00:00:04,000 --> 00:00:06,000\nBu çok güzel bir fikir.\n';
+  const enSrt = '1\n00:00:01,000 --> 00:00:03,000\nNot right now, we will see you later.\n\n2\n00:00:04,000 --> 00:00:06,000\nThat is a very good idea.\n';
+  c.fileA = { name: 'subtitle_a.srt', size: trSrt.length, arrayBuffer: async () => new TextEncoder().encode(trSrt).buffer };
+  c.fileB = { name: 'subtitle_b.srt', size: enSrt.length, arrayBuffer: async () => new TextEncoder().encode(enSrt).buffer };
+  await vm.runInContext('handleSubtitleFiles([fileA, fileB])', c);
+  assert.equal(vm.runInContext('fileName', c), 'subtitle_b.srt');
+  assert.equal(vm.runInContext('state.turkishFileName', c), 'subtitle_a.srt');
+  assert.equal(vm.runInContext('state.turkishMatches[0]', c), 'Şimdi değil, daha sonra görüşürüz.');
+});
+test('Paket 4b: SDH temizleme işaretleri korur, seslendirmede efektleri atar ve oto-senkron kaymayı bulur', () => {
+  const c = withDom(app());
+  const raw = [
+    { start: 0, end: 1.5, text: '♪ Soft music playing ♪' },
+    { start: 2, end: 4, text: '[sighs] JOHN: Wait a minute! (DOOR SLAMS)' },
+    { start: 5, end: 7, text: 'We are fine.' }
+  ];
+  const cleaned = c.StudyTools.cleanCuesSdh(raw, true);
+  assert.equal(cleaned.length, 2);
+  assert.equal(cleaned[0].text, 'Wait a minute!');
+  assert.equal(cleaned[0].rawIndex, 1);
+  assert.deepEqual(Array.from(c.StudyTools.groupCues(cleaned, false)[0].sourceIndices), [1]);
+
+  vm.runInContext(`
+    globalThis.spoken = [];
+    globalThis.speechSynthesis = { cancel(){}, getVoices(){return []}, speak(u){ spoken.push(u.text); } };
+    window.speechSynthesis = speechSynthesis;
+    globalThis.SpeechSynthesisUtterance = function(text){ this.text = text; };
+    speakText('[sighs] Hello there! ♪');
+  `, c);
+  assert.equal(c.spoken[0], 'Hello there!');
+
+  const enCues = [
+    { start: 5, end: 7, text: 'One.' },
+    { start: 10, end: 12.5, text: 'Two.' },
+    { start: 18, end: 20, text: 'Three.' },
+    { start: 26, end: 29, text: 'Four.' }
+  ];
+  const trDelayed = enCues.map(q => ({ start: q.start + 3.0, end: q.end + 3.0, text: 'TR ' + q.text }));
+  const resNeg = c.StudyTools.estimateTurkishOffset(enCues, trDelayed);
+  assert.ok(Math.abs(resNeg.offset - (-3.0)) <= 0.1, `beklenen -3.0, gelen ${resNeg.offset}`);
+  assert.equal(resNeg.matchedCount, 4);
+
+  const trEarly = enCues.map(q => ({ start: q.start - 2.5, end: q.end - 2.5, text: 'TR ' + q.text }));
+  const resPos = c.StudyTools.estimateTurkishOffset(enCues, trEarly);
+  assert.ok(Math.abs(resPos.offset - 2.5) <= 0.1, `beklenen +2.5, gelen ${resPos.offset}`);
+  assert.equal(resPos.matchedCount, 4);
+});
+test('Paket 5: yerel video/ses shadowing döngü, sonda duraklatma ve otomatik takibi senkronlar', () => {
+  const c = withDom(app());
+  vm.runInContext(`
+    globalThis.revokedUrls = [];
+    globalThis.URL = { createObjectURL: () => 'blob:local-episode', revokeObjectURL: url => revokedUrls.push(url) };
+    const media = $('study-media');
+    media.paused = false;
+    media.currentTime = 0;
+    globalThis.pauseCalls = 0;
+    media.pause = () => { pauseCalls++; media.paused = true; };
+    media.play = () => { media.paused = false; return Promise.resolve(); };
+    media.load = () => {};
+    media.removeAttribute = () => {};
+
+    state.rawCues = [
+      { start: 1, end: 3, text: 'First cue.' },
+      { start: 4, end: 7, text: 'Second cue.' }
+    ];
+    rebuildEnglishCues(false);
+    state.current = 0;
+    attachMediaFile({ name: 'episode.mp4', type: 'video/mp4' });
+
+    state.mediaLoop = true;
+    media.currentTime = 3.2;
+    handleMediaTimeUpdate();
+    globalThis.afterLoopTime = media.currentTime;
+
+    state.mediaLoop = false;
+    state.mediaAutoPause = true;
+    media.paused = false;
+    media.currentTime = 3.1;
+    handleMediaTimeUpdate();
+    globalThis.pausedAfterEnd = media.paused;
+
+    state.mediaAutoPause = false;
+    state.mediaFollow = true;
+    media.paused = false;
+    media.currentTime = 5.2;
+    handleMediaTimeUpdate();
+    globalThis.followedIndex = state.current;
+    globalThis.timeAfterFollow = media.currentTime;
+
+    detachMediaFile();
+  `, c);
+  assert.ok(c.afterLoopTime >= 0.9 && c.afterLoopTime <= 1.0);
+  assert.equal(c.pausedAfterEnd, true);
+  assert.equal(c.pauseCalls >= 1, true);
+  assert.equal(c.followedIndex, 1);
+  assert.equal(c.timeAfterFollow, 5.2);
+  assert.deepEqual(Array.from(c.revokedUrls), ['blob:local-episode']);
+  assert.equal(vm.runInContext('state.mediaUrl', c), '');
 });

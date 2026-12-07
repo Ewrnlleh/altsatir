@@ -1,3 +1,101 @@
+function makeText(value) {
+  return typeof document.createTextNode === 'function' ? document.createTextNode(value) : el('span', '', value);
+}
+
+function buildHighlightedSentence(tag, className, sentence, term) {
+  const node = el(tag, className);
+  const range = StudyTools.findTermRange(term, sentence);
+  if (!range) {
+    node.textContent = sentence;
+    return node;
+  }
+  if (range.start > 0) node.append(makeText(sentence.slice(0, range.start)));
+  node.append(el('mark', 'term-highlight', sentence.slice(range.start, range.end)));
+  if (range.end < sentence.length) node.append(makeText(sentence.slice(range.end)));
+  return node;
+}
+
+function restoreShelf() {
+  try { sceneShelf = StudyTools.readShelf(localStorage); }
+  catch { sceneShelf = []; }
+  renderSceneShelf();
+}
+
+function renderSceneShelf() {
+  const activeId = state.english?.length ? StudyTools.sceneId(fileName, state.rawCues || state.english) : '';
+  const others = sceneShelf.filter(item => item.id !== activeId);
+  const shelfEl = $('scene-shelf');
+  const hasResume = Boolean(state.english?.length);
+  shelfEl.classList.toggle('hidden', !others.length);
+  document.body.classList.toggle('has-resume', hasResume || Boolean(others.length));
+  if (!others.length) {
+    $('shelf-list').replaceChildren();
+    return;
+  }
+  const nodes = others.map(item => {
+    const row = el('div', 'shelf-item');
+    const info = el('div', 'shelf-item-info');
+    info.append(el('strong', '', item.fileName));
+    const total = item.cues.length;
+    const visitedCount = item.visited.length;
+    const pct = total ? Math.round((visitedCount / total) * 100) : 0;
+    const meta = el('div', 'shelf-item-meta');
+    meta.append(el('span', '', `${item.current + 1}/${total} cümle · %${pct}`));
+    if (item.bookmarks?.length) meta.append(el('span', '', `★ ${item.bookmarks.length}`));
+    if (item.turkishRaw?.length) meta.append(el('span', 'tr-badge', 'TR'));
+    info.append(meta);
+
+    const actions = el('div', 'shelf-item-actions');
+    const openBtn = el('button', 'shelf-open-btn', 'Aç →');
+    openBtn.type = 'button';
+    openBtn.addEventListener('click', () => openShelfScene(item.id));
+    const removeBtn = el('button', 'shelf-remove-btn', '×');
+    removeBtn.type = 'button';
+    removeBtn.setAttribute('aria-label', `${item.fileName} kaydını kitaplıktan kaldır`);
+    removeBtn.addEventListener('click', () => removeShelfScene(item.id));
+    actions.append(openBtn, removeBtn);
+
+    row.append(info, actions);
+    return row;
+  });
+  $('shelf-list').replaceChildren(...nodes);
+}
+
+function openShelfScene(id) {
+  const item = sceneShelf.find(entry => entry.id === id);
+  if (!item) return;
+  if (state.english?.length) saveSession();
+  const raw = item.rawCues || item.cues;
+  const version = ++loadVersion;
+  const combine = item.rawCues ? item.combined !== false : false;
+  const finish = prepared => {
+    if (version !== loadVersion) return;
+    finishRestoreSession(item, prepared);
+    saveSession();
+    startStudy();
+  };
+  if (raw.length > 400 && typeof requestAnimationFrame === 'function') {
+    showLoading('Sahne hazırlanıyor…');
+    return prepareEnglishCues(raw, combine, () => version !== loadVersion).then(prepared => {
+      if (prepared) finish(prepared);
+    });
+  }
+  finish(null);
+}
+
+function removeShelfScene(id) {
+  sceneShelf = sceneShelf.filter(entry => entry.id !== id);
+  persistShelf();
+  renderSceneShelf();
+}
+
+function clearSceneShelf() {
+  const activeId = state.english?.length ? StudyTools.sceneId(fileName, state.rawCues || state.english) : '';
+  sceneShelf = activeId ? sceneShelf.filter(entry => entry.id === activeId) : [];
+  persistShelf();
+  renderSceneShelf();
+}
+
 function restoreTranslations(saved) {
   for (const entry of Array.isArray(saved.translations) ? saved.translations.slice(-300) : []) {
     if (Array.isArray(entry) && typeof entry[0] === 'string' && entry[0].length <= 1000 &&
@@ -69,6 +167,14 @@ function finishRestoreSession(saved, prepared) {
   $('upload-message').textContent = `Son çalışman hazır. ${state.current + 1}. satırdan devam edebilirsin.`;
   showUploadCharacter(null);
   $('forget-session').classList.remove('hidden');
+  const activeId = StudyTools.sceneId(fileName, state.rawCues || state.english);
+  if (!sceneShelf.some(item => item.id === activeId)) {
+    const valid = StudyTools.validateShelfEntry({ ...saved, id: activeId, fileName });
+    if (valid) {
+      sceneShelf = [valid, ...sceneShelf].slice(0, StudyTools.maxShelfItems);
+      persistShelf();
+    }
+  }
   syncStudyOptions();
   updateResumeCard();
   hideLoading();
@@ -77,7 +183,7 @@ function finishRestoreSession(saved, prepared) {
 function updateResumeCard() {
   const ready = Boolean(state.english?.length);
   $('resume-card').classList.toggle('hidden', !ready);
-  document.body.classList.toggle('has-resume', ready);
+  renderSceneShelf();
   if (!ready) return;
   $('resume-filename').textContent = fileName;
   const pct = Math.round((state.visited.size / state.english.length) * 100);
@@ -137,16 +243,83 @@ function updateVocabBadges() {
   $('topbar-due-dot').classList.toggle('hidden', dueCount === 0);
 }
 
+function getScopedVocabulary() {
+  if (vocabSourceFilter === '__current__') {
+    return fileName ? vocabulary.filter(entry => entry.fileName === fileName) : vocabulary;
+  }
+  if (vocabSourceFilter) {
+    return vocabulary.filter(entry => entry.fileName === vocabSourceFilter);
+  }
+  return vocabulary;
+}
+
+function syncVocabSourceOptions() {
+  const select = $('vocabulary-source-filter');
+  const counts = new Map();
+  for (const entry of vocabulary) {
+    counts.set(entry.fileName, (counts.get(entry.fileName) || 0) + 1);
+  }
+  const options = [];
+  const allOpt = el('option', '', `Tüm bölümler (${vocabulary.length})`);
+  allOpt.value = '';
+  options.push(allOpt);
+  if (state.english && fileName) {
+    const curOpt = el('option', '', `Sadece bu bölüm: ${fileName} (${counts.get(fileName) || 0})`);
+    curOpt.value = '__current__';
+    options.push(curOpt);
+  }
+  for (const [name, count] of counts.entries()) {
+    if (!name) continue;
+    const opt = el('option', '', `${name} (${count})`);
+    opt.value = name;
+    options.push(opt);
+  }
+  if (vocabSourceFilter && vocabSourceFilter !== '__current__' && !counts.has(vocabSourceFilter)) {
+    vocabSourceFilter = '';
+  }
+  if (vocabSourceFilter === '__current__' && (!state.english || !fileName)) {
+    vocabSourceFilter = '';
+  }
+  select.replaceChildren(...options);
+  select.value = vocabSourceFilter;
+
+  const scoped = getScopedVocabulary();
+  const due = scoped.filter(e => StudyTools.isDue(e)).length;
+  const learned = scoped.filter(e => !StudyTools.isDue(e) && e.reps > 0).length;
+  $('vocabulary-summary').textContent = `${scoped.length} kayıt · ${due} tekrar zamanı · ${learned} pekiştirildi`;
+}
+
+function buildPracticeScopeBar(refreshFn) {
+  if (!state.english || !fileName) return null;
+  const inCurrent = vocabulary.filter(e => e.fileName === fileName).length;
+  if (!inCurrent && vocabSourceFilter !== '__current__') return null;
+  const bar = el('div', 'practice-scope-bar');
+  const isCurrentOnly = vocabSourceFilter === '__current__';
+  bar.append(el('span', '', isCurrentOnly ? `Kapsam: Sadece bu bölüm (${inCurrent})` : `Kapsam: Tüm bölümler (${vocabulary.length})`));
+  const toggleBtn = el('button', 'mode-chip', isCurrentOnly ? 'Tüm bölümleri çalış' : `Sadece bu bölüm (${inCurrent})`);
+  toggleBtn.type = 'button';
+  toggleBtn.setAttribute('aria-pressed', String(isCurrentOnly));
+  toggleBtn.addEventListener('click', () => {
+    vocabSourceFilter = isCurrentOnly ? '' : '__current__';
+    syncVocabSourceOptions();
+    refreshFn();
+  });
+  bar.append(toggleBtn);
+  return bar;
+}
+
 function renderVocabulary() {
   updateVocabBadges();
+  syncVocabSourceOptions();
   const foldSearch = s => String(s || '').toLocaleLowerCase('tr').replace(/ı/g, 'i');
   const rawQuery = $('vocabulary-search').value.trim();
   const query = foldSearch(rawQuery);
-  const matches = vocabulary.filter(entry => {
+  const scoped = getScopedVocabulary();
+  const matches = scoped.filter(entry => {
     const due = StudyTools.isDue(entry);
     if (vocabFilter === 'due' && !due) return false;
     if (vocabFilter === 'learned' && (due || !(entry.reps > 0))) return false;
-    return foldSearch(`${entry.term} ${entry.meaning} ${entry.sentence}`).includes(query);
+    return foldSearch(`${entry.term} ${entry.meaning} ${entry.sentence} ${entry.note || ''}`).includes(query);
   });
 
   const children = [];
@@ -199,12 +372,22 @@ function renderVocabulary() {
       const input = document.createElement('input');
       input.type = 'text';
       input.value = entry.meaning;
+      input.setAttribute('aria-label', 'Türkçe anlamı');
+      const noteInput = document.createElement('input');
+      noteInput.type = 'text';
+      noteInput.maxLength = 500;
+      noteInput.value = entry.note || '';
+      noteInput.placeholder = 'Kişisel not / ipucu (isteğe bağlı)';
+      noteInput.setAttribute('aria-label', 'Kişisel not');
       const saveBtn = el('button', 'mini-action', 'Kaydet');
       saveBtn.type = 'button';
       const commit = () => {
         const nextMeaning = input.value.trim();
         if (nextMeaning) {
           entry.meaning = nextMeaning;
+          const nextNote = noteInput.value.trim().slice(0, 500);
+          if (nextNote) entry.note = nextNote;
+          else delete entry.note;
           editingVocabEntry = null;
           persistVocabulary();
           renderVocabulary();
@@ -212,13 +395,15 @@ function renderVocabulary() {
       };
       saveBtn.addEventListener('click', commit);
       input.addEventListener('keydown', e => { if (e.key === 'Enter') commit(); });
-      editRow.append(input, saveBtn);
+      noteInput.addEventListener('keydown', e => { if (e.key === 'Enter') commit(); });
+      editRow.append(input, noteInput, saveBtn);
       item.append(editRow);
     } else {
       item.append(el('p', 'vocabulary-meaning', entry.meaning));
+      if (entry.note) item.append(el('p', 'vocab-note', `Not: ${entry.note}`));
     }
 
-    const sentence = el('blockquote', '', entry.sentence);
+    const sentence = buildHighlightedSentence('blockquote', '', entry.sentence, entry.term);
     item.append(sentence);
 
     const meta = el('div', 'vocab-meta-line');
@@ -277,8 +462,9 @@ function rateCurrentFlashcard(rating) {
 }
 
 function buildFlashcardDeck() {
-  const due = vocabulary.filter(e => StudyTools.isDue(e));
-  const rest = vocabulary.filter(e => !StudyTools.isDue(e));
+  const scoped = getScopedVocabulary();
+  const due = scoped.filter(e => StudyTools.isDue(e));
+  const rest = scoped.filter(e => !StudyTools.isDue(e));
   flashcardDeck = [...due, ...rest];
   flashcardIndex = 0;
   flashcardFlipped = false;
@@ -287,10 +473,14 @@ function buildFlashcardDeck() {
 
 function renderFlashcardView() {
   const container = $('flashcard-view');
-  if (!vocabulary.length) {
+  const scopeBar = buildPracticeScopeBar(buildFlashcardDeck);
+  if (!flashcardDeck.length) {
     const empty = el('div', 'practice-empty');
-    empty.append(character('empty'), el('p', 'vocabulary-empty', 'Tekrar etmek için önce bir kelime kaydet.'));
-    container.replaceChildren(empty);
+    const msg = vocabulary.length && vocabSourceFilter
+      ? 'Seçili bölümde henüz kayıtlı kelime yok. Kapsamı tüm bölümlere alabilirsin.'
+      : 'Tekrar etmek için önce bir kelime kaydet.';
+    empty.append(character('empty'), el('p', 'vocabulary-empty', msg));
+    container.replaceChildren(...(scopeBar ? [scopeBar, empty] : [empty]));
     return;
   }
   if (flashcardIndex >= flashcardDeck.length) {
@@ -304,7 +494,7 @@ function renderFlashcardView() {
     restart.type = 'button';
     restart.addEventListener('click', buildFlashcardDeck);
     done.append(restart);
-    container.replaceChildren(done);
+    container.replaceChildren(...(scopeBar ? [scopeBar, done] : [done]));
     return;
   }
 
@@ -328,7 +518,7 @@ function renderFlashcardView() {
   audioRow.append(listenBtn, sentenceBtn);
   card.append(audioRow);
 
-  card.append(el('p', 'flashcard-context', cardData.sentence));
+  card.append(buildHighlightedSentence('p', 'flashcard-context', cardData.sentence, cardData.term));
 
   if (!flashcardFlipped) {
     const flip = el('button', 'primary-button', 'Anlamını göster');
@@ -337,6 +527,7 @@ function renderFlashcardView() {
     card.append(flip);
   } else {
     card.append(el('div', 'flashcard-answer', cardData.meaning));
+    if (cardData.note) card.append(el('p', 'vocab-note', `Not: ${cardData.note}`));
     const ratings = el('div', 'srs-buttons');
     const rateBtn = (label, rating, cls) => {
       const btn = el('button', `srs-btn ${cls}`, label);
@@ -347,11 +538,12 @@ function renderFlashcardView() {
     ratings.append(rateBtn('Tekrar sor (5 dk)', 'again', 'again'), rateBtn('İyi', 'good', 'good'), rateBtn('Kolay', 'easy', 'easy'));
     card.append(ratings);
   }
-  container.replaceChildren(progress, card);
+  container.replaceChildren(...(scopeBar ? [scopeBar, progress, card] : [progress, card]));
 }
 
 function buildClozeDeck() {
-  const all = vocabulary
+  const scoped = getScopedVocabulary();
+  const all = scoped
     .map(entry => ({ entry, cloze: StudyTools.buildClozeSentence(entry.term, entry.sentence) }))
     .filter(item => item.cloze);
   clozeDeck = [...all.filter(item => StudyTools.isDue(item.entry)), ...all.filter(item => !StudyTools.isDue(item.entry))];
@@ -362,8 +554,10 @@ function buildClozeDeck() {
 
 function renderClozeView() {
   const container = $('cloze-view');
+  const scopeBar = buildPracticeScopeBar(buildClozeDeck);
   if (!clozeDeck.length) {
-    container.replaceChildren(el('p', 'vocabulary-empty', 'Boşluk doldurma için kayıtlı kelimenin kendi cümlesinde geçtiği en az bir kart gerekir.'));
+    const empty = el('p', 'vocabulary-empty', 'Boşluk doldurma için kayıtlı kelimenin kendi cümlesinde geçtiği en az bir kart gerekir.');
+    container.replaceChildren(...(scopeBar ? [scopeBar, empty] : [empty]));
     return;
   }
   if (clozeIndex >= clozeDeck.length) {
@@ -373,7 +567,7 @@ function renderClozeView() {
     restart.type = 'button';
     restart.addEventListener('click', buildClozeDeck);
     done.append(restart);
-    container.replaceChildren(done);
+    container.replaceChildren(...(scopeBar ? [scopeBar, done] : [done]));
     return;
   }
 
@@ -447,7 +641,211 @@ function renderClozeView() {
   showAnswerBtn.addEventListener('click', () => evaluate(true));
 
   card.append(inputRow, feedback, controls);
-  container.replaceChildren(progress, card);
+  container.replaceChildren(...(scopeBar ? [scopeBar, progress, card] : [progress, card]));
+  input.focus?.();
+}
+
+function buildDictationHint(text, level) {
+  const words = String(text || '').match(/[A-Za-z0-9]+(?:['’‘`-][A-Za-z0-9]+)*/g) || [];
+  if (level === 1) return words.map(w => '_'.repeat(Math.min(w.length, 10))).join('  ');
+  if (level >= 2) return words.map(w => w[0] + '_'.repeat(Math.max(0, Math.min(w.length - 1, 9)))).join('  ');
+  return '';
+}
+
+function buildDictationDeck() {
+  const hasScene = Boolean(state.english?.length);
+  const scopedVocab = getScopedVocabulary();
+  if (dictationSource === 'scene' && !hasScene) dictationSource = 'vocab';
+  if (dictationSource === 'vocab' && !scopedVocab.length && hasScene) dictationSource = 'scene';
+
+  if (dictationSource === 'scene' && hasScene) {
+    const total = state.english.length;
+    const deck = [];
+    for (let offset = 0; offset < total && deck.length < 25; offset++) {
+      const idx = (state.current + offset) % total;
+      const cue = state.english[idx];
+      const cleaned = StudyTools.cleanSpeechText(cue.text);
+      const tokenCount = (cleaned.match(/[A-Za-z0-9]+/g) || []).length;
+      if (tokenCount < 2 && total > 3) continue;
+      deck.push({
+        text: cleaned,
+        start: cue.start,
+        trHint: state.turkishMatches?.[idx] || state.translations.get(cue.text)?.text || '',
+        fromScene: true,
+        cueIndex: idx,
+        sourceLabel: `${fileName} · ${state.syntheticTime ? `#${idx + 1}` : fmt(cue.start)}`
+      });
+    }
+    dictationDeck = deck;
+  } else {
+    const seen = new Set();
+    const deck = [];
+    for (const entry of scopedVocab) {
+      const cleaned = StudyTools.cleanSpeechText(entry.sentence);
+      if (!cleaned || seen.has(cleaned.toLowerCase())) continue;
+      seen.add(cleaned.toLowerCase());
+      deck.push({
+        text: cleaned,
+        start: entry.start,
+        trHint: `${entry.term} — ${entry.meaning}`,
+        fromScene: false,
+        sourceLabel: entry.fileName
+      });
+    }
+    dictationDeck = deck;
+  }
+  dictationIndex = 0;
+  dictationChecked = false;
+  dictationHintLevel = 0;
+  dictationShowTr = false;
+  renderDictationView();
+}
+
+function renderDictationView() {
+  const container = $('dictation-view');
+  const hasScene = Boolean(state.english?.length);
+  const hasVocab = Boolean(getScopedVocabulary().length);
+
+  const sourceBar = hasScene && hasVocab ? el('div', 'practice-scope-bar') : null;
+  if (sourceBar) {
+    sourceBar.append(el('span', '', 'Dikte kaynağı:'));
+    const controls = el('div', 'vocab-entry-controls');
+    const sceneBtn = el('button', 'mode-chip', 'Aktif sahne');
+    sceneBtn.type = 'button';
+    sceneBtn.setAttribute('aria-pressed', String(dictationSource === 'scene'));
+    sceneBtn.addEventListener('click', () => { dictationSource = 'scene'; buildDictationDeck(); });
+    const vocabBtn = el('button', 'mode-chip', 'Kelime listem');
+    vocabBtn.type = 'button';
+    vocabBtn.setAttribute('aria-pressed', String(dictationSource === 'vocab'));
+    vocabBtn.addEventListener('click', () => { dictationSource = 'vocab'; buildDictationDeck(); });
+    controls.append(sceneBtn, vocabBtn);
+    sourceBar.append(controls);
+  }
+
+  if (!dictationDeck.length) {
+    const empty = el('div', 'practice-empty');
+    empty.append(character('empty'), el('p', 'vocabulary-empty', 'Dinle ve Yaz pratiği için bir sahne aç veya kelime listene en az bir kayıt ekle.'));
+    container.replaceChildren(...(sourceBar ? [sourceBar, empty] : [empty]));
+    return;
+  }
+
+  if (dictationIndex >= dictationDeck.length) {
+    const done = el('div', 'dictation-card');
+    done.append(
+      character('happy'),
+      el('h3', 'flashcard-term', 'Dikte turu tamamlandı!'),
+      el('p', 'flashcard-context', `${dictationDeck.length} cümleyi dinleyerek çalıştın.`)
+    );
+    const restart = el('button', 'primary-button', 'Yeniden başla');
+    restart.type = 'button';
+    restart.addEventListener('click', buildDictationDeck);
+    done.append(restart);
+    container.replaceChildren(...(sourceBar ? [sourceBar, done] : [done]));
+    return;
+  }
+
+  const item = dictationDeck[dictationIndex];
+  const progress = el('div', 'practice-progress');
+  progress.append(el('span', '', `Cümle ${dictationIndex + 1} / ${dictationDeck.length}`), el('span', '', item.sourceLabel));
+
+  const card = el('div', 'dictation-card');
+  const audioRow = el('div', 'vocab-entry-controls');
+  const playBtn = el('button', 'primary-button', '▶ Cümleyi dinle');
+  playBtn.type = 'button';
+  playBtn.addEventListener('click', () => speakText(item.text, playBtn));
+  const slowBtn = el('button', '', '0,7× Yavaş');
+  slowBtn.type = 'button';
+  slowBtn.addEventListener('click', () => speakText(item.text, slowBtn, 0.7));
+  audioRow.append(playBtn, slowBtn);
+  if (item.fromScene && state.mediaUrl && !state.syntheticTime) {
+    const clipBtn = el('button', '', '🎬 Sahne sesi');
+    clipBtn.type = 'button';
+    clipBtn.addEventListener('click', () => {
+      stopSpeech();
+      const media = $('study-media');
+      media.currentTime = Math.max(0, item.start - 0.04);
+      media.play?.()?.catch?.(() => {});
+    });
+    audioRow.append(clipBtn);
+  }
+  card.append(audioRow);
+
+  if (dictationHintLevel > 0) {
+    card.append(el('p', 'dictation-hint', buildDictationHint(item.text, dictationHintLevel)));
+  }
+  if (dictationShowTr && item.trHint) {
+    card.append(el('p', 'vocabulary-meaning', `Türkçe ipucu: ${item.trHint}`));
+  }
+
+  const form = el('form', 'cloze-input-row');
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.placeholder = 'Duyduğun İngilizce cümleyi yaz...';
+  input.autocomplete = 'off';
+  input.setAttribute('aria-label', 'Duyduğun cümle');
+  const checkBtn = el('button', 'primary-button', 'Kontrol et');
+  checkBtn.type = 'submit';
+  form.append(input, checkBtn);
+
+  const feedback = el('p', 'cloze-feedback hidden');
+  const diffBox = el('div', 'dictation-diff hidden');
+
+  const controls = el('div', 'vocab-entry-controls');
+  const hintBtn = el('button', '', dictationHintLevel === 0 ? 'İpucu: Kelime yapısı' : dictationHintLevel === 1 ? 'İpucu: İlk harfler' : 'İpucunu gizle');
+  hintBtn.type = 'button';
+  hintBtn.addEventListener('click', () => {
+    dictationHintLevel = (dictationHintLevel + 1) % 3;
+    renderDictationView();
+  });
+  controls.append(hintBtn);
+  if (item.trHint) {
+    const trBtn = el('button', '', dictationShowTr ? 'Türkçeyi gizle' : 'Türkçe ipucu');
+    trBtn.type = 'button';
+    trBtn.addEventListener('click', () => {
+      dictationShowTr = !dictationShowTr;
+      renderDictationView();
+    });
+    controls.append(trBtn);
+  }
+  const nextBtn = el('button', '', 'Sonraki →');
+  nextBtn.type = 'button';
+  nextBtn.addEventListener('click', () => {
+    dictationIndex++;
+    dictationChecked = false;
+    dictationHintLevel = 0;
+    dictationShowTr = false;
+    renderDictationView();
+  });
+  controls.append(nextBtn);
+
+  const evaluateDictation = () => {
+    const grade = StudyTools.gradeDictation(item.text, input.value);
+    dictationChecked = true;
+    checkBtn.textContent = 'Sonraki →';
+    feedback.classList.remove('hidden', 'is-ok', 'is-miss');
+    feedback.classList.add(grade.exact ? 'is-ok' : 'is-miss');
+    feedback.textContent = grade.exact
+      ? `✓ Mükemmel! %100 (${grade.matchedCount}/${grade.expectedCount} kelime)`
+      : `%${grade.accuracy} doğruluk (${grade.matchedCount}/${grade.expectedCount} kelime) — Doğru cümle aşağıda:`;
+    diffBox.replaceChildren(...grade.tokens.map(tok => el('span', `dictation-token ${tok.ok ? 'is-ok' : 'is-miss'}`, tok.word)));
+    diffBox.classList.remove('hidden');
+  };
+
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    if (dictationChecked) {
+      dictationIndex++;
+      dictationChecked = false;
+      dictationHintLevel = 0;
+      dictationShowTr = false;
+      renderDictationView();
+    } else {
+      evaluateDictation();
+    }
+  });
+
+  card.append(form, feedback, diffBox, controls);
+  container.replaceChildren(...(sourceBar ? [sourceBar, progress, card] : [progress, card]));
   input.focus?.();
 }
 
@@ -610,16 +1008,21 @@ function switchVocabTab(tab) {
   $('vocab-tab-list').classList.toggle('is-active', tab === 'list');
   $('vocab-tab-cards').classList.toggle('is-active', tab === 'cards');
   $('vocab-tab-cloze').classList.toggle('is-active', tab === 'cloze');
+  $('vocab-tab-dictation').classList.toggle('is-active', tab === 'dictation');
   $('vocab-tab-list').setAttribute('aria-selected', String(tab === 'list'));
   $('vocab-tab-cards').setAttribute('aria-selected', String(tab === 'cards'));
   $('vocab-tab-cloze').setAttribute('aria-selected', String(tab === 'cloze'));
+  $('vocab-tab-dictation').setAttribute('aria-selected', String(tab === 'dictation'));
 
   $('vocab-list-view').classList.toggle('hidden', tab !== 'list');
   $('flashcard-view').classList.toggle('hidden', tab !== 'cards');
   $('cloze-view').classList.toggle('hidden', tab !== 'cloze');
+  $('dictation-view').classList.toggle('hidden', tab !== 'dictation');
 
+  if (tab === 'list') renderVocabulary();
   if (tab === 'cards') buildFlashcardDeck();
   if (tab === 'cloze') buildClozeDeck();
+  if (tab === 'dictation') buildDictationDeck();
 }
 
 function applyReadingSettings() {
@@ -641,6 +1044,7 @@ function applyReadingSettings() {
 
   state.recallMode = Boolean(readingSettings.recallMode);
   state.autoSpeak = Boolean(readingSettings.autoSpeak);
+  state.cleanSdh = Boolean(readingSettings.cleanSdh);
   syncStudyOptions();
   if (state.expandedIndex !== null) renderInlineTranslation(state.expandedIndex);
 }
@@ -653,7 +1057,8 @@ function saveReadingSettings() {
     speechRate: Number($('speech-rate').value) || 0.85,
     voiceUri: $('speech-voice').value || '',
     recallMode: state.recallMode,
-    autoSpeak: state.autoSpeak
+    autoSpeak: state.autoSpeak,
+    cleanSdh: state.cleanSdh
   };
   applyReadingSettings();
   try {

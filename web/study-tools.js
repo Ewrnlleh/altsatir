@@ -71,6 +71,8 @@ const CONTEXT_RULES = {
 
 globalThis.StudyTools = {
   sessionKey: 'altsatir-session-v1',
+  shelfKey: 'altsatir-shelf-v1',
+  maxShelfItems: 10,
   vocabularyKey: 'altsatir-vocabulary-v1',
   settingsKey: 'altsatir-reading-v1',
   limits: { fileBytes: 2 * 1024 * 1024, cues: 6000, cueText: 1000, totalText: 500000, maxTime: 7 * 24 * 3600 },
@@ -100,6 +102,7 @@ globalThis.StudyTools = {
   groupCues(cues, enabled = true) {
     const result = [];
     cues.forEach((cue, index) => {
+      const sourceIndex = Number.isInteger(cue.rawIndex) ? cue.rawIndex : index;
       const previous = result[result.length - 1];
       const unfinished = previous && !/[.!?…]["'’”)]*$/.test(previous.text.trim());
       const continues = /^[a-z]/.test(cue.text) || /\b(and|or|but|because|that|which|to|of|in|at|with|a|an|the)$/i.test(previous?.text || '');
@@ -108,8 +111,8 @@ globalThis.StudyTools = {
           cue.start >= previous.start && previous.sourceIndices.length < 4 && previous.text.length + cue.text.length < 280) {
         previous.text += ` ${cue.text}`;
         previous.end = Math.max(previous.end, cue.end);
-        previous.sourceIndices.push(index);
-      } else result.push({ start: cue.start, end: cue.end, text: cue.text, sourceIndices: [index] });
+        previous.sourceIndices.push(sourceIndex);
+      } else result.push({ start: cue.start, end: cue.end, text: cue.text, sourceIndices: [sourceIndex] });
     });
     return result;
   },
@@ -255,7 +258,8 @@ globalThis.StudyTools = {
       speechRate: 0.85,
       voiceUri: '',
       recallMode: false,
-      autoSpeak: false
+      autoSpeak: false,
+      cleanSdh: false
     };
     try {
       const saved = JSON.parse(storage.getItem(this.settingsKey)) || {};
@@ -266,9 +270,52 @@ globalThis.StudyTools = {
         speechRate: [0.65, 0.85, 1, 1.15].includes(saved.speechRate) ? saved.speechRate : defaults.speechRate,
         voiceUri: typeof saved.voiceUri === 'string' && saved.voiceUri.length <= 300 ? saved.voiceUri : defaults.voiceUri,
         recallMode: Boolean(saved.recallMode),
-        autoSpeak: Boolean(saved.autoSpeak)
+        autoSpeak: Boolean(saved.autoSpeak),
+        cleanSdh: Boolean(saved.cleanSdh)
       };
     } catch { return defaults; }
+  },
+  sceneId(fileName, cues) {
+    const list = Array.isArray(cues) && cues.length ? cues : [];
+    const first = String(list[0]?.text || '').slice(0, 40);
+    const last = String(list[list.length - 1]?.text || '').slice(0, 40);
+    return `${String(fileName || 'sahne').trim().slice(0, 160)}::${list.length}::${first}::${last}`;
+  },
+  validateShelfEntry(data) {
+    if (!data || !this.validCues(data.cues)) return null;
+    if (data.rawCues && !this.validCues(data.rawCues)) return null;
+    if (data.turkishRaw && !this.validCues(data.turkishRaw)) return null;
+    const rawCues = data.rawCues || data.cues;
+    const fileName = typeof data.fileName === 'string' && data.fileName.trim() ? data.fileName.trim().slice(0, 512) : 'Son altyazı';
+    const id = typeof data.id === 'string' && data.id.trim() ? data.id.slice(0, 300) : this.sceneId(fileName, rawCues);
+    return {
+      ...data,
+      id,
+      fileName,
+      updatedAt: Number.isFinite(data.updatedAt) && data.updatedAt >= 0 ? data.updatedAt : Date.now(),
+      current: Math.max(0, Math.min(Number.isInteger(data.current) ? data.current : 0, data.cues.length - 1)),
+      visited: (Array.isArray(data.visited) ? data.visited : []).filter(i => Number.isInteger(i) && i >= 0 && i < data.cues.length),
+      bookmarks: (Array.isArray(data.bookmarks) ? data.bookmarks : []).filter(i => Number.isInteger(i) && i >= 0 && i < rawCues.length),
+      turkishFileName: typeof data.turkishFileName === 'string' ? data.turkishFileName.slice(0, 512) : '',
+      turkishOffset: Number.isFinite(data.turkishOffset) ? data.turkishOffset : 0,
+      syntheticTime: Boolean(data.syntheticTime),
+      combined: data.rawCues ? data.combined !== false : false
+    };
+  },
+  readShelf(storage) {
+    try {
+      const parsed = JSON.parse(storage.getItem(this.shelfKey));
+      if (!Array.isArray(parsed)) return [];
+      const seen = new Set();
+      const items = [];
+      for (const raw of parsed) {
+        const valid = this.validateShelfEntry(raw);
+        if (!valid || seen.has(valid.id)) continue;
+        seen.add(valid.id);
+        items.push(valid);
+      }
+      return items.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, this.maxShelfItems);
+    } catch { return []; }
   },
   readSession(storage) {
     try {
@@ -282,6 +329,61 @@ globalThis.StudyTools = {
         visited: (Array.isArray(data.visited) ? data.visited : []).filter(i => Number.isInteger(i) && i >= 0 && i < data.cues.length)
       };
     } catch { return null; }
+  },
+  dictionaryLookup(word) {
+    const dict = globalThis.CORE_DICTIONARY;
+    if (!word || !(dict instanceof Map) || !dict.size) return null;
+    const w = String(word).toLowerCase().replace(/[’‘`]/g, "'").trim();
+    if (!/^[a-z]+(?:-[a-z]+)?$/.test(w)) return null;
+    const candidates = new Set([w]);
+    const irregular = globalThis.IRREGULAR_LEMMAS?.[w];
+    if (irregular) candidates.add(irregular);
+    for (const group of globalThis.VERB_FORMS || []) {
+      if (group.includes(w)) candidates.add(group[0]);
+    }
+    if (w.endsWith('ies') && w.length > 4) candidates.add(`${w.slice(0, -3)}y`);
+    if (w.endsWith('ves') && w.length > 4) {
+      candidates.add(`${w.slice(0, -3)}f`);
+      candidates.add(`${w.slice(0, -3)}fe`);
+    }
+    if (w.endsWith('es') && w.length > 3) {
+      candidates.add(w.slice(0, -2));
+      candidates.add(w.slice(0, -1));
+    }
+    if (w.endsWith('s') && !/(?:ss|us|is)$/.test(w) && w.length > 3) candidates.add(w.slice(0, -1));
+    if (w.endsWith('ied') && w.length > 4) candidates.add(`${w.slice(0, -3)}y`);
+    if (w.endsWith('ed') && w.length > 3) {
+      candidates.add(w.slice(0, -2));
+      candidates.add(w.slice(0, -1));
+      if (w.at(-3) === w.at(-4)) candidates.add(w.slice(0, -3));
+    }
+    if (w.endsWith('ing') && w.length > 4) {
+      candidates.add(w.slice(0, -3));
+      candidates.add(`${w.slice(0, -3)}e`);
+      if (w.at(-4) === w.at(-5)) candidates.add(w.slice(0, -4));
+    }
+    if (w.endsWith('ier') && w.length > 4) candidates.add(`${w.slice(0, -3)}y`);
+    if (w.endsWith('iest') && w.length > 5) candidates.add(`${w.slice(0, -4)}y`);
+    if (w.endsWith('er') && w.length > 4) {
+      candidates.add(w.slice(0, -2));
+      candidates.add(w.slice(0, -1));
+      if (w.at(-3) === w.at(-4)) candidates.add(w.slice(0, -3));
+    }
+    if (w.endsWith('est') && w.length > 5) {
+      candidates.add(w.slice(0, -3));
+      candidates.add(w.slice(0, -2));
+      if (w.at(-4) === w.at(-5)) candidates.add(w.slice(0, -4));
+    }
+    if (w.endsWith('ily') && w.length > 4) candidates.add(`${w.slice(0, -3)}y`);
+    if (w.endsWith('ly') && w.length > 4) {
+      candidates.add(w.slice(0, -2));
+      candidates.add(`${w.slice(0, -2)}e`);
+    }
+    for (const key of candidates) {
+      const entry = dict.get(key);
+      if (entry) return { term: w, lemma: key, meaning: entry.meaning, level: entry.level };
+    }
+    return null;
   },
   contextMeaning(word, sentence) {
     if (!word || !sentence) return null;
@@ -453,6 +555,20 @@ globalThis.StudyTools = {
   isDue(entry, now = Date.now()) {
     return !entry?.nextReview || entry.nextReview <= now;
   },
+  findTermRange(term, sentence) {
+    if (!term || !sentence) return null;
+    const trimmed = String(term).trim();
+    if (!trimmed) return null;
+    const escaped = trimmed
+      .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      .replace(/['’‘`]/g, "['’‘`]")
+      .replace(/\s+/g, '\\s+');
+    const boundaryMatch = sentence.match(new RegExp(`(?<![A-Za-z])${escaped}(?![A-Za-z])`, 'i'));
+    if (boundaryMatch) return { start: boundaryMatch.index, end: boundaryMatch.index + boundaryMatch[0].length };
+    const looseMatch = sentence.match(new RegExp(escaped, 'i'));
+    if (looseMatch) return { start: looseMatch.index, end: looseMatch.index + looseMatch[0].length };
+    return null;
+  },
   buildClozeSentence(term, sentence) {
     if (!term || !sentence) return null;
     const trimmed = term.trim();
@@ -466,6 +582,160 @@ globalThis.StudyTools = {
     if (!match) return null;
     const masked = sentence.slice(0, match.index) + '_____' + sentence.slice(match.index + match[0].length);
     return { masked, answer: match[0] };
+  },
+  gradeDictation(expectedSentence, userAttempt) {
+    const tokenPattern = /[A-Za-z0-9]+(?:['’‘`-][A-Za-z0-9]+)*/g;
+    const norm = token => token.toLowerCase().replace(/[’‘`]/g, "'");
+    const expectedDisplay = String(expectedSentence || '').match(tokenPattern) || [];
+    const attemptDisplay = String(userAttempt || '').match(tokenPattern) || [];
+    const expectedNorm = expectedDisplay.map(norm);
+    const attemptNorm = attemptDisplay.map(norm);
+    const n = expectedNorm.length;
+    const m = attemptNorm.length;
+    const dp = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+    for (let i = n - 1; i >= 0; i--) {
+      for (let j = m - 1; j >= 0; j--) {
+        dp[i][j] = expectedNorm[i] === attemptNorm[j]
+          ? dp[i + 1][j + 1] + 1
+          : Math.max(dp[i + 1][j], dp[i][j + 1]);
+      }
+    }
+    const matchedIndices = new Set();
+    let i = 0;
+    let j = 0;
+    while (i < n && j < m) {
+      if (expectedNorm[i] === attemptNorm[j]) {
+        matchedIndices.add(i);
+        i++;
+        j++;
+      } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+        i++;
+      } else {
+        j++;
+      }
+    }
+    const matchedCount = matchedIndices.size;
+    return {
+      expectedCount: n,
+      matchedCount,
+      accuracy: n ? Math.round((matchedCount / n) * 100) : 0,
+      exact: n > 0 && matchedCount === n && m === n,
+      tokens: expectedDisplay.map((word, idx) => ({ word, ok: matchedIndices.has(idx) }))
+    };
+  },
+  detectSubtitleLanguage(cues, fileName = '') {
+    let trScore = 0;
+    let enScore = 0;
+    if (/(?:^|[._\-\s])(tr|tur|turkish|turkce|türkçe)(?:[._\-\s]|$)/i.test(fileName)) trScore += 30;
+    if (/(?:^|[._\-\s])(en|eng|english)(?:[._\-\s]|$)/i.test(fileName)) enScore += 30;
+    const sample = (Array.isArray(cues) ? cues.slice(0, 120) : []).map(c => c.text || '').join(' ');
+    trScore += (sample.match(/[ğüşıöçĞÜŞİÖÇ]/g) || []).length * 4;
+    trScore += (sample.match(/\b(bir|için|değil|ama|evet|hayır|çok|var|yok|ben|sen|biz|siz|bu|şu|ne|nasıl|neden|gibi|daha|kadar|sonra|önce)\b/gi) || []).length * 2;
+    enScore += (sample.match(/\b(the|and|you|that|have|with|this|what|not|are|for|from|they|will|would|there|about|know|just|don't|can't|i'm|it's)\b/gi) || []).length * 2;
+    if (trScore > enScore) return 'tr';
+    if (enScore > trScore) return 'en';
+    return 'unknown';
+  },
+  stripSdh(text) {
+    if (!text) return '';
+    const cleaned = String(text)
+      .replace(/^[♪♫♬\s]+.*$/gm, '')
+      .replace(/[♪♫♬]+[^♪♫♬]*[♪♫♬]+/g, ' ')
+      .replace(/[♪♫♬]/g, ' ')
+      .replace(/\[[^\[\]]{1,80}\]/g, ' ')
+      .replace(/\((?:[A-Z0-9\s:'’\-]{2,40}|[^()]{0,40}\b(?:sighs?|laughs?|laughing|gasps?|groans?|grunts?|chuckles?|coughs?|sobs?|sobbing|cries|crying|screams?|screaming|shouts?|shouting|whispers?|whispering|panting|breathing|music|playing|applause|cheering|footsteps?|door|phone|rings?|ringing|buzzes?|buzzing|beeps?|beeping|clicks?|gunshots?|shots?|explosions?|thunder|wind|rain|inaudible|indistinct|speaking|chatter|murmuring|sniffs?|sniffling|clears throat|horns?|sirens?)\b[^()]{0,30})\)/gi, ' ')
+      .replace(/^\s*([-–—]\s*)?[A-Z][A-Z0-9 .'-]{1,22}:\s*/g, (_, dash) => dash || '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return /[A-Za-z0-9À-žĞÜŞİÖÇğüşıöç]/.test(cleaned) ? cleaned : '';
+  },
+  cleanSpeechText(text) {
+    const cleaned = this.stripSdh(text);
+    return cleaned || String(text || '').replace(/[♪♫♬]/g, '').replace(/\s+/g, ' ').trim();
+  },
+  cleanCuesSdh(rawCues, enabled) {
+    if (!enabled || !Array.isArray(rawCues) || !rawCues.length) return rawCues;
+    const cleaned = [];
+    for (let idx = 0; idx < rawCues.length; idx++) {
+      const cue = rawCues[idx];
+      const text = this.stripSdh(cue.text);
+      if (text) cleaned.push({ ...cue, text, rawIndex: Number.isInteger(cue.rawIndex) ? cue.rawIndex : idx });
+    }
+    return cleaned.length ? cleaned : rawCues;
+  },
+  estimateTurkishOffset(enCues, trCues) {
+    if (!Array.isArray(enCues) || !enCues.length || !Array.isArray(trCues) || !trCues.length) {
+      return { offset: 0, matchedCount: 0, totalCount: enCues?.length || 0 };
+    }
+    const step = Math.max(1, Math.floor(enCues.length / 240));
+    const sample = [];
+    for (let i = 0; i < enCues.length; i += step) sample.push(enCues[i]);
+    const trSorted = [...trCues].sort((a, b) => a.start - b.start);
+    const maxEnds = [];
+    let maxEnd = -Infinity;
+    for (const tr of trSorted) {
+      maxEnd = Math.max(maxEnd, tr.end);
+      maxEnds.push(maxEnd);
+    }
+    const lowerBound = threshold => {
+      let lo = 0;
+      let hi = maxEnds.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (maxEnds[mid] > threshold) hi = mid;
+        else lo = mid + 1;
+      }
+      return lo;
+    };
+    const scoreOffset = offset => {
+      let score = Math.abs(offset) < 0.01 ? 0.001 : 0;
+      for (const en of sample) {
+        const enDur = Math.max(0.2, en.end - en.start);
+        const enMid = (en.start + en.end) / 2;
+        const first = lowerBound(en.start - offset - 0.9);
+        let bestCueScore = 0;
+        for (let i = first; i < trSorted.length; i++) {
+          const tr = trSorted[i];
+          const trStart = tr.start + offset;
+          const trEnd = tr.end + offset;
+          if (trStart > en.end + 0.9) break;
+          if (trEnd < en.start - 0.9) continue;
+          const overlap = Math.max(0, Math.min(en.end, trEnd) - Math.max(en.start, trStart));
+          const trDur = Math.max(0.2, trEnd - trStart);
+          const ovRatio = overlap / Math.max(0.2, Math.min(enDur, trDur));
+          const midBonus = Math.max(0, 1 - Math.abs(enMid - (trStart + trEnd) / 2) / 0.9) * 0.35;
+          const total = ovRatio + midBonus;
+          if (total > bestCueScore) bestCueScore = total;
+        }
+        score += bestCueScore;
+      }
+      return score;
+    };
+
+    const coarse = [];
+    for (let tenths = -150; tenths <= 150; tenths += 5) {
+      const offset = tenths / 10;
+      coarse.push({ offset, score: scoreOffset(offset) });
+    }
+    coarse.sort((a, b) => b.score - a.score);
+    let bestOffset = coarse[0]?.offset ?? 0;
+    let bestScore = coarse[0]?.score ?? -1;
+    for (const peak of coarse.slice(0, 3)) {
+      const center = Math.round(peak.offset * 10);
+      for (let d = -5; d <= 5; d++) {
+        const candidate = (center + d) / 10;
+        if (candidate < -15 || candidate > 15) continue;
+        const s = scoreOffset(candidate);
+        if (s > bestScore) {
+          bestScore = s;
+          bestOffset = candidate;
+        }
+      }
+    }
+    bestOffset = Number(bestOffset.toFixed(1));
+    if (Object.is(bestOffset, -0)) bestOffset = 0;
+    const matchedCount = this.matchTurkishCues(enCues, trCues, bestOffset).filter(Boolean).length;
+    return { offset: bestOffset, matchedCount, totalCount: enCues.length };
   },
   exportVocabularyTsv(entries) {
     if (!Array.isArray(entries) || !entries.length) return '';

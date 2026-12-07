@@ -46,6 +46,7 @@ const state = {
   turkishMatches: null,
   syntheticTime: false,
   combined: true,
+  cleanSdh: false,
   bookmarks: new Set(),
   onlyBookmarks: false,
   onlyIdioms: false,
@@ -59,7 +60,13 @@ const state = {
   phraseMode: false,
   translations: new Map(),
   inFlight: new Map(),
-  errors: new Map()
+  errors: new Map(),
+  mediaUrl: '',
+  mediaName: '',
+  mediaIsAudio: false,
+  mediaLoop: false,
+  mediaAutoPause: false,
+  mediaFollow: true
 };
 
 let wordTranslationTimer = null;
@@ -69,6 +76,7 @@ let sessionVersion = 0;
 let prefetchBusy = false;
 let loadVersion = 0;
 let fileName = '';
+let sceneShelf = [];
 let vocabulary = [];
 let vocabularyStorageProblem = false;
 let drawerOpener = null;
@@ -80,11 +88,13 @@ let readingSettings = {
   speechRate: 0.85,
   voiceUri: '',
   recallMode: false,
-  autoSpeak: false
+  autoSpeak: false,
+  cleanSdh: false
 };
 let pendingTurkishRaw = null;
 let pendingTurkishName = '';
 let vocabFilter = 'all';
+let vocabSourceFilter = '';
 let vocabTab = 'list';
 let editingVocabEntry = null;
 let flashcardDeck = [];
@@ -93,10 +103,17 @@ let flashcardFlipped = false;
 let clozeDeck = [];
 let clozeIndex = 0;
 let clozeChecked = false;
+let dictationDeck = [];
+let dictationIndex = 0;
+let dictationChecked = false;
+let dictationSource = 'scene';
+let dictationHintLevel = 0;
+let dictationShowTr = false;
 let episodeAnalysis = null;
 let speechVersion = 0;
 let isSpeaking = false;
 let activeUtterance = null;
+let mediaAutoAdvancing = false;
 
 const translationCacheKey = 'altsatir-translations-v1';
 const translationCache = new Map();
@@ -161,29 +178,65 @@ function queueTranslation(task, version) {
   });
 }
 
+function buildCurrentSessionPayload() {
+  const cues = state.english.map(({ start, end, text }) => ({ start, end, text }));
+  const rawCues = state.rawCues || cues;
+  return {
+    id: StudyTools.sceneId(fileName, rawCues),
+    fileName,
+    updatedAt: Date.now(),
+    current: state.current,
+    visited: [...state.visited],
+    cues,
+    rawCues,
+    turkishRaw: state.turkishRaw || null,
+    turkishFileName: state.turkishFileName || '',
+    turkishOffset: state.turkishOffset || 0,
+    syntheticTime: Boolean(state.syntheticTime),
+    combined: state.combined,
+    bookmarks: [...state.bookmarks],
+    translations: [...state.translations].slice(-300)
+  };
+}
+
+function persistShelf() {
+  const copy = sceneShelf.slice(0, StudyTools.maxShelfItems).map((item, idx) => ({
+    ...item,
+    translations: Array.isArray(item.translations) ? item.translations.slice(idx === 0 ? -150 : -80) : []
+  }));
+  while (copy.length >= 0) {
+    try {
+      if (!copy.length) localStorage.removeItem(StudyTools.shelfKey);
+      else localStorage.setItem(StudyTools.shelfKey, JSON.stringify(copy));
+      sceneShelf = copy;
+      return true;
+    } catch {
+      if (copy.length <= 1) return false;
+      copy.pop();
+    }
+  }
+  return false;
+}
+
+function upsertShelfSession(payload) {
+  if (!payload?.id) return;
+  sceneShelf = [payload, ...sceneShelf.filter(item => item.id !== payload.id)].slice(0, StudyTools.maxShelfItems);
+  persistShelf();
+  if (typeof renderSceneShelf === 'function') renderSceneShelf();
+}
+
 function saveSession() {
   if (!state.english) return;
   try { persistTranslationCache(); }
   catch { $('save-status').textContent = 'Çeviri önbelleği saklanamadı. Çeviriler bu oturumda kullanılabilir.'; }
+  const payload = buildCurrentSessionPayload();
   try {
-    localStorage.setItem(StudyTools.sessionKey, JSON.stringify({
-      fileName,
-      current: state.current,
-      visited: [...state.visited],
-      cues: state.english.map(({ start, end, text }) => ({ start, end, text })),
-      rawCues: state.rawCues || state.english.map(({ start, end, text }) => ({ start, end, text })),
-      turkishRaw: state.turkishRaw || null,
-      turkishFileName: state.turkishFileName || '',
-      turkishOffset: state.turkishOffset || 0,
-      syntheticTime: Boolean(state.syntheticTime),
-      combined: state.combined,
-      bookmarks: [...state.bookmarks],
-      translations: [...state.translations].slice(-300)
-    }));
+    localStorage.setItem(StudyTools.sessionKey, JSON.stringify(payload));
     $('forget-session').classList.remove('hidden');
   } catch {
     $('save-status').textContent = 'Tarayıcı kaydı kullanılamıyor. Bu oturumdaki ilerlemen sayfa kapandığında kaybolabilir.';
   }
+  upsertShelfSession(payload);
 }
 
 function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(saveSession, 300); }

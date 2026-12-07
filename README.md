@@ -6,27 +6,36 @@ Uygulama HTML, CSS ve JavaScript ile hazırlanmıştır. Derleme, hesap oluştur
 
 ## Özellikler
 
-- **Üç hızlı başlangıç yolu:**
-  - İngilizce **SRT ve VTT** dosyalarını seçerek veya sürükleyip bırakarak yükleme.
+- **Akıllı altyazı akışı ve üç hızlı başlangıç yolu:**
+  - İngilizce **SRT, VTT ve ASS/SSA** dosyalarını seçerek veya sürükleyip bırakarak yükleme; **İngilizce + Türkçe iki dosyayı tek seferde** sürükleyip bırakıldığında dillerini otomatik tanıyarak eşleştirme.
   - UTF-8, Windows-1254/ISO-8859-9 ve UTF-16 altyazıları otomatik çözümleme.
-  - **İsteğe bağlı Türkçe altyazı (.srt / .vtt) eşleştirme:** Aynı bölümün Türkçe altyazısını ekleyip çevrimdışı, anında ve doğal insan çevirisiyle çalışma; zaman kayması için `±0.5 sn` senkron kaydırma.
+  - **Türkçe altyazı eşleştirme ve Oto-hizala:** Aynı bölümün Türkçe altyazısını ekleyip çevrimdışı, anında ve doğal insan çevirisiyle çalışma; `±0.5 sn` ince ayar ve tek tıkla **Oto-hizala** zaman kayması tahmini.
+  - **SDH efekt temizleme:** `[sighs]`, `(DOOR SLAMS)`, `♪` müzik/efekt etiketleri seslendirmede otomatik ayıklanır; ayarlardan canlı **Efektleri temizle (SDH)** seçeneğiyle ekrandan da gizlenebilir.
   - **Metin yapıştırma:** Zaman kodu olmayan düz İngilizce diyalog, makale veya şarkı sözlerini otomatik cümlelere bölerek çalışma.
   - **Yerleşik örnek sahne:** Ana ekrandan çift altyazılı 15 cümlelik hazır sahneyi tek tıkla deneyin; başlangıç seçeneklerinde Türkçe altyazıyı kapatabilirsiniz.
-- Türkçe altyazıyı başlangıçta **Türkçe altyazı ekle** bölümünden İngilizce dosyadan önce veya çalışma ekranında **Araçlar → Ayarlar** üzerinden ekleyebilirsiniz. **Araçlar → Ara ve filtrele**, arama ve diğer çalışma araçlarını; **Cümle listesi** tüm satırları açar. Büyük önceki/sonraki kelime düğmeleri diğer çalışma araçlarındadır.
+- **Çoklu Bölüm Kitaplığı (Sahne Rafı):**
+  - Son çalışılan **10 bölüme kadar** ilerleme yüzdesi, işaretlenen satırlar, konum ve Türkçe altyazı eşlemesiyle tarayıcıda saklama; bölümler arası kayıpsız geçiş, tekli veya toplu raf temizleme.
+- **Tam Çevrimdışı Deneyim (Çekirdek Sözlük + PWA):**
+  - `web/dictionary.js` içinde **8.700+ kelimelik** CEFR seviyeli (`A1–C1`) çevrimdışı EN→TR çekirdek sözlük ve düzensiz/ekli çekim çözümleyici (`knives → knife`, `whispering → whisper`). Tek kelime tıklandığında internet gerekmeden anında (`0 ms`) anlam açılır.
+  - `web/manifest.webmanifest` ve `web/sw.js` (App Shell Service Worker) ile cihaza kurulabilir ve çevrimdışı açılabilir PWA desteği.
+- **Yerel Video/Ses Senkronu (Shadowing Modu):**
+  - Cihazdaki `.mp4`, `.webm`, `.mkv`, `.mp3`, `.m4a`, `.wav` dosyasını sunucuya yüklemeden (`URL.createObjectURL`) sahneye bağlama; repliğe tıklayınca videoyu o ana sarma, **▶ Repliği oynat (`P`)**, **↻ Döngü (`L`)**, **⏸ Sonda dur** (otomatik duraklatma) ve **⇄ Takip** (otomatik cümle takibi).
 - **Akıllı kalıp ve konuşma dili algılama:**
-  - `web/idioms.js` içinde 91 deyim, ~100 yaygın dizi/film fiil kalıbı (`phrasal verb`, iyelik zamiri ve çekim desteğiyle) ve ~35 günlük konuşma kalıbı.
+  - `web/idioms.js` içinde 91 deyim, ~100 yaygın dizi/film fiil kalıbı (`phrasal verb`, iyelik zamiri, ayrılabilir zamir ve çekim desteğiyle) ve ~35 günlük konuşma kalıbı.
   - Günlük konuşma kısaltmaları (`gonna`, `wanna`, `gotta`, `dunno`, `kinda` vb.) ve standart kısaltmalar (`I'd`, `won't`, `let's`) için tıklayınca çevrimdışı açılım ve Türkçe anlam.
   - `web/study-tools.js` içinde 43 çok anlamlı kelime için cümledeki ipuçlarına göre çevrimdışı bağlam anlamı.
-- **Aktif hatırlama ve akıcı seslendirme:**
+- **Aktif hatırlama, hızlı mod çubuğu ve akıcı seslendirme:**
+  - Çalışma ekranında tek tıkla erişilen hızlı çubuk (**Kendini dene**, **Oto-oku**, **Cümle listesi**, **Dinle ve Yaz**, **Medya**).
   - **Kendini dene (`T`):** Cümledeki Türkçe çeviriyi bulanıklaştırarak önce kendinizin tahmin etmesini sağlar; tek tıkla veya `T` / `Enter` ile açılır.
   - **Dinleme ve Oto-oku:** `0,65× – 1,15×` hız seçimi, `0,7×` tek tık yavaş tekrar (`R`), tarayıcıdaki en iyi İngilizce sesi seçme ve yeni cümleye geçince otomatik seslendirme.
   - Yüzen kelime kartında **← Genişlet / Genişlet →** düğmeleriyle tek tıkta çok kelimeli ifadeler seçme ve çevirme.
 - **Bölüm Özeti (İzlemeden önce hazırlık):**
   - Bölümdeki toplam cümle, benzersiz kelime, konuşma hızı (`kelime/dk`), tespit edilen tüm deyim/fiil kalıpları/konuşma dili ifadeleri ve sık geçen kelimeler tek çekmecede; tek tıkla ilgili sahneye atlama veya listeye ekleme.
-- **Kelime Listesi, Aralıklı Tekrar (SRS) ve Boşluk Doldurma:**
-  - Kişisel kelime listesinde arama, durum filtresi (`Tümü` / `Tekrar zamanı` / `Öğrenildi`), kelime/cümle dinleme, satır içi anlam düzenleme ve sahneye geri atlama.
-  - **Kartlarla Tekrar:** `Tekrar sor`, `İyi`, `Kolay` değerlendirmeleriyle aralıklı tekrar (SRS) planlaması.
+- **Kelime Listesi, Aralıklı Tekrar (SRS), Boşluk Doldurma ve Dikte:**
+  - Kişisel kelime listesinde arama, **bölüm filtresi (`Tüm bölümler` / `Sadece bu bölüm`)**, durum filtresi (`Tümü` / `Tekrar zamanı` / `Öğrenildi`), **cümle içinde hedef kelime vurgulama**, **kişisel not ekleme/düzenleme**, kelime/cümle dinleme ve sahneye geri atlama.
+  - **Kartlarla Tekrar:** `Tekrar sor` (`1`), `İyi` (`2`), `Kolay` (`3`) değerlendirmeleriyle aralıklı tekrar (SRS) planlaması ve bölüm odaklı çalışma kapsamı.
   - **Boşluk Doldurma (`Cloze`):** Kaydedilen kelimeleri kendi film/dizi cümlesi içinde boşluk bırakarak pratik etme.
+  - **Dinle ve Yaz (`Dikte`):** Aktif sahne veya kayıtlı kelime cümlelerini dinleyip yazma, kademeli kelime/ilk-harf ipuçları, bağlı yerel medyadan sahne sesi dinleme ve kelime bazlı fark (LCS) değerlendirmesi.
   - **Anki TSV ve JSON yedek:** Anki uyumlu `.tsv` dışa aktarımı ve kelime listesini `.json` olarak dışa/içe aktarma.
 - **Okuma konforu:** Açık, Sepya, Koyu ve Sistem teması; yazı boyutu (`14–24 px`) ve satır aralığı ayarları; mobil ve masaüstü için odaklı arayüz.
 - **Öğrenme rotası:** **Araçlar → Hazırlan** bölüm özetini, çalışma ekranındaki **Tekrar et** kayıtlı kelimelerle çalışmayı açar. İlerleme yalnızca gezilen gerçek cümleleri gösterir.
@@ -59,44 +68,52 @@ Depoyu Vercel'e bağlarken **Root Directory** olarak proje kökünü (`.`) seçi
 | `↑` / `K` | Önceki cümleye geçer ve çevirisini açar. |
 | `→` / `←` | Seçili cümlede sonraki/önceki kelimenin anlamını açar. |
 | `Shift + → / ←` | Seçili kelimeden başlayarak ifadeyi genişletir veya daraltır. |
-| `Boşluk` | Seçili cümleyi seslendirir veya sesi durdurur. |
+| `Boşluk` | Seçili cümleyi seslendirir veya sesi durdurur (kartlarda cevabı açar). |
 | `R` | Seçili cümleyi `0,7×` yavaş hızda dinletir. |
+| `P` | Bağlı yerel video/seste aktif repliği oynatır veya duraklatır. |
+| `L` | Yerel medya replik döngüsünü (`A-B`) açar veya kapatır. |
 | `T` / `Enter` | **Kendini dene** modunda çeviriyi açar veya gizler. |
 | `B` | Aktif cümleyi **Sonra bak** olarak işaretler / kaldırır. |
 | `S` | Açık olan kelime veya ifadeyi kelime listesine kaydeder. |
+| `1` / `2` / `3` | Kart tekrarında çevrilen kartı `Tekrar sor` / `İyi` / `Kolay` olarak değerlendirir. |
 | `/` | Arama alanına odaklanır. |
 | `?` | Kısayol penceresini açar / kapatır. |
 | `Esc` | Kelime kartını, çekmeceleri veya seslendirmeyi kapatır. |
 
 ## Çeviri ve veri kullanımı
 
-- Altyazı dosyaları yalnızca tarayıcıda okunur; uygulama dosyaların tamamını bir sunucuya yüklemez.
-- Türkçe altyazı yüklendiğinde eşleştirilen satırlar tamamen çevrimdışı gösterilir ve harici çeviri servisine gönderilmez.
-- Türkçe altyazı yoksa önce tarayıcının `Translator` API'si kontrol edilir; kullanılamıyorsa seçili cümle veya kelime **MyMemory** hizmetine gönderilir.
-- Son çalışma, Türkçe eşleme, işaretler, çeviri önbelleği (en fazla 2000 kayıt / 500.000 karakter) ve kelime listesi (en fazla 2000 kayıt) `localStorage` içinde saklanır.
+- Altyazı ve yerel video/ses dosyaları yalnızca tarayıcıda okunur; uygulama dosyaları hiçbir sunucuya yüklemez.
+- Türkçe altyazı yüklendiğinde eşleştirilen satırlar tamamen çevrimdışı gösterilir; tek kelime tıklamaları önce yerleşik deyim, konuşma dili, bağlam ve **8.700+ kelimelik çevrimdışı çekirdek sözlükten** çözülür.
+- Çevrimdışı eşleşme yoksa önce tarayıcının `Translator` API'si kontrol edilir; kullanılamıyorsa seçili cümle veya kelime **MyMemory** hizmetine gönderilir.
+- Son çalışma, Sahne Rafı (en fazla 10 bölüm), Türkçe eşleme, işaretler, çeviri önbelleği (en fazla 2000 kayıt / 500.000 karakter) ve kelime listesi (en fazla 2000 kayıt) `localStorage` içinde saklanır.
 
 ## Proje yapısı
 
 ```text
 altsatir/
 ├── README.md
-├── vercel.json # Vercel statik yayın ayarları
+├── SECURITY_REVIEW.md
+├── vercel.json              # Vercel statik yayın ve CSP/SW başlık ayarları
 ├── tests/
+│   ├── fixtures/            # Geriye dönük uyumluluk test verileri
 │   ├── study-tools.test.cjs # Node birim testleri
 │   └── ui-sample.srt        # Örnek SRT test dosyası
 └── web/
-    ├── index.html     # Sayfa yapısı, çalışma ekranı, çekmeceler ve kontroller
-    ├── styles.css     # Açık / Sepya / Koyu tema tokenları ve mobil uyumlu tasarım
-    ├── app.js         # Olay bağlama ve uygulamayı başlatma
-    ├── session.js     # Çalışma durumu, saklama ve çeviri kuyruğu
-    ├── subtitles.js   # Altyazı ayrıştırma, yükleme ve çeviri
-    ├── subtitle-codec.js # Altyazı karakter kodlamasını çözümleme
-    ├── reader.js      # Çalışma ekranı, cümle ve kelime etkileşimleri
-    ├── library.js     # Kelime listesi, tekrar, özet ve ayarlar
-    ├── idioms.js      # Deyimler, fiil kalıpları, konuşma kısaltmaları ve örnek sahne
-    ├── study-tools.js # Eşleştirme, düz metin, bağlam ipuçları, analiz ve SRS araçları
-    ├── fonts/         # Yerel Balsamiq Sans başlık yazısı ve OFL lisansı
-    └── favicon.svg    # Sekme simgesi
+    ├── index.html           # Sayfa yapısı, çalışma ekranı, medya sahnesi ve çekmeceler
+    ├── styles.css           # Açık / Sepya / Koyu tema tokenları ve mobil uyumlu tasarım
+    ├── manifest.webmanifest # Kurulabilir PWA manifesti
+    ├── sw.js                # Çevrimdışı App Shell Service Worker
+    ├── dictionary.js        # 8.700+ kelimelik CEFR çevrimdışı EN->TR sözlük ve düzensiz kökler
+    ├── idioms.js            # Deyimler, fiil kalıpları, konuşma kısaltmaları ve örnek sahne
+    ├── study-tools.js       # Sözlük/kök bulucu, eşleştirme, oto-senkron, SDH, dikte ve SRS
+    ├── subtitle-codec.js    # Altyazı karakter kodlamasını çözümleme
+    ├── session.js           # Çalışma durumu, Sahne Rafı saklama ve çeviri kuyruğu
+    ├── subtitles.js         # SRT/VTT/ASS ayrıştırma, çift dosya algılama ve medya bağlama
+    ├── reader.js            # Çalışma ekranı, medya senkronu, cümle ve kelime etkileşimleri
+    ├── library.js           # Sahne Rafı, kelime listesi, kartlar, boşluk, dikte ve ayarlar
+    ├── app.js               # Olay bağlama, kısayollar, SW kaydı ve başlatma
+    ├── fonts/               # Yerel Balsamiq Sans başlık yazısı ve OFL lisansı
+    └── favicon.svg          # Sekme simgesi
 ```
 
 ## Geliştirme ve kontrol
@@ -104,6 +121,7 @@ altsatir/
 Node.js ile sözdizimi ve birim testlerini çalıştırabilirsiniz:
 
 ```sh
+node --check web/dictionary.js
 node --check web/idioms.js
 node --check web/study-tools.js
 node --check web/subtitle-codec.js
@@ -112,6 +130,7 @@ node --check web/subtitles.js
 node --check web/reader.js
 node --check web/library.js
 node --check web/app.js
+node --check web/sw.js
 node --test
 ```
 
