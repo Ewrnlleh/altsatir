@@ -66,7 +66,8 @@ const state = {
   mediaIsAudio: false,
   mediaLoop: false,
   mediaAutoPause: false,
-  mediaFollow: true
+  mediaFollow: true,
+  mediaCollapsed: false
 };
 
 let wordTranslationTimer = null;
@@ -186,6 +187,7 @@ function buildCurrentSessionPayload() {
     fileName,
     updatedAt: Date.now(),
     current: state.current,
+    currentSource: state.english[state.current]?.sourceIndices?.[0] ?? state.current,
     visited: [...state.visited],
     cues,
     rawCues,

@@ -994,3 +994,132 @@ test('Paket 5: yerel video/ses shadowing döngü, sonda duraklatma ve otomatik t
   assert.deepEqual(Array.from(c.revokedUrls), ['blob:local-episode']);
   assert.equal(vm.runInContext('state.mediaUrl', c), '');
 });
+test('Düzeltme 1: kısaltmalar, iyelik eki ve -ying/-ly kökleri çevrimdışı doğru çözülür', () => {
+  const c = withDom(app());
+  for (const contraction of ["i'm", "he's", "she's", "here's", "how's", "ma'am", "o'clock"]) {
+    assert.ok(c.SPOKEN_FORMS[contraction], `${contraction} SPOKEN_FORMS içinde olmalı`);
+  }
+  const motherPos = vm.runInContext('StudyTools.dictionaryLookup("mother\'s")', c);
+  assert.equal(motherPos.lemma, 'mother');
+  const dying = vm.runInContext('StudyTools.dictionaryLookup("dying")', c);
+  assert.equal(dying.lemma, 'die');
+  assert.match(dying.meaning, /ölmek/);
+  const lying = vm.runInContext('StudyTools.dictionaryLookup("lying")', c);
+  assert.equal(lying.lemma, 'lie');
+  const lately = vm.runInContext('StudyTools.dictionaryLookup("lately")', c);
+  assert.equal(lately.lemma, 'lately');
+  assert.match(lately.meaning, /son zamanlarda/);
+
+  vm.runInContext(`
+    state.rawCues = [{ start: 0, end: 3, text: "I'm holding my mother's hand." }];
+    rebuildEnglishCues(false);
+    state.current = 0;
+    translateSentence = () => { throw new Error('çevrimdışı çözüm varken ağ çağrılmamalı'); };
+    selectWord(0, 0, "I'm", 0, false);
+    globalThis.imMeaning = $('popover-meaning').textContent;
+    selectWord(0, 15, "mother's", 0, false);
+    globalThis.motherMeaning = $('popover-meaning').textContent;
+  `, c);
+  assert.ok(c.imMeaning.length > 0);
+  assert.match(c.motherMeaning, /anne/);
+});
+test('Düzeltme 2: medya paneli gizlendiğinde sonraki medya olaylarıyla kendiliğinden geri açılmaz', () => {
+  const c = withDom(app());
+  vm.runInContext(`
+    globalThis.URL = { createObjectURL: () => 'blob:clip', revokeObjectURL() {} };
+    const classes = new Set(['hidden']);
+    const stage = $('media-stage');
+    stage.classList = {
+      add(cls) { classes.add(cls); },
+      remove(cls) { classes.delete(cls); },
+      toggle(cls, force) { const on = force === undefined ? !classes.has(cls) : Boolean(force); if (on) classes.add(cls); else classes.delete(cls); return on; },
+      contains(cls) { return classes.has(cls); }
+    };
+    state.rawCues = [{ start: 0, end: 3, text: 'Hello there.' }];
+    rebuildEnglishCues(false);
+    attachMediaFile({ name: 'clip.mp4', type: 'video/mp4' });
+    globalThis.visibleAfterAttach = !stage.classList.contains('hidden');
+
+    $('quick-media').listeners.click();
+    syncMediaStage();
+    globalThis.hiddenAfterPauseSync = stage.classList.contains('hidden');
+    globalThis.collapsedLabel = $('quick-media').textContent;
+
+    $('quick-media').listeners.click();
+    globalThis.visibleAfterReopen = !stage.classList.contains('hidden');
+  `, c);
+  assert.equal(c.visibleAfterAttach, true);
+  assert.equal(c.hiddenAfterPauseSync, true);
+  assert.equal(c.collapsedLabel, '🎬 Medyayı göster');
+  assert.equal(c.visibleAfterReopen, true);
+});
+test('Düzeltme 3: SDH açıldığında efekt satırındaki konum başa atmaz ve TR efektleri de temizlenir', () => {
+  const c = withDom(app());
+  vm.runInContext(`
+    state.rawCues = [
+      { start: 0, end: 2, text: 'Line zero.' },
+      { start: 3, end: 5, text: 'Line one.' },
+      { start: 6, end: 8, text: '♪ Soft music ♪' },
+      { start: 9, end: 11, text: 'Line three after music.' }
+    ];
+    state.turkishRaw = [
+      { start: 0, end: 2, text: 'Sıfırıncı satır.' },
+      { start: 3, end: 5, text: '[iç çeker] Birinci satır.' },
+      { start: 6, end: 8, text: '♪ Yumuşak müzik ♪' },
+      { start: 9, end: 11, text: 'Müzikten sonraki satır.' }
+    ];
+    rebuildEnglishCues(false);
+    state.current = 2;
+    changeSdhCleaning(true);
+  `, c);
+  assert.equal(vm.runInContext('state.english[state.current].text', c), 'Line three after music.');
+  assert.equal(vm.runInContext('state.turkishMatches[1]', c), 'Birinci satır.');
+});
+test('Düzeltme 4 ve 5: iki İngilizce dosya yanlış TR eşleşmez rafa eklenir; ASS yapıştırma zamanlı ayrıştırılır', async () => {
+  const c = withDom(app());
+  const ep1Srt = '1\n00:00:01,000 --> 00:00:03,000\nWhat are you doing with this?\n\n2\n00:00:04,000 --> 00:00:06,000\nWe have to leave right now.\n';
+  const ep2Srt = '1\n00:00:01,000 --> 00:00:03,000\nThat is not what they told us.\n\n2\n00:00:04,000 --> 00:00:06,000\nYou know we will figure it out.\n';
+  c.en1 = { name: 'S01E01.srt', size: ep1Srt.length, arrayBuffer: async () => new TextEncoder().encode(ep1Srt).buffer };
+  c.en2 = { name: 'S01E02.srt', size: ep2Srt.length, arrayBuffer: async () => new TextEncoder().encode(ep2Srt).buffer };
+  await vm.runInContext('handleSubtitleFiles([en1, en2])', c);
+  assert.equal(vm.runInContext('fileName', c), 'S01E01.srt');
+  assert.equal(vm.runInContext('state.turkishRaw', c), null);
+  assert.equal(vm.runInContext('sceneShelf.some(item => item.fileName === "S01E02.srt")', c), true);
+
+  const assPaste = '[Script Info]\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:02.00,0:00:04.50,Default,,0,0,0,,{\\i1}Pasted ASS line.{\\i0}';
+  await vm.runInContext(`handlePastedText(${JSON.stringify(assPaste)}, 'ASS Sahne')`, c);
+  assert.equal(vm.runInContext('state.syntheticTime', c), false);
+  assert.equal(vm.runInContext('state.english[0].start', c), 2);
+  assert.equal(vm.runInContext('state.english[0].text', c), 'Pasted ASS line.');
+});
+test('Eksiklikler: çekmece sekmeleri ok tuşlarıyla gezer; Anki TSV kişisel notu ve bölüm kapsamını uygular', () => {
+  const c = withDom(app());
+  vm.runInContext(`
+    $('vocab-tab-cards').focus = () => { globalThis.focusedDrawerTab = 'cards'; };
+    $('vocab-tab-list').listeners.keydown({ key: 'ArrowRight', preventDefault() {} });
+  `, c);
+  assert.equal(c.focusedDrawerTab, 'cards');
+  assert.equal(vm.runInContext('$("vocab-tab-list").tabIndex', c), -1);
+  assert.equal(vm.runInContext('$("vocab-tab-cards").tabIndex', c), 0);
+
+  const tsvWithNote = c.StudyTools.exportVocabularyTsv([
+    { term: 'give up', meaning: 'pes etmek', note: 'phrasal verb', sentence: 'Never give up.', start: 14, fileName: 'ep1.srt' }
+  ]);
+  assert.equal(tsvWithNote, 'give up\tpes etmek [Not: phrasal verb]\tNever give up.\tep1.srt (0:14)');
+
+  vm.runInContext(`
+    globalThis.exportedContent = '';
+    downloadTextFile = (_name, content) => { exportedContent = content; };
+    state.rawCues = [{ start: 0, end: 2, text: 'Never give up.' }];
+    rebuildEnglishCues(false);
+    fileName = 'ep1.srt';
+    vocabulary = [
+      { term: 'give up', meaning: 'pes etmek', note: 'önemli', sentence: 'Never give up.', start: 1, fileName: 'ep1.srt' },
+      { term: 'bridge', meaning: 'köprü', sentence: 'Cross the bridge.', start: 4, fileName: 'ep2.srt' }
+    ];
+    vocabSourceFilter = '__current__';
+    $('export-tsv').listeners.click();
+  `, c);
+  assert.match(c.exportedContent, /give up\tpes etmek \[Not: önemli\]/);
+  assert.doesNotMatch(c.exportedContent, /bridge/);
+});

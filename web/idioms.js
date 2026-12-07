@@ -397,7 +397,25 @@ globalThis.SPOKEN_FORMS = {
   "you're": { expanded: 'you are', meaning: 'sensin / öylesin', note: '"you are" kısaltması', slang: false },
   "we're": { expanded: 'we are', meaning: 'biziz / öyleyiz', note: '"we are" kısaltması', slang: false },
   "they're": { expanded: 'they are', meaning: 'onlar / öyleler', note: '"they are" kısaltması', slang: false },
-  "it's": { expanded: 'it is / it has', meaning: 'bu / o', note: '"it is" kısaltması', slang: false }
+  "it's": { expanded: 'it is / it has', meaning: 'bu / o', note: '"it is" kısaltması', slang: false },
+  "i'm": { expanded: 'I am', meaning: 'ben ... / öyleyim', note: '"I am" kısaltması', slang: false },
+  "he's": { expanded: 'he is / he has', meaning: 'o ... / öyle / sahip', note: '"he is" veya "he has" kısaltması', slang: false },
+  "she's": { expanded: 'she is / she has', meaning: 'o ... / öyle / sahip', note: '"she is" veya "she has" kısaltması', slang: false },
+  "here's": { expanded: 'here is', meaning: 'işte burada', note: '"here is" kısaltması', slang: false },
+  "how's": { expanded: 'how is / how has', meaning: 'nasıl', note: '"how is" kısaltması', slang: false },
+  "when's": { expanded: 'when is', meaning: 'ne zaman', note: '"when is" kısaltması', slang: false },
+  "why's": { expanded: 'why is', meaning: 'neden', note: '"why is" kısaltması', slang: false },
+  "it'll": { expanded: 'it will', meaning: 'olacak / yapacak', note: '"it will" kısaltması', slang: false },
+  "it'd": { expanded: 'it would / it had', meaning: 'olurdu / olmuştu', note: '"it would / had" kısaltması', slang: false },
+  "that'll": { expanded: 'that will', meaning: 'o olacak / yetecek', note: '"that will" kısaltması', slang: false },
+  "that'd": { expanded: 'that would / that had', meaning: 'o olurdu', note: '"that would / had" kısaltması', slang: false },
+  "there'll": { expanded: 'there will', meaning: 'olacak', note: '"there will" kısaltması', slang: false },
+  "what're": { expanded: 'what are', meaning: 'neler / ne yapıyorsun', note: '"what are" kısaltması', slang: false },
+  "what'll": { expanded: 'what will', meaning: 'ne olacak', note: '"what will" kısaltması', slang: false },
+  "who'd": { expanded: 'who would / who had', meaning: 'kim yapardı / istemişti', note: '"who would / had" kısaltması', slang: false },
+  "who'll": { expanded: 'who will', meaning: 'kim yapacak', note: '"who will" kısaltması', slang: false },
+  "ma'am": { expanded: 'madam', meaning: 'hanımefendi', note: '"madam" kısaltması', slang: false },
+  "o'clock": { expanded: 'of the clock', meaning: 'saat (tam saatlerde)', note: 'Tam saat ifadesi', slang: false }
 };
 
 globalThis.SAMPLE_SUBTITLE = {

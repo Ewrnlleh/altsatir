@@ -245,7 +245,8 @@ function applyPreparedCues(prepared) {
 
 function syncTurkishMatches() {
   if (state.english && state.turkishRaw?.length) {
-    state.turkishMatches = StudyTools.matchTurkishCues(state.english, state.turkishRaw, state.turkishOffset);
+    const trSource = state.cleanSdh ? StudyTools.cleanCuesSdh(state.turkishRaw, true) : state.turkishRaw;
+    state.turkishMatches = StudyTools.matchTurkishCues(state.english, trSource, state.turkishOffset);
   } else {
     state.turkishMatches = null;
   }
@@ -372,6 +373,7 @@ function attachMediaFile(file) {
   state.mediaUrl = URL.createObjectURL ? URL.createObjectURL(file) : `blob:local/${encodeURIComponent(file.name)}`;
   state.mediaName = file.name;
   state.mediaIsAudio = /\.(mp3|m4a|wav|ogg|aac|flac)$/i.test(file.name) || Boolean(file.type?.startsWith('audio/'));
+  state.mediaCollapsed = false;
   const media = $('study-media');
   media.src = state.mediaUrl;
   media.classList.toggle('is-audio', state.mediaIsAudio);
@@ -393,6 +395,7 @@ function detachMediaFile() {
   state.mediaIsAudio = false;
   state.mediaLoop = false;
   state.mediaAutoPause = false;
+  state.mediaCollapsed = false;
   media.src = '';
   media.removeAttribute?.('src');
   media.load?.();
@@ -423,28 +426,73 @@ async function handleSubtitleFiles(fileList) {
 
   const loading = ++loadVersion;
   try {
-    const pair = subFiles.slice(0, 2);
-    for (const f of pair) {
+    const selectedFiles = subFiles.slice(0, StudyTools.maxShelfItems);
+    for (const f of selectedFiles) {
       if (f.size > StudyTools.limits.fileBytes) throw new Error('Altyazı dosyası çok büyük. En fazla 2 MB destekleniyor.');
     }
-    showLoading('Çift altyazı eşleştiriliyor…');
-    $('upload-message').textContent = 'İngilizce ve Türkçe altyazı algılanıyor…';
+    showLoading('Altyazılar hazırlanıyor…');
+    $('upload-message').textContent = 'Altyazı dilleri algılanıyor…';
     showUploadCharacter('thinking');
     const parsed = [];
-    for (const f of pair) {
+    for (const f of selectedFiles) {
       const cues = parseSubtitles(await SubtitleCodec.read(f));
       if (loading !== loadVersion) return;
       if (!cues.length) throw new Error(`${f.name} dosyasında okunabilir satır bulunamadı.`);
       parsed.push({ name: f.name, cues, lang: StudyTools.detectSubtitleLanguage(cues, f.name) });
     }
-    let en = parsed[0];
-    let tr = parsed[1];
-    if (parsed[0].lang === 'tr' && parsed[1].lang !== 'tr') {
-      en = parsed[1];
-      tr = parsed[0];
-    } else if (parsed[1].lang === 'en' && parsed[0].lang !== 'en') {
-      en = parsed[1];
-      tr = parsed[0];
+    const trFiles = parsed.filter(p => p.lang === 'tr');
+    const enFiles = parsed.filter(p => p.lang === 'en');
+    if (trFiles.length === parsed.length) {
+      throw new Error('Seçilen dosyaların tümü Türkçe görünüyor. Lütfen en az bir İngilizce altyazı seç.');
+    }
+    if (!trFiles.length && enFiles.length >= 2) {
+      const [first, ...extras] = parsed;
+      await loadStudyDataset({
+        name: first.name,
+        enCues: first.cues,
+        trCues: null,
+        trName: '',
+        syntheticTime: false,
+        explicitTr: true
+      }, loading);
+      if (loading !== loadVersion) return;
+      const now = Date.now();
+      for (let idx = 0; idx < extras.length; idx++) {
+        const extra = extras[idx];
+        upsertShelfSession({
+          id: StudyTools.sceneId(extra.name, extra.cues),
+          fileName: extra.name,
+          updatedAt: now - (idx + 1) * 1000,
+          current: 0,
+          currentSource: 0,
+          visited: [],
+          cues: extra.cues,
+          rawCues: extra.cues,
+          turkishRaw: null,
+          turkishFileName: '',
+          turkishOffset: 0,
+          syntheticTime: false,
+          combined: state.combined,
+          bookmarks: [],
+          translations: []
+        });
+      }
+      saveSession();
+      const notice = `${first.name} açıldı; diğer ${extras.length} bölüm Sahne Kitaplığına eklendi.`;
+      $('upload-message').textContent = notice;
+      $('save-status').textContent = notice;
+      return;
+    }
+
+    const pair = parsed.slice(0, 2);
+    let en = pair[0];
+    let tr = pair[1];
+    if (pair[0].lang === 'tr' && pair[1].lang !== 'tr') {
+      en = pair[1];
+      tr = pair[0];
+    } else if (pair[1].lang === 'en' && pair[0].lang !== 'en') {
+      en = pair[1];
+      tr = pair[0];
     }
     await loadStudyDataset({
       name: en.name,
@@ -454,7 +502,23 @@ async function handleSubtitleFiles(fileList) {
       syntheticTime: false,
       explicitTr: true
     }, loading);
-    if (loading === loadVersion) clearPendingTurkish();
+    if (loading === loadVersion) {
+      clearPendingTurkish();
+      if (state.english?.length >= 3 && state.turkishRaw?.length >= 3 && state.turkishOffset === 0) {
+        const baseMatches = (state.turkishMatches || []).filter(Boolean).length;
+        if (baseMatches < state.english.length * 0.35) {
+          const est = StudyTools.estimateTurkishOffset(state.english, state.turkishRaw);
+          if (Math.abs(est.offset) >= 0.5 && est.matchedCount > baseMatches + 1) {
+            state.turkishOffset = est.offset;
+            syncTurkishMatches();
+            renderInlineTranslation(state.current);
+            scheduleSave();
+            const sign = est.offset > 0 ? '+' : '';
+            $('tr-sync-status').textContent = `Zaman kayması otomatik hizalandı: ${sign}${est.offset.toFixed(1)} sn (${est.matchedCount}/${est.totalCount} eşleşme)`;
+          }
+        }
+      }
+    }
   } catch (error) {
     if (loading !== loadVersion) return;
     $('upload-message').textContent = error.message || 'Çift altyazı okunamadı.';
@@ -574,7 +638,7 @@ async function handlePastedText(rawText, rawTitle = '') {
     showLoading('Metin hazırlanıyor…');
     await new Promise(resolve => setTimeout(resolve, 0));
     if (loading !== loadVersion) return;
-    const isSubtitle = text.includes('-->');
+    const isSubtitle = text.includes('-->') || /^\s*\[Script Info\]/im.test(text) || /^\s*Dialogue:\s*\d+,/im.test(text);
     const cues = isSubtitle ? parseSubtitles(text) : StudyTools.parsePlainText(text);
     if (!cues.length) throw new Error('Yapıştırılan metinde okunabilir cümle bulunamadı.');
     const title = rawTitle.trim() || (isSubtitle ? 'Yapıştırılan Altyazı' : 'Yapıştırılan Metin');

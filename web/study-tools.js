@@ -299,7 +299,8 @@ globalThis.StudyTools = {
       turkishFileName: typeof data.turkishFileName === 'string' ? data.turkishFileName.slice(0, 512) : '',
       turkishOffset: Number.isFinite(data.turkishOffset) ? data.turkishOffset : 0,
       syntheticTime: Boolean(data.syntheticTime),
-      combined: data.rawCues ? data.combined !== false : false
+      combined: data.rawCues ? data.combined !== false : false,
+      ...(Number.isInteger(data.currentSource) && data.currentSource >= 0 ? { currentSource: data.currentSource } : {})
     };
   },
   readShelf(storage) {
@@ -333,7 +334,8 @@ globalThis.StudyTools = {
   dictionaryLookup(word) {
     const dict = globalThis.CORE_DICTIONARY;
     if (!word || !(dict instanceof Map) || !dict.size) return null;
-    const w = String(word).toLowerCase().replace(/[’‘`]/g, "'").trim();
+    const raw = String(word).toLowerCase().replace(/[’‘`]/g, "'").trim();
+    const w = raw.endsWith("'s") && raw.length > 3 ? raw.slice(0, -2) : raw.replace(/'+$/, '');
     if (!/^[a-z]+(?:-[a-z]+)?$/.test(w)) return null;
     const candidates = new Set([w]);
     const irregular = globalThis.IRREGULAR_LEMMAS?.[w];
@@ -356,6 +358,9 @@ globalThis.StudyTools = {
       candidates.add(w.slice(0, -2));
       candidates.add(w.slice(0, -1));
       if (w.at(-3) === w.at(-4)) candidates.add(w.slice(0, -3));
+    }
+    if (w.endsWith('ying') && w.length >= 5) {
+      candidates.add(`${w.slice(0, -4)}ie`);
     }
     if (w.endsWith('ing') && w.length > 4) {
       candidates.add(w.slice(0, -3));
@@ -381,7 +386,7 @@ globalThis.StudyTools = {
     }
     for (const key of candidates) {
       const entry = dict.get(key);
-      if (entry) return { term: w, lemma: key, meaning: entry.meaning, level: entry.level };
+      if (entry) return { term: raw, lemma: key, meaning: entry.meaning, level: entry.level };
     }
     return null;
   },
@@ -742,7 +747,9 @@ globalThis.StudyTools = {
     const clean = value => String(value ?? '').replace(/[\t\r\n]+/g, ' ').trim();
     return entries.map(entry => {
       const source = `${clean(entry.fileName)}${Number.isFinite(entry.start) ? ` (${Math.floor(entry.start / 60)}:${String(Math.floor(entry.start % 60)).padStart(2, '0')})` : ''}`;
-      return [clean(entry.term), clean(entry.meaning), clean(entry.sentence), source].join('\t');
+      const note = clean(entry.note);
+      const meaning = note ? `${clean(entry.meaning)} [Not: ${note}]` : clean(entry.meaning);
+      return [clean(entry.term), meaning, clean(entry.sentence), source].join('\t');
     }).join('\n');
   }
 };

@@ -217,7 +217,8 @@ $('open-media-picker').addEventListener('click', () => {
 });
 $('quick-media').addEventListener('click', () => {
   if (state.mediaUrl && !state.syntheticTime) {
-    $('media-stage').classList.toggle('hidden');
+    state.mediaCollapsed = !state.mediaCollapsed;
+    syncMediaStage();
   } else {
     $('study-media-file').click?.();
   }
@@ -290,10 +291,28 @@ $('close-insights-drawer').addEventListener('click', closeDrawers);
 $('close-shortcuts-modal').addEventListener('click', closeDrawers);
 $('drawer-backdrop').addEventListener('click', closeDrawers);
 
-$('vocab-tab-list').addEventListener('click', () => switchVocabTab('list'));
-$('vocab-tab-cards').addEventListener('click', () => switchVocabTab('cards'));
-$('vocab-tab-cloze').addEventListener('click', () => switchVocabTab('cloze'));
-$('vocab-tab-dictation').addEventListener('click', () => switchVocabTab('dictation'));
+const drawerTabEntries = [
+  ['vocab-tab-list', 'list'],
+  ['vocab-tab-cards', 'cards'],
+  ['vocab-tab-cloze', 'cloze'],
+  ['vocab-tab-dictation', 'dictation']
+];
+for (let i = 0; i < drawerTabEntries.length; i++) {
+  const [btnId, tabName] = drawerTabEntries[i];
+  $(btnId).addEventListener('click', () => switchVocabTab(tabName));
+  $(btnId).addEventListener('keydown', event => {
+    let next;
+    if (event.key === 'ArrowRight') next = (i + 1) % drawerTabEntries.length;
+    else if (event.key === 'ArrowLeft') next = (i + drawerTabEntries.length - 1) % drawerTabEntries.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = drawerTabEntries.length - 1;
+    else return;
+    event.preventDefault();
+    const [nextId, nextTab] = drawerTabEntries[next];
+    switchVocabTab(nextTab);
+    $(nextId).focus?.();
+  });
+}
 $('vocabulary-source-filter').addEventListener('change', event => {
   vocabSourceFilter = event.target.value;
   renderVocabulary();
@@ -311,9 +330,13 @@ for (const [id, filter] of [['vocab-filter-all', 'all'], ['vocab-filter-due', 'd
 }
 
 $('export-tsv').addEventListener('click', () => {
-  if (!vocabulary.length) { $('vocabulary-status').textContent = 'İndirmek için önce listene kelime ekle.'; return; }
-  downloadTextFile('altsatir-anki-kelimeler.tsv', StudyTools.exportVocabularyTsv(vocabulary), 'text/tab-separated-values;charset=utf-8');
-  $('vocabulary-status').textContent = 'Anki uyumlu TSV dosyası indirildi.';
+  const scoped = getScopedVocabulary();
+  if (!scoped.length) {
+    $('vocabulary-status').textContent = vocabulary.length ? 'Seçili kapsamda indirilecek kelime yok.' : 'İndirmek için önce listene kelime ekle.';
+    return;
+  }
+  downloadTextFile('altsatir-anki-kelimeler.tsv', StudyTools.exportVocabularyTsv(scoped), 'text/tab-separated-values;charset=utf-8');
+  $('vocabulary-status').textContent = `${scoped.length} kayıt Anki uyumlu TSV olarak indirildi.`;
 });
 
 $('export-json').addEventListener('click', () => {

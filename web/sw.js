@@ -1,4 +1,4 @@
-const CACHE_NAME = 'altsatir-shell-v2';
+const CACHE_NAME = 'altsatir-shell-v3';
 const ASSETS = [
   './',
   './index.html',
@@ -49,7 +49,7 @@ self.addEventListener('fetch', event => {
           caches.open(CACHE_NAME).then(cache => cache.put(request, clone)).catch(() => {});
         }
         return response;
-      }).catch(() => cached || (request.mode === 'navigate' ? caches.match('./index.html') : undefined));
+      }).catch(() => cached || (request.mode === 'navigate' ? caches.match('./index.html') : undefined) || Response.error());
 
       return cached || networkFetch;
     })

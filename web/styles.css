@@ -418,7 +418,7 @@ kbd { display: inline-block; padding: 3px 6px; border: 1px solid var(--line-stro
 .mode-chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
 .media-stage { display: grid; gap: 10px; margin: 0 2px 12px; padding: 12px; border: 2px solid var(--comic-line); border-radius: 16px; background: var(--surface); box-shadow: 4px 4px 0 var(--comic-line); }
 .study-media { width: 100%; max-height: 220px; border-radius: 10px; background: #0e161a; }
-.study-media.is-audio { display: none; }
+.study-media.is-audio { height: 48px; max-height: 48px; background: transparent; }
 .media-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .media-filename { color: var(--muted); font-size: 12px; font-weight: 650; margin-left: auto; overflow-wrap: anywhere; }
 .popover-badge.is-dict { background: var(--surface-teal); color: var(--teal); border: 1px solid var(--teal-border); }

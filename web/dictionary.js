@@ -1122,7 +1122,9 @@ globalThis.CORE_DICTIONARY_RAW = {
     'hurl:fırlatmak', 'hurricane:kasırga', 'hush:sus, sessizlik', 'husk:kabuk',
     'husky:boğuk, iri yarı', 'hustle:koşturmak, dolandırmak', 'hut:kulübe', 'hybrid:melez, hibrit',
     'hydrogen:hidrojen', 'hygiene:hijyen', 'hymn:ilahi', 'hype:abartılı tanıtım',
-    'hyphen:kısa çizgi', 'hypnosis:hipnoz', 'hypothesis:hipotez, varsayım', 'hysteria:histeri'
+    'hyphen:kısa çizgi', 'hypnosis:hipnoz', 'hypothesis:hipotez, varsayım', 'hysteria:histeri',
+    'lately:son zamanlarda', 'shortly:kısa süre içinde, birazdan', 'nearly:neredeyse', 'highly:oldukça, son derece',
+    'closely:yakından, dikkatle', 'deeply:derinden', 'freely:özgürce', 'fairly:oldukça, adilce', 'wed:evlenmek'
   ].join('|'),
 
   B2: [
@@ -2256,7 +2258,8 @@ globalThis.IRREGULAR_LEMMAS = {
   leant: 'lean', leapt: 'leap',
   better: 'good', best: 'good', worse: 'bad', worst: 'bad',
   farther: 'far', farthest: 'far', further: 'far', furthest: 'far',
-  less: 'little', least: 'little', elder: 'old', eldest: 'old'
+  less: 'little', least: 'little', elder: 'old', eldest: 'old',
+  dying: 'die', lying: 'lie', tying: 'tie', vying: 'vie'
 };
 
 globalThis.CORE_DICTIONARY = (() => {

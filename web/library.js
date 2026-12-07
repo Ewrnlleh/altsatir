@@ -122,7 +122,13 @@ function adoptSavedStudy(saved, prepared = null, trOverride = null) {
   state.syntheticTime = Boolean(saved.syntheticTime);
   if (prepared) applyPreparedCues(prepared);
   else rebuildEnglishCues(state.combined);
-  state.current = Math.min(saved.current, state.english.length - 1);
+  if (Number.isInteger(saved.currentSource) && saved.rawCues) {
+    let mapped = state.english.findIndex(cue => cue.sourceIndices.includes(saved.currentSource));
+    if (mapped < 0) mapped = state.english.findIndex(cue => (cue.sourceIndices?.[0] ?? 0) >= saved.currentSource);
+    state.current = mapped >= 0 ? mapped : Math.min(saved.current, state.english.length - 1);
+  } else {
+    state.current = Math.min(saved.current, state.english.length - 1);
+  }
   state.visited = new Set(saved.visited.filter(i => i < state.english.length));
   state.bookmarks = new Set((Array.isArray(saved.bookmarks) ? saved.bookmarks : []).filter(i => Number.isInteger(i) && i >= 0 && i < state.rawCues.length));
 }
@@ -578,6 +584,7 @@ function renderClozeView() {
   const card = el('div', 'cloze-card');
   card.append(el('p', 'flashcard-context', cloze.masked));
   card.append(el('p', 'vocabulary-meaning', `İpucu (Türkçe anlamı): ${entry.meaning}`));
+  if (entry.note) card.append(el('p', 'vocab-note', `Not: ${entry.note}`));
 
   const inputRow = el('form', 'cloze-input-row');
   const input = document.createElement('input');
@@ -1013,6 +1020,10 @@ function switchVocabTab(tab) {
   $('vocab-tab-cards').setAttribute('aria-selected', String(tab === 'cards'));
   $('vocab-tab-cloze').setAttribute('aria-selected', String(tab === 'cloze'));
   $('vocab-tab-dictation').setAttribute('aria-selected', String(tab === 'dictation'));
+  $('vocab-tab-list').tabIndex = tab === 'list' ? 0 : -1;
+  $('vocab-tab-cards').tabIndex = tab === 'cards' ? 0 : -1;
+  $('vocab-tab-cloze').tabIndex = tab === 'cloze' ? 0 : -1;
+  $('vocab-tab-dictation').tabIndex = tab === 'dictation' ? 0 : -1;
 
   $('vocab-list-view').classList.toggle('hidden', tab !== 'list');
   $('flashcard-view').classList.toggle('hidden', tab !== 'cards');

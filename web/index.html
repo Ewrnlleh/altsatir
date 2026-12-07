@@ -177,7 +177,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
               <input id="paste-title" type="text" maxlength="120" placeholder="Örn. Kahve molası" autocomplete="off" />
             </label>
             <label class="paste-body-label">
-              <span>İngilizce metin veya SRT/VTT içeriği</span>
+              <span>İngilizce metin veya SRT/VTT/ASS içeriği</span>
               <textarea id="paste-input" rows="7" placeholder="Metnini veya altyazı içeriğini buraya yapıştır..."></textarea>
             </label>
           </div>
@@ -373,7 +373,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
         <span class="visually-hidden" id="jump-help">Dakika:saniye, saat:dakika:saniye veya #satır numarası yaz.</span>
 
         <section class="media-stage hidden" id="media-stage" aria-label="Sahne medya oynatıcısı">
-          <video id="study-media" class="study-media" playsinline preload="metadata"></video>
+          <video id="study-media" class="study-media" controls playsinline preload="metadata"></video>
           <div class="media-controls">
             <button class="tool-chip" id="media-play-toggle" type="button" title="Aktif repliği oynat / duraklat (P)">▶ Repliği oynat</button>
             <button class="mode-chip" id="media-loop-toggle" type="button" aria-pressed="false" title="Aktif repliği A-B döngüsüne al (L)">↻ Döngü</button>
@@ -442,14 +442,14 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
     </div>
 
     <div class="drawer-tabs" role="tablist" aria-label="Kelime listesi görünümleri">
-      <button class="drawer-tab is-active" id="vocab-tab-list" type="button" role="tab" aria-selected="true">Listem</button>
-      <button class="drawer-tab" id="vocab-tab-cards" type="button" role="tab" aria-selected="false">Kartlar <span class="badge" id="due-count">0</span></button>
-      <button class="drawer-tab" id="vocab-tab-cloze" type="button" role="tab" aria-selected="false">Boşluk</button>
-      <button class="drawer-tab" id="vocab-tab-dictation" type="button" role="tab" aria-selected="false">Dinle ve Yaz</button>
+      <button class="drawer-tab is-active" id="vocab-tab-list" type="button" role="tab" aria-selected="true" aria-controls="vocab-list-view" tabindex="0">Listem</button>
+      <button class="drawer-tab" id="vocab-tab-cards" type="button" role="tab" aria-selected="false" aria-controls="flashcard-view" tabindex="-1">Kartlar <span class="badge" id="due-count">0</span></button>
+      <button class="drawer-tab" id="vocab-tab-cloze" type="button" role="tab" aria-selected="false" aria-controls="cloze-view" tabindex="-1">Boşluk</button>
+      <button class="drawer-tab" id="vocab-tab-dictation" type="button" role="tab" aria-selected="false" aria-controls="dictation-view" tabindex="-1">Dinle ve Yaz</button>
     </div>
 
     <div class="drawer-body">
-      <section id="vocab-list-view">
+      <section id="vocab-list-view" role="tabpanel" aria-labelledby="vocab-tab-list">
         <div class="vocab-toolbar">
           <label class="search-field">
             <span class="visually-hidden">Listemde ara</span>
@@ -481,9 +481,9 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
         <div id="vocabulary-list"></div>
       </section>
 
-      <section id="flashcard-view" class="practice-view hidden"></section>
-      <section id="cloze-view" class="practice-view hidden"></section>
-      <section id="dictation-view" class="practice-view hidden"></section>
+      <section id="flashcard-view" class="practice-view hidden" role="tabpanel" aria-labelledby="vocab-tab-cards"></section>
+      <section id="cloze-view" class="practice-view hidden" role="tabpanel" aria-labelledby="vocab-tab-cloze"></section>
+      <section id="dictation-view" class="practice-view hidden" role="tabpanel" aria-labelledby="vocab-tab-dictation"></section>
     </div>
   </aside>
 

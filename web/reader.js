@@ -66,7 +66,7 @@ function syncStudyOptions() {
   $('quick-recall').setAttribute('aria-pressed', String(state.recallMode));
   $('autospeak-toggle').setAttribute('aria-pressed', String(state.autoSpeak));
   $('quick-autospeak').setAttribute('aria-pressed', String(state.autoSpeak));
-  $('quick-media').setAttribute('aria-pressed', String(Boolean(state.mediaUrl)));
+  $('quick-media').setAttribute('aria-pressed', String(Boolean(state.mediaUrl) && !state.syntheticTime && !state.mediaCollapsed));
   const activeTools = [state.recallMode && 'Kendini dene', state.autoSpeak && 'Oto-oku'].filter(Boolean);
   $('extra-controls-summary').textContent = activeTools.length ? `Diğer araçlar · ${activeTools.join(', ')} açık` : 'Diğer araçlar';
 }
@@ -100,12 +100,33 @@ function toggleBookmark(index) {
 }
 
 function changeSdhCleaning(enabled) {
+  const previous = state.cleanSdh;
   state.cleanSdh = Boolean(enabled);
   readingSettings.cleanSdh = state.cleanSdh;
   saveReadingSettings();
   if (!state.english) return;
   const currentSource = state.english[state.current]?.sourceIndices?.[0] ?? 0;
   const visitedSources = new Set([...state.visited].flatMap(i => state.english[i]?.sourceIndices || []));
+  if (state.rawCues.length > 400 && typeof requestAnimationFrame === 'function') {
+    const raw = state.rawCues;
+    const version = sessionVersion;
+    const loading = loadVersion;
+    const cancelled = () => raw !== state.rawCues || version !== sessionVersion || loading !== loadVersion;
+    $('clean-sdh').disabled = true;
+    $('settings-status').textContent = 'Altyazı efektleri güncelleniyor…';
+    return prepareEnglishCues(raw, state.combined, cancelled).then(prepared => {
+      if (prepared && !cancelled()) finishGrouping(state.combined, currentSource, visitedSources, prepared);
+    }).catch(() => {
+      if (!cancelled()) {
+        state.cleanSdh = previous;
+        readingSettings.cleanSdh = previous;
+        $('clean-sdh').checked = previous;
+        $('settings-status').textContent = 'Altyazı efektleri güncellenemedi. Yeniden deneyebilirsin.';
+      }
+    }).finally(() => {
+      $('clean-sdh').disabled = false;
+    });
+  }
   finishGrouping(state.combined, currentSource, visitedSources, null);
 }
 
@@ -138,7 +159,12 @@ function finishGrouping(enabled, currentSource, visitedSources, prepared) {
   if (prepared) applyPreparedCues(prepared);
   else rebuildEnglishCues(enabled);
   $('settings-status').textContent = '';
-  state.current = Math.max(0, state.english.findIndex(cue => cue.sourceIndices.includes(currentSource)));
+  let nextIndex = state.english.findIndex(cue => cue.sourceIndices.includes(currentSource));
+  if (nextIndex < 0) {
+    nextIndex = state.english.findIndex(cue => (cue.sourceIndices?.[0] ?? 0) >= currentSource);
+    if (nextIndex < 0) nextIndex = Math.max(0, state.english.length - 1);
+  }
+  state.current = Math.max(0, nextIndex);
   state.visited = new Set(state.english.flatMap((cue, index) => cue.sourceIndices.every(i => visitedSources.has(i)) ? [index] : []));
   state.selectedWord = null;
   state.expandedIndex = state.current;
@@ -831,9 +857,10 @@ function startStudy() {
 
 function syncMediaStage() {
   const hasMedia = Boolean(state.mediaUrl) && !state.syntheticTime;
-  $('media-stage').classList.toggle('hidden', !hasMedia);
-  $('quick-media').setAttribute('aria-pressed', String(hasMedia));
-  $('quick-media').textContent = hasMedia ? '🎬 Medya açık' : '🎬 Medya';
+  const showStage = hasMedia && !state.mediaCollapsed;
+  $('media-stage').classList.toggle('hidden', !showStage);
+  $('quick-media').setAttribute('aria-pressed', String(showStage));
+  $('quick-media').textContent = !hasMedia ? '🎬 Medya' : (showStage ? '🎬 Medya açık' : '🎬 Medyayı göster');
   if (!hasMedia) return;
   const media = $('study-media');
   $('media-play-toggle').textContent = media.paused !== false ? '▶ Repliği oynat' : '⏸ Duraklat';
