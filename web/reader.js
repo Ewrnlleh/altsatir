@@ -841,8 +841,28 @@ function jumpToTime(seconds) {
   $('browse-status').textContent = `${fmt(seconds)} için en yakın satır: ${fmt(state.english[state.current].start)}`;
 }
 
+function resumeStudyWithPending() {
+  if (!state.english?.length) return;
+  if (pendingTurkishRaw?.length) {
+    state.turkishRaw = pendingTurkishRaw;
+    state.turkishFileName = pendingTurkishName;
+    state.turkishOffset = 0;
+    clearPendingTurkish();
+    syncTurkishMatches();
+    if (typeof autoAlignTurkishIfNeeded === 'function') autoAlignTurkishIfNeeded();
+    updateInsightsBadge();
+    updateResumeCard();
+    scheduleSave();
+  }
+  startStudy();
+}
+
 function startStudy() {
   if (!state.english?.length) return;
+  state.studying = true;
+  if (state.mediaUrl) {
+    state.mediaBoundSceneId = StudyTools.sceneId(fileName, state.rawCues || state.english);
+  }
   state.expandedIndex = null;
   state.selectedWord = null;
   state.phraseMode = false;

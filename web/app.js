@@ -3,8 +3,8 @@ $('english-file').addEventListener('change', event => handleSubtitleFiles(event.
 $('turkish-file').addEventListener('change', event => handleTurkishFile(event.target.files[0], false));
 $('study-tr-file').addEventListener('change', event => handleTurkishFile(event.target.files[0], true));
 $('clear-turkish').addEventListener('click', clearPendingTurkish);
-$('landing-media-file').addEventListener('change', event => attachMediaFile(event.target.files[0]));
-$('study-media-file').addEventListener('change', event => attachMediaFile(event.target.files[0]));
+$('landing-media-file').addEventListener('change', event => handleMediaInput(event.target.files[0], { fromStudy: false, fromMainCard: false }));
+$('study-media-file').addEventListener('change', event => handleMediaInput(event.target.files[0], { fromStudy: true, fromMainCard: false }));
 $('clear-landing-media').addEventListener('click', detachMediaFile);
 
 const dropZone = $('english-drop');
@@ -31,7 +31,7 @@ mediaDropZone.addEventListener('dragleave', () => mediaDropZone.classList.remove
 mediaDropZone.addEventListener('drop', event => {
   event.preventDefault();
   mediaDropZone.classList.remove('dragging');
-  attachMediaFile(event.dataTransfer.files[0]);
+  handleMediaInput(event.dataTransfer.files[0], { fromStudy: false, fromMainCard: false });
 });
 
 $('tab-upload').addEventListener('click', () => switchSourceTab('tab-upload'));
@@ -56,8 +56,8 @@ for (const tabId of ['tab-upload', 'tab-paste', 'tab-sample']) {
 $('paste-start').addEventListener('click', () => handlePastedText($('paste-input').value, $('paste-title').value));
 $('load-sample').addEventListener('click', () => loadSampleSubtitle($('sample-with-tr').checked));
 
-$('start-button').addEventListener('click', startStudy);
-$('resume-button').addEventListener('click', startStudy);
+$('start-button').addEventListener('click', resumeStudyWithPending);
+$('resume-button').addEventListener('click', resumeStudyWithPending);
 $('cancel-loading').addEventListener('click', () => {
   loadVersion++;
   transcriptRenderVersion++;
@@ -66,7 +66,8 @@ $('cancel-loading').addEventListener('click', () => {
   showUploadCharacter(null);
   $('upload-message').textContent = 'Hazırlama iptal edildi.';
   $('paste-message').textContent = 'Hazırlama iptal edildi.';
-  if (!$('study').classList.contains('hidden')) {
+  if (!$('study').classList.contains('hidden') || state.studying) {
+    state.studying = false;
     document.body.classList.remove('studying');
     $('study').classList.add('hidden');
     updateResumeCard();
@@ -155,6 +156,7 @@ $('jump-form').addEventListener('submit', event => {
 $('new-files').addEventListener('click', () => {
   stopSpeech();
   closeDrawers();
+  state.studying = false;
   document.body.classList.remove('studying');
   updateResumeCard();
   $('study').classList.add('hidden');
@@ -240,8 +242,13 @@ $('study-media').addEventListener('pause', syncMediaStage);
 $('study-media').addEventListener('ended', syncMediaStage);
 $('study-media').addEventListener('error', () => {
   if (!state.mediaUrl) return;
-  $('media-status').textContent = 'Bu medya biçimi tarayıcıda doğrudan oynatılamadı (MP4, WebM veya MP3 önerilir).';
+  const msg = 'Bu medya biçimi tarayıcıda doğrudan oynatılamadı (MP4, WebM veya MP3 önerilir).';
+  $('media-status').textContent = msg;
   $('media-status').classList.remove('hidden');
+  if (!state.studying) {
+    $('upload-message').textContent = msg;
+    showUploadCharacter('error');
+  }
 });
 
 $('toggle-study-tools').addEventListener('click', () => {
@@ -395,6 +402,9 @@ $('forget-session').addEventListener('click', () => {
   episodeAnalysis = null;
   $('transcript').replaceChildren();
   stopSpeech();
+  state.studying = false;
+  if (state.mediaUrl) detachMediaFile({ silent: true });
+  clearPendingTurkish();
   state.translations.clear();
   state.inFlight.clear();
   translationCache.clear();

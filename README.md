@@ -18,8 +18,8 @@ Uygulama HTML, CSS ve JavaScript ile hazırlanmıştır. Derleme, hesap oluştur
 - **Tam Çevrimdışı Deneyim (Çekirdek Sözlük + PWA):**
   - `web/dictionary.js` içinde **8.700+ kelimelik** CEFR seviyeli (`A1–C1`) çevrimdışı EN→TR çekirdek sözlük ve düzensiz/ekli çekim çözümleyici (`knives → knife`, `whispering → whisper`). Tek kelime tıklandığında internet gerekmeden anında (`0 ms`) anlam açılır.
   - `web/manifest.webmanifest`, `web/sw.js` (App Shell Service Worker) ve `web/icons/` altındaki iOS/Android PNG uygulama ikonlarıyla (`180×180`, `192×192`, `512×512`, `maskable`) telefona ve masaüstüne kurulabilir çevrimdışı PWA desteği.
-- **Yerel Video/Ses Senkronu (Shadowing Modu):**
-  - Cihazdaki `.mp4`, `.webm`, `.mkv`, `.mp3`, `.m4a`, `.wav` dosyasını sunucuya yüklemeden (`URL.createObjectURL`) sahneye bağlama; repliğe tıklayınca videoyu o ana sarma, **▶ Repliği oynat (`P`)**, **↻ Döngü (`L`)**, **⏸ Sonda dur** (otomatik duraklatma) ve **⇄ Takip** (otomatik cümle takibi).
+- **Yerel Video/Ses Senkronu ve Gömülü Altyazı Okuma (Shadowing Modu):**
+  - Cihazdaki `.mp4`, `.webm`, `.mkv`, `.mov`, `.mp3`, `.m4a`, `.wav` dosyasını sunucuya yüklemeden (`URL.createObjectURL`) sahneye bağlama; `.mkv`/`.webm` (`SRT`, `ASS/SSA`, `WebVTT`) ve `.mp4`/`.mov` (`tx3g`/`mov_text`, `wvtt`, `stpp`) videolarının içine gömülü İngilizce (ve varsa Türkçe) altyazı kanallarını tarayıcıda parça parça (`Blob.slice`) otomatik ayıklama; repliğe tıklayınca videoyu o ana sarma, **▶ Repliği oynat (`P`)**, **↻ Döngü (`L`)**, **⏸ Sonda dur** (otomatik duraklatma) ve **⇄ Takip** (otomatik cümle takibi).
 - **Akıllı kalıp ve konuşma dili algılama:**
   - `web/idioms.js` içinde 91 deyim, ~100 yaygın dizi/film fiil kalıbı (`phrasal verb`, iyelik zamiri, ayrılabilir zamir ve çekim desteğiyle) ve ~35 günlük konuşma kalıbı.
   - Günlük konuşma kısaltmaları (`gonna`, `wanna`, `gotta`, `dunno`, `kinda` vb.) ve standart kısaltmalar (`I'd`, `won't`, `let's`) için tıklayınca çevrimdışı açılım ve Türkçe anlam.
@@ -107,6 +107,7 @@ altsatir/
     ├── idioms.js            # Deyimler, fiil kalıpları, konuşma kısaltmaları ve örnek sahne
     ├── study-tools.js       # Sözlük/kök bulucu, eşleştirme, oto-senkron, SDH, dikte ve SRS
     ├── subtitle-codec.js    # Altyazı karakter kodlamasını çözümleme
+    ├── media-subtitles.js   # MKV/WebM ve MP4/MOV içinden parça parça gömülü altyazı ayıklama
     ├── session.js           # Çalışma durumu, Sahne Rafı saklama ve çeviri kuyruğu
     ├── subtitles.js         # SRT/VTT/ASS ayrıştırma, çift dosya algılama ve medya bağlama
     ├── reader.js            # Çalışma ekranı, medya senkronu, cümle ve kelime etkileşimleri
@@ -126,6 +127,7 @@ node --check web/dictionary.js
 node --check web/idioms.js
 node --check web/study-tools.js
 node --check web/subtitle-codec.js
+node --check web/media-subtitles.js
 node --check web/session.js
 node --check web/subtitles.js
 node --check web/reader.js

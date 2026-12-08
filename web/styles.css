@@ -216,8 +216,10 @@ button, a, input, select, textarea, summary { -webkit-tap-highlight-color: trans
 .upload-copy { display: grid; gap: 4px; min-width: 0; font-size: 14px; }
 .upload-copy span { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 .upload-plus { margin-left: auto; color: var(--accent); font-size: 24px; }
+.upload-card.ready .upload-plus { display: none; }
+.upload-card-wrap .upload-card.ready { padding-right: 58px; }
 .clear-tr-button, .drawer-close, .word-close { min-width: 44px; min-height: 44px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--ink); font-size: 24px; }
-.clear-tr-button { position: absolute; top: 4px; right: 4px; }
+.clear-tr-button { position: absolute; top: 50%; right: 10px; transform: translateY(-50%); }
 summary { min-height: 44px; padding: 11px 0; color: var(--accent); cursor: pointer; font-size: 13px; font-weight: 700; }
 .optional-upload summary span { color: var(--muted); font-weight: 400; }
 .optional-help { margin-bottom: 10px; }

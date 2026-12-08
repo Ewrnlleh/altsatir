@@ -65,6 +65,9 @@ function openShelfScene(id) {
   const item = sceneShelf.find(entry => entry.id === id);
   if (!item) return;
   if (state.english?.length) saveSession();
+  if (state.mediaUrl && (typeof sameMediaStem !== 'function' || !sameMediaStem(state.mediaName, item.fileName))) {
+    detachMediaFile({ silent: true });
+  }
   const raw = item.rawCues || item.cues;
   const version = ++loadVersion;
   const combine = item.rawCues ? item.combined !== false : false;

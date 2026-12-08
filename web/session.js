@@ -67,7 +67,9 @@ const state = {
   mediaLoop: false,
   mediaAutoPause: false,
   mediaFollow: true,
-  mediaCollapsed: false
+  mediaCollapsed: false,
+  studying: false,
+  mediaBoundSceneId: ''
 };
 
 let wordTranslationTimer = null;

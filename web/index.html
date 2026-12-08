@@ -27,6 +27,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
   <script defer src="./idioms.js"></script>
   <script defer src="./study-tools.js"></script>
   <script defer src="./subtitle-codec.js"></script>
+  <script defer src="./media-subtitles.js"></script>
   <script defer src="./session.js"></script>
   <script defer src="./subtitles.js"></script>
   <script defer src="./reader.js"></script>
@@ -126,20 +127,20 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
             <div>
               <h2>Altyazını seç</h2>
             </div>
-            <p>SRT, VTT veya ASS · Çift dosya sürükleyebilirsin</p>
+            <p>SRT, VTT, ASS veya gömülü altyazılı MP4/MKV</p>
           </div>
           <div class="upload-grid">
             <label class="upload-card" id="english-drop" for="english-file">
-              <input id="english-file" type="file" multiple accept=".srt,.vtt,.ass,.ssa,text/plain,text/vtt" />
+              <input id="english-file" type="file" multiple accept=".srt,.vtt,.ass,.ssa,.mp4,.mkv,.webm,.mov,video/mp4,video/webm,video/x-matroska,video/quicktime,text/plain,text/vtt" />
               <span class="upload-icon" aria-hidden="true">EN</span>
               <span class="upload-copy">
-                <strong>İngilizce altyazı (veya EN + TR birlikte)</strong>
+                <strong>İngilizce altyazı veya gömülü altyazılı video</strong>
                 <span id="english-name">Dosya seç ya da buraya sürükle</span>
               </span>
               <span class="upload-plus" aria-hidden="true">+</span>
             </label>
 
-            <details class="optional-upload">
+            <details class="optional-upload" id="landing-tr-details">
               <summary>Türkçe altyazı ekle <span>İsteğe bağlı</span></summary>
               <p class="optional-help">İngilizce dosyayla birlikte sürükleyebilir, öncesinde veya çalışma sırasında ekleyebilirsin.</p>
               <div class="upload-card-wrap">
@@ -158,7 +159,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
 
             <details class="optional-upload" id="landing-media-details">
               <summary>Video veya ses dosyası bağla <span>Shadowing · İsteğe bağlı</span></summary>
-              <p class="optional-help">Cihazındaki .mp4, .mkv, .webm veya .mp3 dosyasıyla gerçek oyuncu sesinden çalış; sunucuya yüklenmez.</p>
+              <p class="optional-help">Cihazındaki .mp4, .mkv, .webm veya .mp3 dosyasıyla gerçek oyuncu sesinden çalış; gömülü altyazı varsa otomatik okunur, sunucuya yüklenmez.</p>
               <div class="upload-card-wrap">
                 <label class="upload-card upload-card-secondary" id="media-drop" for="landing-media-file">
                   <input id="landing-media-file" type="file" accept="video/*,audio/*,.mkv,.mp4,.webm,.mp3,.m4a,.wav,.ogg" />

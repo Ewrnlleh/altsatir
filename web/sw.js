@@ -1,4 +1,4 @@
-const CACHE_NAME = 'altsatir-shell-v4';
+const CACHE_NAME = 'altsatir-shell-v5';
 const ASSETS = [
   './',
   './index.html',
@@ -13,6 +13,7 @@ const ASSETS = [
   './idioms.js',
   './study-tools.js',
   './subtitle-codec.js',
+  './media-subtitles.js',
   './session.js',
   './subtitles.js',
   './reader.js',

@@ -15,7 +15,7 @@ function app(initialStorage = {}) {
     window: { addEventListener() {} }, localStorage: {
       getItem(key) { return storage.get(key) || null; }, setItem(key, value) { storage.set(key, value); }, removeItem(key) { storage.delete(key); }
     } });
-  for (const file of ['dictionary.js', 'idioms.js', 'study-tools.js', 'subtitle-codec.js', 'session.js', 'subtitles.js', 'reader.js', 'library.js', 'app.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'web', file), 'utf8'), context);
+  for (const file of ['dictionary.js', 'idioms.js', 'study-tools.js', 'subtitle-codec.js', 'media-subtitles.js', 'session.js', 'subtitles.js', 'reader.js', 'library.js', 'app.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'web', file), 'utf8'), context);
   return context;
 }
 test('panel yüksekliği değişince cümle konumu korunur; bilinçli ilerleme engellenmez', () => {
@@ -1174,4 +1174,327 @@ test('Mobil PWA ve yeni ikon seti: SVG, PNG boyutları, manifest, HTML meta ve m
   `, c);
   assert.equal(c.mobileLeft, 10);
   assert.ok(c.mobileTop + 180 <= 700 - 86, `mobil kart alt çubuğun üstünde kalmalı (top=${c.mobileTop})`);
+});
+
+// --- Gömülü video altyazı ayıklama ve ilk sayfa yükleme düzeltmeleri ---
+function concatBytes(...parts) {
+  const total = parts.reduce((sum, p) => sum + p.length, 0);
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (const p of parts) { out.set(p, off); off += p.length; }
+  return out;
+}
+function ebmlIdBytes(id) {
+  if (id <= 0xff) return Uint8Array.from([id]);
+  if (id <= 0xffff) return Uint8Array.from([(id >> 8) & 0xff, id & 0xff]);
+  if (id <= 0xffffff) return Uint8Array.from([(id >> 16) & 0xff, (id >> 8) & 0xff, id & 0xff]);
+  return Uint8Array.from([(id >>> 24) & 0xff, (id >> 16) & 0xff, (id >> 8) & 0xff, id & 0xff]);
+}
+function ebmlSizeBytes(size) {
+  if (size < 0x7f) return Uint8Array.from([0x80 | size]);
+  if (size < 0x3fff) return Uint8Array.from([0x40 | (size >> 8), size & 0xff]);
+  if (size < 0x1fffff) return Uint8Array.from([0x20 | (size >> 16), (size >> 8) & 0xff, size & 0xff]);
+  return Uint8Array.from([0x10 | (size >> 24), (size >> 16) & 0xff, (size >> 8) & 0xff, size & 0xff]);
+}
+function ebmlElem(id, payload) {
+  return concatBytes(ebmlIdBytes(id), ebmlSizeBytes(payload.length), payload);
+}
+function ebmlUint(id, value) {
+  const bytes = [];
+  let v = value;
+  do { bytes.unshift(v & 0xff); v = Math.floor(v / 256); } while (v > 0);
+  return ebmlElem(id, Uint8Array.from(bytes));
+}
+function ebmlStr(id, text) {
+  return ebmlElem(id, new TextEncoder().encode(text));
+}
+function mkvBlockBytes(trackNum, relMs, text) {
+  const textBytes = new TextEncoder().encode(text);
+  const rel = relMs < 0 ? 0x10000 + relMs : relMs;
+  const hdr = Uint8Array.from([0x80 | trackNum, (rel >> 8) & 0xff, rel & 0xff, 0x00]);
+  return concatBytes(hdr, textBytes);
+}
+function makeSliceOnlyFile(name, type, bytes) {
+  return {
+    name,
+    type,
+    size: bytes.length,
+    slice(start = 0, end = bytes.length) {
+      const sub = bytes.slice(start, end);
+      return { arrayBuffer: async () => sub.buffer.slice(sub.byteOffset, sub.byteOffset + sub.byteLength) };
+    }
+  };
+}
+function mp4Box(type, payload) {
+  const out = new Uint8Array(8 + payload.length);
+  const dv = new DataView(out.buffer);
+  dv.setUint32(0, out.length);
+  for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
+  out.set(payload, 8);
+  return out;
+}
+function mp4FullBox(type, version, flags, payload) {
+  const hdr = new Uint8Array(4 + payload.length);
+  hdr[0] = version;
+  hdr[1] = (flags >> 16) & 0xff;
+  hdr[2] = (flags >> 8) & 0xff;
+  hdr[3] = flags & 0xff;
+  hdr.set(payload, 4);
+  return mp4Box(type, hdr);
+}
+function packIso639(code) {
+  return (((code.charCodeAt(0) - 0x60) & 0x1f) << 10) | (((code.charCodeAt(1) - 0x60) & 0x1f) << 5) | ((code.charCodeAt(2) - 0x60) & 0x1f);
+}
+
+test('Gömülü MKV altyazıları (SRT + 9 sütunlu ASS, forced eleme, katman tekilleştirme) parça parça ayıklanır ve medyayla başlar', async () => {
+  const c = withDom(app());
+  vm.runInContext(`
+    globalThis.URL = { createObjectURL: () => 'blob:mkv-episode', revokeObjectURL() {} };
+  `, c);
+
+  const assHeader = '[Script Info]\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n';
+  const trackEntries = concatBytes(
+    ebmlElem(0xae, concatBytes(ebmlUint(0xd7, 1), ebmlUint(0x83, 1), ebmlStr(0x86, 'V_MPEG4/ISO/AVC'))),
+    ebmlElem(0xae, concatBytes(ebmlUint(0xd7, 2), ebmlUint(0x83, 0x11), ebmlStr(0x86, 'S_TEXT/UTF8'), ebmlStr(0x22b59c, 'eng'), ebmlStr(0x536e, 'English [Forced]'), ebmlUint(0x55aa, 1))),
+    ebmlElem(0xae, concatBytes(ebmlUint(0xd7, 3), ebmlUint(0x83, 0x11), ebmlStr(0x86, 'S_TEXT/UTF8'), ebmlStr(0x22b59c, 'eng'), ebmlStr(0x536e, 'English'), ebmlUint(0x88, 1))),
+    ebmlElem(0xae, concatBytes(ebmlUint(0xd7, 4), ebmlUint(0x83, 0x11), ebmlStr(0x86, 'S_TEXT/ASS'), ebmlStr(0x22b59c, 'eng'), ebmlStr(0x536e, 'Türkçe'), ebmlElem(0x63a2, new TextEncoder().encode(assHeader))))
+  );
+
+  const dummyVideoFrame = concatBytes(Uint8Array.from([0x81, 0x00, 0x00, 0x80]), new Uint8Array(256).fill(0xab));
+  const clusterPayload = concatBytes(
+    ebmlUint(0xe7, 1000),
+    ebmlElem(0xa3, dummyVideoFrame),
+    ebmlElem(0xa0, concatBytes(ebmlElem(0xa1, mkvBlockBytes(2, 0, 'SIGN: EXIT')), ebmlUint(0x9b, 1500))),
+    ebmlElem(0xa0, concatBytes(ebmlElem(0xa1, mkvBlockBytes(3, 500, 'What are you doing here?')), ebmlUint(0x9b, 2000))),
+    ebmlElem(0xa0, concatBytes(ebmlElem(0xa1, mkvBlockBytes(3, 3500, 'We should leave before they arrive.')), ebmlUint(0x9b, 2500))),
+    ebmlElem(0xa0, concatBytes(ebmlElem(0xa1, mkvBlockBytes(4, 500, '0,0,Default,,0,0,0,,{\\i1}Burada ne yapıyorsun?{\\i0}')), ebmlUint(0x9b, 2000))),
+    ebmlElem(0xa0, concatBytes(ebmlElem(0xa1, mkvBlockBytes(4, 500, '1,1,Default,,0,0,0,,{\\bord2}Burada ne yapıyorsun?')), ebmlUint(0x9b, 2000))),
+    ebmlElem(0xa0, concatBytes(ebmlElem(0xa1, mkvBlockBytes(4, 2600, '2,0,Default,,0,0,0,,{\\p1}m 0 0 l 10 10{\\p0}')), ebmlUint(0x9b, 500))),
+    ebmlElem(0xa0, concatBytes(ebmlElem(0xa1, mkvBlockBytes(4, 3500, '3,0,Default,,0,0,0,,Onlar gelmeden\\Ngitmeliyiz.')), ebmlUint(0x9b, 2500)))
+  );
+
+  const segmentPayload = concatBytes(
+    ebmlElem(0x1549a966, ebmlUint(0x2ad7b1, 1000000)),
+    ebmlElem(0x1654ae6b, trackEntries),
+    ebmlElem(0x1f43b675, clusterPayload)
+  );
+  const mkvBytes = concatBytes(ebmlElem(0x1a45dfa3, ebmlUint(0x4286, 1)), ebmlElem(0x18538067, segmentPayload));
+  c.mkvFile = makeSliceOnlyFile('S01E01.mkv', 'video/x-matroska', mkvBytes);
+
+  await vm.runInContext('handleSubtitleFiles([mkvFile])', c);
+  assert.equal(vm.runInContext('fileName', c), 'S01E01.mkv');
+  assert.equal(vm.runInContext('state.mediaUrl', c), 'blob:mkv-episode');
+  assert.equal(vm.runInContext('state.studying', c), true);
+  assert.equal(vm.runInContext('state.english.length', c), 2);
+  assert.equal(vm.runInContext('state.english[0].text', c), 'What are you doing here?');
+  assert.equal(vm.runInContext('state.english[0].start', c), 1.5);
+  assert.equal(vm.runInContext('state.english[0].end', c), 3.5);
+  assert.equal(vm.runInContext('state.turkishRaw.length', c), 2);
+  assert.equal(vm.runInContext('state.turkishMatches[0]', c), 'Burada ne yapıyorsun?');
+  assert.equal(vm.runInContext('state.turkishMatches[1]', c), 'Onlar gelmeden gitmeliyiz.');
+});
+
+test('Gömülü MP4 altyazıları (mdat önde, moov sonda; tx3g boş aralıklı + wvtt) doğru zamanlarla ayıklanır', async () => {
+  const c = withDom(app());
+  vm.runInContext(`
+    globalThis.URL = { createObjectURL: () => 'blob:mp4-episode', revokeObjectURL() {} };
+  `, c);
+
+  const tx3gSample = text => {
+    const t = new TextEncoder().encode(text);
+    const styl = text ? mp4Box('styl', new Uint8Array([0, 0])) : new Uint8Array(0);
+    const out = new Uint8Array(2 + t.length + styl.length);
+    out[0] = (t.length >> 8) & 0xff;
+    out[1] = t.length & 0xff;
+    out.set(t, 2);
+    out.set(styl, 2 + t.length);
+    return out;
+  };
+  const wvttCueSample = text => text ? mp4Box('vttc', mp4Box('payl', new TextEncoder().encode(text))) : mp4Box('vtte', new Uint8Array(0));
+
+  const enSamples = [tx3gSample(''), tx3gSample('I think we can make it.'), tx3gSample(''), tx3gSample('Just hold on a second.')];
+  const enDurs = [2000, 3000, 1000, 2500];
+  const trSamples = [wvttCueSample(''), wvttCueSample('Bunu başarabiliriz bence.'), wvttCueSample(''), wvttCueSample('Sadece bir saniye bekle.')];
+  const trDurs = [2000, 3000, 1000, 2500];
+
+  const ftyp = mp4Box('ftyp', new TextEncoder().encode('isom\0\0\0\0isom'));
+  const mdatPayload = concatBytes(...enSamples, ...trSamples);
+  const mdat = mp4Box('mdat', mdatPayload);
+  const mdatDataOffset = ftyp.length + 8;
+
+  const enChunkOffset = mdatDataOffset;
+  const trChunkOffset = mdatDataOffset + enSamples.reduce((s, b) => s + b.length, 0);
+
+  const buildMp4SubTrak = (codec, lang, sampleBufs, durs, chunkOff) => {
+    const mdhdPayload = new Uint8Array(20);
+    const mdhdDv = new DataView(mdhdPayload.buffer);
+    mdhdDv.setUint32(8, 1000);
+    mdhdDv.setUint16(16, packIso639(lang));
+    const mdhd = mp4FullBox('mdhd', 0, 0, mdhdPayload);
+
+    const hdlrPayload = new Uint8Array(20);
+    for (let i = 0; i < 4; i++) hdlrPayload[4 + i] = 'sbtl'.charCodeAt(i);
+    const hdlr = mp4FullBox('hdlr', 0, 0, hdlrPayload);
+
+    const stsdEntry = mp4Box(codec, new Uint8Array(8));
+    const stsdPayload = new Uint8Array(4 + stsdEntry.length);
+    new DataView(stsdPayload.buffer).setUint32(0, 1);
+    stsdPayload.set(stsdEntry, 4);
+    const stsd = mp4FullBox('stsd', 0, 0, stsdPayload);
+
+    const sttsPayload = new Uint8Array(4 + durs.length * 8);
+    const sttsDv = new DataView(sttsPayload.buffer);
+    sttsDv.setUint32(0, durs.length);
+    durs.forEach((d, i) => { sttsDv.setUint32(4 + i * 8, 1); sttsDv.setUint32(8 + i * 8, d); });
+    const stts = mp4FullBox('stts', 0, 0, sttsPayload);
+
+    const stscPayload = new Uint8Array(16);
+    const stscDv = new DataView(stscPayload.buffer);
+    stscDv.setUint32(0, 1);
+    stscDv.setUint32(4, 1);
+    stscDv.setUint32(8, sampleBufs.length);
+    stscDv.setUint32(12, 1);
+    const stsc = mp4FullBox('stsc', 0, 0, stscPayload);
+
+    const stszPayload = new Uint8Array(8 + sampleBufs.length * 4);
+    const stszDv = new DataView(stszPayload.buffer);
+    stszDv.setUint32(0, 0);
+    stszDv.setUint32(4, sampleBufs.length);
+    sampleBufs.forEach((b, i) => stszDv.setUint32(8 + i * 4, b.length));
+    const stsz = mp4FullBox('stsz', 0, 0, stszPayload);
+
+    const stcoPayload = new Uint8Array(8);
+    const stcoDv = new DataView(stcoPayload.buffer);
+    stcoDv.setUint32(0, 1);
+    stcoDv.setUint32(4, chunkOff);
+    const stco = mp4FullBox('stco', 0, 0, stcoPayload);
+
+    const stbl = mp4Box('stbl', concatBytes(stsd, stts, stsc, stsz, stco));
+    const minf = mp4Box('minf', stbl);
+    return mp4Box('trak', mp4Box('mdia', concatBytes(mdhd, hdlr, minf)));
+  };
+
+  const mvhdPayload = new Uint8Array(16);
+  new DataView(mvhdPayload.buffer).setUint32(8, 1000);
+  const moov = mp4Box('moov', concatBytes(
+    mp4FullBox('mvhd', 0, 0, mvhdPayload),
+    buildMp4SubTrak('tx3g', 'eng', enSamples, enDurs, enChunkOffset),
+    buildMp4SubTrak('wvtt', 'tur', trSamples, trDurs, trChunkOffset)
+  ));
+  const mp4Bytes = concatBytes(ftyp, mdat, moov);
+  c.mp4File = makeSliceOnlyFile('movie.mp4', 'video/mp4', mp4Bytes);
+
+  await vm.runInContext('handleMediaInput(mp4File, { fromStudy: false, fromMainCard: false })', c);
+  assert.equal(vm.runInContext('fileName', c), 'movie.mp4');
+  assert.equal(vm.runInContext('state.mediaUrl', c), 'blob:mp4-episode');
+  assert.equal(vm.runInContext('state.english.length', c), 2);
+  assert.equal(vm.runInContext('state.english[0].start', c), 2);
+  assert.equal(vm.runInContext('state.english[0].end', c), 5);
+  assert.equal(vm.runInContext('state.english[0].text', c), 'I think we can make it.');
+  assert.equal(vm.runInContext('state.english[1].start', c), 6);
+  assert.equal(vm.runInContext('state.english[1].end', c), 8.5);
+  assert.equal(vm.runInContext('state.turkishMatches[0]', c), 'Bunu başarabiliriz bence.');
+  assert.equal(vm.runInContext('state.turkishMatches[1]', c), 'Sadece bir saniye bekle.');
+});
+
+test('Altyazısız MP4 ve PGS görüntü altyazılı MKV medyayı bağlayıp ilk sayfada net yönlendirme mesajı verir', async () => {
+  const c = withDom(app());
+  vm.runInContext(`
+    globalThis.URL = { createObjectURL: () => 'blob:no-sub', revokeObjectURL() {} };
+  `, c);
+
+  // 1) Subtitle-less MP4
+  const ftyp = mp4Box('ftyp', new TextEncoder().encode('isom\0\0\0\0isom'));
+  const mvhdPayload = new Uint8Array(16);
+  new DataView(mvhdPayload.buffer).setUint32(8, 1000);
+  const moov = mp4Box('moov', mp4FullBox('mvhd', 0, 0, mvhdPayload));
+  c.plainMp4 = makeSliceOnlyFile('no-subs.mp4', 'video/mp4', concatBytes(ftyp, moov));
+
+  await vm.runInContext('handleMediaInput(plainMp4, { fromStudy: false, fromMainCard: false })', c);
+  assert.equal(vm.runInContext('state.mediaUrl', c), 'blob:no-sub');
+  assert.equal(vm.runInContext('state.english', c), null);
+  assert.match(vm.runInContext('$("upload-message").textContent', c), /gömülü altyazı bulunamadı/i);
+
+  // 2) Bitmap-only PGS MKV
+  const pgsTracks = ebmlElem(0xae, concatBytes(ebmlUint(0xd7, 2), ebmlUint(0x83, 0x11), ebmlStr(0x86, 'S_HDMV/PGS'), ebmlStr(0x22b59c, 'eng')));
+  const pgsMkv = concatBytes(
+    ebmlElem(0x1a45dfa3, ebmlUint(0x4286, 1)),
+    ebmlElem(0x18538067, ebmlElem(0x1654ae6b, pgsTracks))
+  );
+  c.pgsFile = makeSliceOnlyFile('bluray.mkv', 'video/x-matroska', pgsMkv);
+
+  await vm.runInContext('handleMediaInput(pgsFile, { fromStudy: false, fromMainCard: true })', c);
+  assert.equal(vm.runInContext('state.mediaName', c), 'bluray.mkv');
+  assert.match(vm.runInContext('$("upload-message").textContent', c), /PGS\/VobSub/i);
+});
+
+test('İlk sayfa 5 yükleme düzeltmesi: medya hataları, bekleyen TR ile devam, sahne değişiminde medya ayrımı, tekil TR uyarısı ve CSS/PWA', async () => {
+  const c = withDom(app());
+  vm.runInContext(`
+    globalThis.URL = { createObjectURL: () => 'blob:first-page', revokeObjectURL() {} };
+  `, c);
+
+  // Fix 1: Invalid media and codec error surface on #upload-message on landing
+  vm.runInContext('attachMediaFile({ name: "notes.pdf", type: "application/pdf" });', c);
+  assert.match(vm.runInContext('$("upload-message").textContent', c), /MP4, WebM, MKV/);
+
+  vm.runInContext('attachMediaFile({ name: "podcast.mp3", type: "audio/mpeg" });', c);
+  assert.match(vm.runInContext('$("upload-message").textContent', c), /bağlandı/i);
+  assert.equal(vm.runInContext('$("landing-media-details").open', c), true);
+
+  vm.runInContext('$("study-media").listeners.error();', c);
+  assert.match(vm.runInContext('$("upload-message").textContent', c), /doğrudan oynatılamadı/i);
+
+  // Fix 3 (part A): Media staged on landing is preserved when English subtitle is picked next
+  const enSrt1 = '1\n00:00:01,000 --> 00:00:03,000\nWhat are you doing right now?\n';
+  const trSrt1 = '1\n00:00:01,000 --> 00:00:03,000\nŞu an ne yapıyorsun, her şey yolunda mı?\n';
+  c.enF1 = { name: 'ep1.srt', size: enSrt1.length, arrayBuffer: async () => new TextEncoder().encode(enSrt1).buffer };
+  c.trF1 = { name: 'ep1.tr.srt', size: trSrt1.length, arrayBuffer: async () => new TextEncoder().encode(trSrt1).buffer };
+  await vm.runInContext('handleFile(enF1);', c);
+  assert.equal(vm.runInContext('state.mediaUrl', c), 'blob:first-page');
+  assert.ok(vm.runInContext('state.mediaBoundSceneId.length > 0', c));
+
+  // Fix 2: Return to landing, add Turkish subtitle, click resume/start -> Turkish is applied to active session
+  vm.runInContext('$("new-files").listeners.click();', c);
+  assert.equal(vm.runInContext('state.studying', c), false);
+  await vm.runInContext('handleTurkishFile(trF1, false);', c);
+  assert.ok(vm.runInContext('pendingTurkishRaw && pendingTurkishRaw.length === 1', c));
+  vm.runInContext('$("resume-button").listeners.click();', c);
+  assert.equal(vm.runInContext('state.turkishFileName', c), 'ep1.tr.srt');
+  assert.equal(vm.runInContext('state.turkishMatches[0]', c), 'Şu an ne yapıyorsun, her şey yolunda mı?');
+  assert.equal(vm.runInContext('pendingTurkishRaw', c), null);
+
+  // Fix 4: Single Turkish SRT uploaded into English box is NOT loaded as English; staged as Turkish with warning
+  const trOnly = '1\n00:00:01,000 --> 00:00:03,000\nBugün hava çok güzel ama biraz rüzgar var.\n';
+  c.trOnlyFile = { name: 'yanlis_dosya.srt', size: trOnly.length, arrayBuffer: async () => new TextEncoder().encode(trOnly).buffer };
+  vm.runInContext('$("new-files").listeners.click();', c);
+  await vm.runInContext('handleFile(trOnlyFile);', c);
+  assert.equal(vm.runInContext('fileName', c), 'ep1.srt');
+  assert.equal(vm.runInContext('pendingTurkishName', c), 'yanlis_dosya.srt');
+  assert.equal(vm.runInContext('$("landing-tr-details").open', c), true);
+  assert.match(vm.runInContext('$("upload-message").textContent', c), /Türkçe görünüyor/);
+
+  // Fix 3 (part B): Switching to sample, paste, another episode or forget-session detaches stale media
+  vm.runInContext('loadSampleSubtitle(true);', c);
+  assert.equal(vm.runInContext('state.mediaUrl', c), '');
+
+  vm.runInContext('attachMediaFile({ name: "ep1.mp4", type: "video/mp4" });', c);
+  assert.equal(vm.runInContext('state.mediaUrl', c), 'blob:first-page');
+  await vm.runInContext('handlePastedText("Hello there. How are you doing?", "Pasted");', c);
+  assert.equal(vm.runInContext('state.mediaUrl', c), '');
+
+  vm.runInContext('attachMediaFile({ name: "ep1.mp4", type: "video/mp4" });', c);
+  vm.runInContext('$("forget-session").listeners.click();', c);
+  assert.equal(vm.runInContext('state.mediaUrl', c), '');
+  assert.equal(vm.runInContext('pendingTurkishRaw', c), null);
+
+  // Fix 5 & PWA asset wiring checks
+  const css = fs.readFileSync(path.join(__dirname, '..', 'web', 'styles.css'), 'utf8');
+  assert.match(css, /\.upload-card\.ready\s+\.upload-plus\s*\{\s*display:\s*none;/);
+  assert.match(css, /\.upload-card-wrap\s+\.upload-card\.ready\s*\{\s*padding-right:\s*58px;/);
+  const sw = fs.readFileSync(path.join(__dirname, '..', 'web', 'sw.js'), 'utf8');
+  assert.match(sw, /media-subtitles\.js/);
+  const html = fs.readFileSync(path.join(__dirname, '..', 'web', 'index.html'), 'utf8');
+  assert.match(html, /src="\.\/media-subtitles\.js"/);
+  assert.match(html, /id="english-file"[^>]*\.mkv/);
 });
