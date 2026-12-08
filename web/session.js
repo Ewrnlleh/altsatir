@@ -68,6 +68,8 @@ const state = {
   mediaAutoPause: false,
   mediaFollow: true,
   mediaCollapsed: false,
+  mediaExpanded: false,
+  mediaPseudoFullscreen: false,
   studying: false,
   mediaBoundSceneId: ''
 };
@@ -117,6 +119,10 @@ let speechVersion = 0;
 let isSpeaking = false;
 let activeUtterance = null;
 let mediaAutoAdvancing = false;
+let programmaticMediaSeek = false;
+let programmaticSeekTimer = null;
+let renderedMediaCaptionKey = '';
+let nativeVideoTextTrack = null;
 
 const translationCacheKey = 'altsatir-translations-v1';
 const translationCache = new Map();

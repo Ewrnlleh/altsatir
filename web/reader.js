@@ -64,6 +64,7 @@ function syncStudyOptions() {
   $('idiom-count').textContent = state.english ? state.english.filter(hasPattern).length : 0;
   $('recall-toggle').setAttribute('aria-pressed', String(state.recallMode));
   $('quick-recall').setAttribute('aria-pressed', String(state.recallMode));
+  $('media-recall-toggle')?.setAttribute('aria-pressed', String(state.recallMode));
   $('autospeak-toggle').setAttribute('aria-pressed', String(state.autoSpeak));
   $('quick-autospeak').setAttribute('aria-pressed', String(state.autoSpeak));
   $('quick-media').setAttribute('aria-pressed', String(Boolean(state.mediaUrl) && !state.syntheticTime && !state.mediaCollapsed));
@@ -209,7 +210,9 @@ function preserveSentencePosition(index, update) {
 }
 
 function renderInlineTranslation(index) {
-  return preserveSentencePosition(state.current, () => updateInlineTranslation(index));
+  const result = preserveSentencePosition(state.current, () => updateInlineTranslation(index));
+  if (index === state.current) renderMediaCaption();
+  return result;
 }
 
 function updateInlineTranslation(index) {
@@ -343,6 +346,7 @@ function updateSelectedLine(index, scroll = true, fromUserNav = false) {
   if (state.mediaUrl && !state.syntheticTime && !mediaAutoAdvancing) {
     seekMediaToCue(index);
   }
+  renderMediaCaption();
   if (fromUserNav && state.autoSpeak) speak();
 }
 
@@ -359,6 +363,7 @@ function updateWordSelection() {
   $('current-phrase').setAttribute('aria-pressed', String(state.phraseMode));
   $('current-phrase').textContent = state.phraseMode ? 'Seçimi bitir' : 'İfade seç';
   $('transcript').querySelectorAll('.subtitle-word[aria-pressed="true"]').forEach(button => button.setAttribute('aria-pressed', 'false'));
+  $('media-caption-en')?.querySelectorAll?.('.subtitle-word[aria-pressed="true"]').forEach(button => button.setAttribute('aria-pressed', 'false'));
   $('transcript').querySelectorAll('.phrase-select.is-active').forEach(button => {
     button.classList.remove('is-active');
     button.textContent = 'İfade seç';
@@ -381,6 +386,12 @@ function updateWordSelection() {
   const row = $('transcript').querySelector(`[data-index="${selected.index}"]`);
   if (row) {
     row.querySelectorAll('.subtitle-word').forEach(button => {
+      const offset = Number(button.dataset.offset);
+      if (offset >= selected.startOffset && offset <= selected.endOffset) button.setAttribute('aria-pressed', 'true');
+    });
+  }
+  if (selected.index === state.current) {
+    $('media-caption-en')?.querySelectorAll?.('.subtitle-word').forEach(button => {
       const offset = Number(button.dataset.offset);
       if (offset >= selected.startOffset && offset <= selected.endOffset) button.setAttribute('aria-pressed', 'true');
     });
@@ -464,14 +475,23 @@ function positionWordMeaning() {
   const selected = state.selectedWord;
   const popover = $('word-popover');
   if (!selected || popover.classList.contains('hidden')) return;
-  const list = $('transcript');
-  const row = list.querySelector(`[data-index="${selected.index}"]`);
-  const word = row?.querySelector(`[data-offset="${selected.offset}"]`);
-  if (!word?.getBoundingClientRect || !popover.getBoundingClientRect || !list.getBoundingClientRect) return;
 
-  const bounds = list.getBoundingClientRect();
+  const useMediaAnchor = Boolean(selected.fromMediaOverlay || isStageFullscreen() || state.mediaPseudoFullscreen);
+  let word = null;
+  let clipBounds = null;
+  if (useMediaAnchor && selected.index === state.current) {
+    word = $('media-caption-en')?.querySelector?.(`[data-offset="${selected.offset}"]`) || null;
+  }
+  if (!word) {
+    const list = $('transcript');
+    const row = list.querySelector(`[data-index="${selected.index}"]`);
+    word = row?.querySelector(`[data-offset="${selected.offset}"]`) || null;
+    clipBounds = list.getBoundingClientRect ? list.getBoundingClientRect() : null;
+  }
+  if (!word?.getBoundingClientRect || !popover.getBoundingClientRect) return;
+
   const anchor = word.getBoundingClientRect();
-  if (anchor.bottom < bounds.top || anchor.top > bounds.bottom) {
+  if (clipBounds && (anchor.bottom < clipBounds.top || anchor.top > clipBounds.bottom)) {
     popover.style.visibility = 'hidden';
     return;
   }
@@ -482,15 +502,17 @@ function positionWordMeaning() {
   const box = popover.getBoundingClientRect();
   const width = box.width || 320;
   const height = box.height || 180;
-  const bottomPad = vw <= 760 ? 86 : 10;
+  const bottomPad = useMediaAnchor ? 12 : (vw <= 760 ? 86 : 10);
   const left = width >= vw - 24 ? 10 : Math.max(10, Math.min(anchor.left, vw - width - 10));
-  const preferredTop = anchor.bottom + 8 + height <= vh - bottomPad ? anchor.bottom + 8 : anchor.top - height - 8;
+  const preferredTop = useMediaAnchor
+    ? (anchor.top - height - 8 >= 10 ? anchor.top - height - 8 : anchor.bottom + 8)
+    : (anchor.bottom + 8 + height <= vh - bottomPad ? anchor.bottom + 8 : anchor.top - height - 8);
   const top = Math.max(10, Math.min(preferredTop, vh - height - bottomPad));
   popover.style.left = `${left}px`;
   popover.style.top = `${top}px`;
 }
 
-function selectIdiom(index, offset, idiom) {
+function selectIdiom(index, offset, idiom, fromMediaOverlay = false) {
   selectLine(index, false);
   clearTimeout(wordTranslationTimer);
   state.selectedWord = {
@@ -500,7 +522,8 @@ function selectIdiom(index, offset, idiom) {
     startOffset: idiom.startOffset,
     endOffset: idiom.endOffset,
     text: state.english[index].text.slice(idiom.startOffset, idiom.end),
-    idiom
+    idiom,
+    ...(fromMediaOverlay ? { fromMediaOverlay: true } : {})
   };
   renderWordSelection();
 }
@@ -509,7 +532,7 @@ function findExactIdiom(index, startOffset, endOffset) {
   return (state.english?.[index]?.idioms || []).find(item => item.startOffset === startOffset && item.endOffset === endOffset) || null;
 }
 
-function selectWord(index, offset, text, translationDelay = 0, extend = false) {
+function selectWord(index, offset, text, translationDelay = 0, extend = false, fromMediaOverlay = false) {
   selectLine(index, false);
   clearTimeout(wordTranslationTimer);
   const anchorOffset = extend && state.selectedWord?.index === index ? state.selectedWord.anchorOffset : offset;
@@ -520,7 +543,12 @@ function selectWord(index, offset, text, translationDelay = 0, extend = false) {
   const lastWord = words.find(word => word.index === endOffset);
   const selectedText = cueText.slice(startOffset, endOffset + (lastWord?.[0].length || text.length)).replace(/’/g, "'");
   const matchedIdiom = findExactIdiom(index, startOffset, endOffset);
-  const selected = { index, offset, anchorOffset, startOffset, endOffset, text: selectedText, ...(matchedIdiom ? { idiom: matchedIdiom } : {}) };
+  const overlayFlag = fromMediaOverlay || Boolean(extend && state.selectedWord?.fromMediaOverlay);
+  const selected = {
+    index, offset, anchorOffset, startOffset, endOffset, text: selectedText,
+    ...(matchedIdiom ? { idiom: matchedIdiom } : {}),
+    ...(overlayFlag ? { fromMediaOverlay: true } : {})
+  };
   state.selectedWord = selected;
 
   const normalized = normalizeWord(selectedText);
@@ -559,7 +587,8 @@ function extendWordSelection(direction) {
     startOffset,
     endOffset,
     text: nextText,
-    ...(matchedIdiom ? { idiom: matchedIdiom } : {})
+    ...(matchedIdiom ? { idiom: matchedIdiom } : {}),
+    ...(selected.fromMediaOverlay ? { fromMediaOverlay: true } : {})
   };
   state.selectedWord = nextSelected;
   const hasOffline = Boolean(matchedIdiom || spokenForms[normalizeWord(nextText)] || StudyTools.contextMeaning(nextText, cueText) || StudyTools.dictionaryLookup(nextText));
@@ -568,7 +597,7 @@ function extendWordSelection(direction) {
   renderWordSelection();
 }
 
-function appendSelectableWords(line, text, index) {
+function appendSelectableWords(line, text, index, fromMediaOverlay = false) {
   let end = 0;
   const idioms = state.english[index].idioms || [];
   for (const match of text.matchAll(wordPattern)) {
@@ -589,13 +618,17 @@ function appendSelectableWords(line, text, index) {
       : `${match[0]} kelimesinin Türkçe anlamı`);
     word.addEventListener('click', event => {
       event.stopPropagation();
+      if (fromMediaOverlay) {
+        const media = $('study-media');
+        if (media && media.paused === false) media.pause?.();
+      }
       if (state.phraseMode && state.selectedWord?.index === index) {
         state.phraseMode = false;
-        selectWord(index, match.index, match[0], 0, true);
+        selectWord(index, match.index, match[0], 0, true, fromMediaOverlay);
       } else if (idiom && !event.shiftKey && !state.phraseMode) {
-        selectIdiom(index, match.index, idiom);
+        selectIdiom(index, match.index, idiom, fromMediaOverlay);
       } else {
-        selectWord(index, match.index, match[0], 0, event.shiftKey);
+        selectWord(index, match.index, match[0], 0, event.shiftKey, fromMediaOverlay);
       }
     });
     line.append(word);
@@ -866,6 +899,7 @@ function startStudy() {
   state.expandedIndex = null;
   state.selectedWord = null;
   state.phraseMode = false;
+  renderedMediaCaptionKey = '';
   $('study').classList.remove('hidden');
   document.body.classList.add('studying');
   $('subtitle-search').value = '';
@@ -876,23 +910,225 @@ function startStudy() {
   $('study').scrollIntoView?.({ block: 'start' });
 }
 
+function isStageFullscreen() {
+  const fs = document.fullscreenElement || document.webkitFullscreenElement || null;
+  return Boolean(fs && fs === $('media-stage'));
+}
+
+function isNativeVideoFullscreen() {
+  const fs = document.fullscreenElement || document.webkitFullscreenElement || null;
+  const media = $('study-media');
+  return Boolean((fs && fs === media) || media?.webkitDisplayingFullscreen);
+}
+
+function isMediaEnlarged() {
+  return Boolean(state.mediaUrl) && !state.syntheticTime && !state.mediaIsAudio && (state.mediaExpanded || state.mediaPseudoFullscreen || isStageFullscreen());
+}
+
+function markProgrammaticSeek() {
+  programmaticMediaSeek = true;
+  clearTimeout(programmaticSeekTimer);
+  programmaticSeekTimer = setTimeout(() => { programmaticMediaSeek = false; }, 250);
+}
+
+function getCueTranslationText(index) {
+  const cue = state.english?.[index];
+  if (!cue) return '';
+  if (state.turkishMatches?.[index]) return state.turkishMatches[index];
+  return state.translations.get(cue.text)?.text || '';
+}
+
+function syncNativeVideoTextTrack(enable) {
+  const media = $('study-media');
+  if (!media) return;
+  if (!enable) {
+    if (nativeVideoTextTrack) nativeVideoTextTrack.mode = 'disabled';
+    return;
+  }
+  if (typeof media.addTextTrack !== 'function' || typeof globalThis.VTTCue !== 'function' || !state.english?.length) return;
+  if (!nativeVideoTextTrack) {
+    nativeVideoTextTrack = media.addTextTrack('subtitles', 'AltSatır (EN + TR)', 'tr');
+  }
+  const track = nativeVideoTextTrack;
+  track.mode = 'showing';
+  if (track.cues) {
+    while (track.cues.length) {
+      try { track.removeCue(track.cues[0]); } catch { break; }
+    }
+  }
+  const maskedCurrent = state.recallMode && !state.revealedIndices.has(state.current);
+  for (let i = 0; i < state.english.length; i++) {
+    const cue = state.english[i];
+    const tr = (i === state.current && maskedCurrent) ? '' : getCueTranslationText(i);
+    const body = tr ? `${cue.text}\n${tr}` : cue.text;
+    try {
+      track.addCue(new globalThis.VTTCue(cue.start, Math.max(cue.start + 0.2, cue.end), body));
+    } catch { /* Ignore invalid cue range */ }
+  }
+}
+
+function renderMediaCaption() {
+  const enlarged = isMediaEnlarged();
+  const captionBox = $('media-caption-box');
+  if (captionBox) captionBox.classList.toggle('hidden', !enlarged);
+  for (const id of ['media-prev-cue', 'media-next-cue', 'media-recall-toggle']) {
+    $(id)?.classList.toggle('hidden', !enlarged);
+  }
+  syncNativeVideoTextTrack(isNativeVideoFullscreen());
+  if (!enlarged || !state.english?.length) return;
+
+  const index = state.current;
+  const cue = state.english[index];
+  if (!cue) return;
+
+  const enEl = $('media-caption-en');
+  const captionKey = `${index}::${cue.text}`;
+  if (enEl && renderedMediaCaptionKey !== captionKey) {
+    enEl.replaceChildren();
+    appendSelectableWords(enEl, cue.text, index, true);
+    renderedMediaCaptionKey = captionKey;
+  }
+  if (enEl && state.selectedWord?.index === index) {
+    enEl.querySelectorAll?.('.subtitle-word').forEach(button => {
+      const offset = Number(button.dataset.offset);
+      button.setAttribute('aria-pressed', String(offset >= state.selectedWord.startOffset && offset <= state.selectedWord.endOffset));
+    });
+  }
+
+  const trWrap = $('media-caption-tr-wrap');
+  const trEl = $('media-caption-tr');
+  const revealBtn = $('media-reveal-tr');
+  const masked = state.recallMode && !state.revealedIndices.has(index);
+  trWrap?.classList.toggle('is-masked', masked);
+  revealBtn?.classList.toggle('hidden', !masked);
+  if (!trEl) return;
+
+  const trSubtitle = state.turkishMatches?.[index];
+  if (trSubtitle) {
+    const pill = el('span', 'tr-source-pill', 'TR Altyazı');
+    trEl.replaceChildren(pill, document.createTextNode(trSubtitle));
+    return;
+  }
+
+  const result = state.translations.get(cue.text);
+  if (result) {
+    if (result.source === 'device') {
+      const pill = el('span', 'tr-source-pill', 'Cihaz içi');
+      trEl.replaceChildren(pill, document.createTextNode(result.text));
+    } else {
+      trEl.textContent = result.text;
+    }
+  } else if (state.errors.has(cue.text)) {
+    trEl.textContent = navigatorIsOffline()
+      ? 'İnternet bağlantısı yok. Bağlandıktan sonra tekrar deneyebilirsin.'
+      : 'Çeviri hizmetinden yanıt alınamadı. Tekrar deneyebilirsin.';
+    trEl.append(createTranslationRetry(cue.text, () => renderInlineTranslation(index)));
+  } else {
+    trEl.textContent = 'Çevriliyor…';
+    const version = sessionVersion;
+    const expectedText = cue.text;
+    ensureTranslation(expectedText)
+      .then(() => { if (version === sessionVersion && state.english?.[state.current]?.text === expectedText) renderMediaCaption(); })
+      .catch(() => { if (version === sessionVersion && state.english?.[state.current]?.text === expectedText) renderMediaCaption(); });
+  }
+}
+
+function toggleMediaExpanded() {
+  if (!state.mediaUrl || state.syntheticTime || state.mediaIsAudio) return;
+  if (isStageFullscreen()) {
+    document.exitFullscreen?.()?.catch?.(() => {});
+  }
+  if (state.mediaPseudoFullscreen) {
+    state.mediaPseudoFullscreen = false;
+  }
+  state.mediaExpanded = !state.mediaExpanded;
+  syncMediaStage();
+}
+
+function toggleMediaFullscreen() {
+  if (!state.mediaUrl || state.syntheticTime || state.mediaIsAudio) return;
+  const stage = $('media-stage');
+  if (isStageFullscreen()) {
+    document.exitFullscreen?.()?.catch?.(() => {});
+    return;
+  }
+  if (state.mediaPseudoFullscreen) {
+    state.mediaPseudoFullscreen = false;
+    syncMediaStage();
+    return;
+  }
+  if (typeof stage.requestFullscreen === 'function') {
+    const req = stage.requestFullscreen();
+    if (req && typeof req.catch === 'function') {
+      req.catch(() => {
+        state.mediaPseudoFullscreen = true;
+        syncMediaStage();
+      });
+    }
+  } else {
+    state.mediaPseudoFullscreen = true;
+    syncMediaStage();
+  }
+}
+
+function handleFullscreenChange() {
+  const popover = $('word-popover');
+  const stage = $('media-stage');
+  if (popover) {
+    if (isStageFullscreen()) {
+      if (popover.parentElement !== stage) stage.append(popover);
+    } else if (popover.parentElement === stage && document.body?.append) {
+      document.body.append(popover);
+    }
+  }
+  syncMediaStage();
+  positionWordMeaning();
+}
+
 function syncMediaStage() {
   const hasMedia = Boolean(state.mediaUrl) && !state.syntheticTime;
   const showStage = hasMedia && !state.mediaCollapsed;
-  $('media-stage').classList.toggle('hidden', !showStage);
+  const stage = $('media-stage');
+  stage.classList.toggle('hidden', !showStage);
   $('quick-media').setAttribute('aria-pressed', String(showStage));
   $('quick-media').textContent = !hasMedia ? '🎬 Medya' : (showStage ? '🎬 Medya açık' : '🎬 Medyayı göster');
-  if (!hasMedia) return;
+  const inFullscreen = isStageFullscreen() || state.mediaPseudoFullscreen;
+  stage.classList.toggle('is-expanded', showStage && !state.mediaIsAudio && state.mediaExpanded && !inFullscreen);
+  stage.classList.toggle('is-pseudo-fullscreen', showStage && !state.mediaIsAudio && state.mediaPseudoFullscreen && !isStageFullscreen());
+  if (!hasMedia) {
+    renderMediaCaption();
+    return;
+  }
   const media = $('study-media');
   $('media-play-toggle').textContent = media.paused !== false ? '▶ Repliği oynat' : '⏸ Duraklat';
   $('media-loop-toggle').setAttribute('aria-pressed', String(state.mediaLoop));
   $('media-autopause-toggle').setAttribute('aria-pressed', String(state.mediaAutoPause));
   $('media-follow-toggle').setAttribute('aria-pressed', String(state.mediaFollow));
+  $('media-recall-toggle')?.setAttribute('aria-pressed', String(state.recallMode));
+
+  const canEnlarge = !state.mediaIsAudio;
+  $('media-expand-toggle')?.classList.toggle('hidden', !canEnlarge || inFullscreen);
+  $('media-fullscreen-toggle')?.classList.toggle('hidden', !canEnlarge);
+  $('media-fullscreen-corner')?.classList.toggle('hidden', !canEnlarge);
+  if ($('media-expand-toggle')) {
+    $('media-expand-toggle').setAttribute('aria-pressed', String(state.mediaExpanded));
+    $('media-expand-toggle').textContent = state.mediaExpanded ? '⤡ Küçült' : '⤢ Büyüt';
+  }
+  if ($('media-fullscreen-toggle')) {
+    $('media-fullscreen-toggle').setAttribute('aria-pressed', String(inFullscreen));
+    $('media-fullscreen-toggle').textContent = inFullscreen ? '✕ Küçült' : '⛶ Tam ekran';
+  }
+  if ($('media-fullscreen-corner')) {
+    $('media-fullscreen-corner').textContent = inFullscreen ? '✕ Çık' : '⛶ Tam ekran';
+    $('media-fullscreen-corner').setAttribute('aria-label', inFullscreen ? 'Tam ekrandan çık' : 'Videoyu tam ekran yap');
+  }
+  renderMediaCaption();
 }
 
 function seekMediaToCue(index) {
   if (!state.mediaUrl || state.syntheticTime || !state.english?.[index]) return;
   const media = $('study-media');
+  markProgrammaticSeek();
   media.currentTime = Math.max(0, state.english[index].start - 0.04);
 }
 
@@ -922,12 +1158,39 @@ function toggleMediaLoop() {
   syncMediaStage();
 }
 
+function handleMediaSeeked() {
+  if (programmaticMediaSeek) {
+    programmaticMediaSeek = false;
+    clearTimeout(programmaticSeekTimer);
+    return;
+  }
+  if (!state.mediaUrl || !state.english?.length || state.syntheticTime || !state.mediaFollow) return;
+  const media = $('study-media');
+  const t = Number(media.currentTime) || 0;
+  let idx = state.english.findIndex(c => t >= c.start && t <= c.end);
+  if (idx < 0) {
+    idx = 0;
+    for (let i = 0; i < state.english.length; i++) {
+      if (state.english[i].start <= t) idx = i;
+      else break;
+    }
+  }
+  if (idx >= 0 && idx !== state.current) {
+    mediaAutoAdvancing = true;
+    try { selectLine(idx, true, false); }
+    finally { mediaAutoAdvancing = false; }
+  } else {
+    renderMediaCaption();
+  }
+}
+
 function handleMediaTimeUpdate() {
   if (!state.mediaUrl || !state.english?.length || state.syntheticTime) return;
   const media = $('study-media');
   const t = Number(media.currentTime) || 0;
   const cue = state.english[state.current];
   if (state.mediaLoop && cue && t >= cue.end) {
+    markProgrammaticSeek();
     media.currentTime = Math.max(0, cue.start - 0.04);
     if (media.paused) media.play?.()?.catch?.(() => {});
     return;

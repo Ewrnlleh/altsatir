@@ -390,12 +390,27 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
         <span class="visually-hidden" id="jump-help">Dakika:saniye, saat:dakika:saniye veya #satır numarası yaz.</span>
 
         <section class="media-stage hidden" id="media-stage" aria-label="Sahne medya oynatıcısı">
-          <video id="study-media" class="study-media" controls playsinline preload="metadata"></video>
+          <div class="media-viewport" id="media-viewport">
+            <video id="study-media" class="study-media" controls controlslist="nofullscreen" playsinline preload="metadata"></video>
+            <button class="media-fs-corner" id="media-fullscreen-corner" type="button" aria-label="Videoyu tam ekran yap" title="Altyazılı tam ekran (F)">⛶ Tam ekran</button>
+          </div>
+          <div class="media-caption-box hidden" id="media-caption-box" aria-live="polite">
+            <p class="media-caption-en" id="media-caption-en"></p>
+            <div class="media-caption-tr-wrap" id="media-caption-tr-wrap">
+              <p class="media-caption-tr" id="media-caption-tr"></p>
+              <button class="reveal-translation hidden" id="media-reveal-tr" type="button">Çeviriyi gör (T)</button>
+            </div>
+          </div>
           <div class="media-controls">
+            <button class="tool-chip media-nav-only hidden" id="media-prev-cue" type="button" title="Önceki cümle (↑ / K)">← Önceki</button>
             <button class="tool-chip" id="media-play-toggle" type="button" title="Aktif repliği oynat / duraklat (P)">▶ Repliği oynat</button>
+            <button class="tool-chip media-nav-only hidden" id="media-next-cue" type="button" title="Sonraki cümle (↓ / J)">Sonraki →</button>
             <button class="mode-chip" id="media-loop-toggle" type="button" aria-pressed="false" title="Aktif repliği A-B döngüsüne al (L)">↻ Döngü</button>
             <button class="mode-chip" id="media-autopause-toggle" type="button" aria-pressed="false" title="Replik bitince otomatik duraklat (Shadowing)">⏸ Sonda dur</button>
             <button class="mode-chip" id="media-follow-toggle" type="button" aria-pressed="true" title="Medya akarken altyazıyı otomatik ilerlet">⇄ Takip</button>
+            <button class="mode-chip media-nav-only hidden" id="media-recall-toggle" type="button" aria-pressed="false" title="Çeviriyi gizle, önce kendin tahmin et (T)">Kendini dene</button>
+            <button class="mode-chip" id="media-expand-toggle" type="button" aria-pressed="false" title="Videoyu sayfa içinde büyüt / küçült">⤢ Büyüt</button>
+            <button class="mode-chip" id="media-fullscreen-toggle" type="button" aria-pressed="false" title="Altyazılı tam ekran (F)">⛶ Tam ekran</button>
             <span class="media-filename" id="media-filename"></span>
             <button class="text-link" id="media-remove" type="button">Kaldır</button>
           </div>
@@ -540,6 +555,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
       <div><kbd>Boşluk</kbd></div><div>Seçili cümleyi seslendir / durdur</div>
       <div><kbd>R</kbd></div><div>Seçili cümleyi 0,7× yavaş hızda dinle</div>
       <div><kbd>P</kbd> / <kbd>L</kbd></div><div>Yerel medyada repliği oynat / A-B döngüsüne al</div>
+      <div><kbd>F</kbd></div><div>Videoyu altyazılı tam ekran aç / kapat</div>
       <div><kbd>T</kbd> / <kbd>Enter</kbd></div><div>Kendini dene modunda çeviriyi aç / gizle</div>
       <div><kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd></div><div>Kart tekrarında Tekrar sor / İyi / Kolay seç</div>
       <div><kbd>B</kbd></div><div>Aktif cümleyi "Sonra bak" olarak işaretle</div>

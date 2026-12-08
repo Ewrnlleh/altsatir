@@ -19,7 +19,8 @@ Uygulama HTML, CSS ve JavaScript ile hazırlanmıştır. Derleme, hesap oluştur
   - `web/dictionary.js` içinde **8.700+ kelimelik** CEFR seviyeli (`A1–C1`) çevrimdışı EN→TR çekirdek sözlük ve düzensiz/ekli çekim çözümleyici (`knives → knife`, `whispering → whisper`). Tek kelime tıklandığında internet gerekmeden anında (`0 ms`) anlam açılır.
   - `web/manifest.webmanifest`, `web/sw.js` (App Shell Service Worker) ve `web/icons/` altındaki iOS/Android PNG uygulama ikonlarıyla (`180×180`, `192×192`, `512×512`, `maskable`) telefona ve masaüstüne kurulabilir çevrimdışı PWA desteği.
 - **Yerel Video/Ses Senkronu ve Gömülü Altyazı Okuma (Shadowing Modu):**
-  - Cihazdaki `.mp4`, `.webm`, `.mkv`, `.mov`, `.mp3`, `.m4a`, `.wav` dosyasını sunucuya yüklemeden (`URL.createObjectURL`) sahneye bağlama; `.mkv`/`.webm` (`SRT`, `ASS/SSA`, `WebVTT`) ve `.mp4`/`.mov` (`tx3g`/`mov_text`, `wvtt`, `stpp`) videolarının içine gömülü İngilizce (ve varsa Türkçe) altyazı kanallarını tarayıcıda parça parça (`Blob.slice`) otomatik ayıklama; repliğe tıklayınca videoyu o ana sarma, **▶ Repliği oynat (`P`)**, **↻ Döngü (`L`)**, **⏸ Sonda dur** (otomatik duraklatma) ve **⇄ Takip** (otomatik cümle takibi).
+  - Cihazdaki `.mp4`, `.webm`, `.mkv`, `.mov`, `.mp3`, `.m4a`, `.wav` dosyasını sunucuya yüklemeden (`URL.createObjectURL`) sahneye bağlama; `.mkv`/`.webm` (`SRT`, `ASS/SSA`, `WebVTT`) ve `.mp4`/`.mov` (`tx3g`/`mov_text`, `wvtt`, `stpp`) videolarının içine gömülü İngilizce (ve varsa Türkçe) altyazı kanallarını tarayıcıda parça parça (`Blob.slice`) otomatik ayıklama; Türkçe altyazı yoksa İngilizce altyazının otomatik Türkçe çevirisini gösterme.
+  - **Büyüt (`⤢`) ve Altyazılı Tam Ekran (`⛶` / `F`):** Video büyütüldüğünde veya tam ekrana alındığında aktif İngilizce altyazı (tıklanabilir kelimeler ve anında sözlük kartıyla) ile Türkçe altyazı veya otomatik çeviri videonun hemen altında canlı görünür; yerel `<video>` tam ekranında `VTTCue` yedeği devreye girer. Repliğe tıklayınca videoyu o ana sarma, zaman çubuğu sarıldığında altyazıyı takip etme, **▶ Repliği oynat (`P`)**, **↻ Döngü (`L`)**, **⏸ Sonda dur** ve **⇄ Takip**.
 - **Akıllı kalıp ve konuşma dili algılama:**
   - `web/idioms.js` içinde 91 deyim, ~100 yaygın dizi/film fiil kalıbı (`phrasal verb`, iyelik zamiri, ayrılabilir zamir ve çekim desteğiyle) ve ~35 günlük konuşma kalıbı.
   - Günlük konuşma kısaltmaları (`gonna`, `wanna`, `gotta`, `dunno`, `kinda` vb.) ve standart kısaltmalar (`I'd`, `won't`, `let's`) için tıklayınca çevrimdışı açılım ve Türkçe anlam.
@@ -72,6 +73,7 @@ Depoyu Vercel'e bağlarken **Root Directory** olarak proje kökünü (`.`) seçi
 | `R` | Seçili cümleyi `0,7×` yavaş hızda dinletir. |
 | `P` | Bağlı yerel video/seste aktif repliği oynatır veya duraklatır. |
 | `L` | Yerel medya replik döngüsünü (`A-B`) açar veya kapatır. |
+| `F` | Videoyu altyazı ve çeviriyle tam ekran açar veya kapatır. |
 | `T` / `Enter` | **Kendini dene** modunda çeviriyi açar veya gizler. |
 | `B` | Aktif cümleyi **Sonra bak** olarak işaretler / kaldırır. |
 | `S` | Açık olan kelime veya ifadeyi kelime listesine kaydeder. |

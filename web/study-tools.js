@@ -631,14 +631,30 @@ globalThis.StudyTools = {
   detectSubtitleLanguage(cues, fileName = '') {
     let trScore = 0;
     let enScore = 0;
-    if (/(?:^|[._\-\s])(tr|tur|turkish|turkce|türkçe)(?:[._\-\s]|$)/i.test(fileName)) trScore += 30;
-    if (/(?:^|[._\-\s])(en|eng|english)(?:[._\-\s]|$)/i.test(fileName)) enScore += 30;
+    let otherScore = 0;
+    const nameStr = String(fileName || '');
+    if (/(?:^|[._\-\s\[\]()])(tr|tur|turkish|turkce|türkçe)(?:[._\-\s\[\]()]|$)/i.test(nameStr)) trScore += 30;
+    if (/(?:^|[._\-\s\[\]()])(en|eng|english)(?:[._\-\s\[\]()]|$)/i.test(nameStr)) enScore += 30;
+    if (/(?:^|[._\-\s\[\]()])(es|spa|spanish|español|espanol|fr|fre|fra|french|français|francais|de|ger|deu|german|deutsch|pt|por|portuguese|português|portugues|it|ita|italian|italiano|ru|rus|russian|nl|nld|dut|dutch|nederlands|pl|pol|polish|polski|sv|swe|swedish|svenska|no|nor|nob|nno|norwegian|norsk|da|dan|danish|dansk|fi|fin|finnish|suomi|hu|hun|hungarian|magyar|cs|cze|ces|czech|ro|ron|rum|romanian|română|el|ell|gre|greek|ar|ara|arabic|he|heb|hebrew|hi|hin|hindi|ja|jpn|japanese|ko|kor|korean|zh|zho|chi|chinese|id|ind|indonesian|ms|msa|may|malay|vi|vie|vietnamese|th|tha|thai|uk|ukr|ukrainian|hr|hrv|croatian|sr|srp|serbian|bg|bul|bulgarian|sk|slk|slo|slovak|sl|slv|slovenian)(?:[._\-\s\[\]()]|$)/i.test(nameStr)) {
+      otherScore += 40;
+    }
+
     const sample = (Array.isArray(cues) ? cues.slice(0, 120) : []).map(c => c.text || '').join(' ');
-    trScore += (sample.match(/[ğüşıöçĞÜŞİÖÇ]/g) || []).length * 4;
-    trScore += (sample.match(/\b(bir|için|değil|ama|evet|hayır|çok|var|yok|ben|sen|biz|siz|bu|şu|ne|nasıl|neden|gibi|daha|kadar|sonra|önce)\b/gi) || []).length * 2;
-    enScore += (sample.match(/\b(the|and|you|that|have|with|this|what|not|are|for|from|they|will|would|there|about|know|just|don't|can't|i'm|it's)\b/gi) || []).length * 2;
-    if (trScore > enScore) return 'tr';
-    if (enScore > trScore) return 'en';
+    const uniqueTrChars = (sample.match(/[ğşıĞŞİ]/g) || []).length;
+    const sharedTrChars = (sample.match(/[öüçÖÜÇ]/g) || []).length;
+    const trWords = (sample.match(/(?<![A-Za-zÀ-žĞÜŞİÖÇğüşıöç])(bir|için|değil|evet|hayır|çok|yok|biz|siz|şu|nasıl|neden|gibi|daha|kadar|sonra|önce|şimdi|şey|çünkü|belki|sadece|tamam|lütfen|güzel|bugün|burada|orada|bunu|bana|sana|beni|seni|böyle|öyle|oldu|olur|değilim|misin|mısın|musun|müsün)(?![A-Za-zÀ-žĞÜŞİÖÇğüşıöç])/gi) || []).length;
+
+    trScore += uniqueTrChars * 5 + trWords * 3;
+    if (uniqueTrChars > 0 || trWords > 0) trScore += sharedTrChars;
+
+    enScore += (sample.match(/(?<![A-Za-zÀ-žĞÜŞİÖÇğüşıöç])(the|and|you|that|have|with|this|what|not|are|for|from|they|will|would|there|about|know|just|don't|can't|i'm|it's)(?![A-Za-zÀ-žĞÜŞİÖÇğüşıöç])/gi) || []).length * 2;
+
+    otherScore += (sample.match(/[\u0400-\u04FF\u0600-\u06FF\u0370-\u03FF\u0590-\u05FF\u0E00-\u0E7F\u0900-\u097F\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]/g) || []).length * 4;
+    otherScore += (sample.match(/[áéíóúàèìòùäëïÿñãõßæøåąćęłńśźżčďěňřšťůžățÁÉÍÓÚÀÈÌÒÙÄËÏÑÃÕÆØÅĄĆĘŁŃŚŹŻČĎĚŇŘŠŤŮŽĂȚ¿¡]/g) || []).length * 3;
+    otherScore += (sample.match(/(?<![A-Za-zÀ-žĞÜŞİÖÇğüşıöç])(que|los|las|una|para|como|pero|con|del|está|les|des|dans|avec|vous|nous|pas|une|sont|ich|nicht|sie|und|wir|das|ist|ein|eine|mit|auf|não|uma|você|che|non|sono|della|nel|het|een|van|niet|och|att|det|som|jag|ikke|jeg|nie|jest)(?![A-Za-zÀ-žĞÜŞİÖÇğüşıöç])/gi) || []).length * 2;
+
+    if (trScore >= 4 && trScore > enScore && trScore > otherScore) return 'tr';
+    if (enScore >= 4 && enScore > trScore && enScore > otherScore) return 'en';
     return 'unknown';
   },
   stripSdh(text) {

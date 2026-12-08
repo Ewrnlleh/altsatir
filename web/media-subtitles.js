@@ -10,9 +10,11 @@
 
   const utf8Decoder = new TextDecoder('utf-8');
 
-  const OTHER_LANG_RE = /^(?:es|spa|fr|fre|fra|de|ger|deu|it|ita|pt|por|ru|rus|ar|ara|ja|jpn|ko|kor|zh|chi|zho|nl|dut|nld|pl|pol|sv|swe|no|nor|da|dan|fi|fin|el|gre|ell|he|heb|hi|hin|hu|hun|cs|cze|ces|ro|rum|ron|uk|ukr|vi|vie|th|tha|id|ind|bg|bul|hr|hrv|sr|srp|sk|slo|slk|sl|slv|fa|per|fas|ms|may|msa)(?:$|[-_])/i;
+  const OTHER_LANG_RE = /^(?:es|spa|fr|fre|fra|de|ger|deu|it|ita|pt|por|ru|rus|ar|ara|ja|jpn|ko|kor|zh|chi|zho|nl|dut|nld|pl|pol|sv|swe|no|nor|nob|nno|da|dan|fi|fin|el|gre|ell|he|heb|hi|hin|hu|hun|cs|cze|ces|ro|rum|ron|uk|ukr|vi|vie|th|tha|id|ind|bg|bul|hr|hrv|sr|srp|sk|slo|slk|sl|slv|fa|per|fas|ms|may|msa|et|est|lv|lav|lt|lit|ca|cat|eu|eus|baq|gl|glg|is|isl|ice|mk|mkd|mac|sq|sqi|alb|bs|bos|az|aze|tl|tgl|fil|bn|ben|ta|tam|te|tel|ml|mal|ur|urd)(?:$|[-_])/i;
+  const OTHER_TRACK_NAME_RE = /(?:^|[\s._\-\[\]()/:])(spanish|español|espanol|french|français|francais|german|deutsch|portuguese|português|portugues|brazil(?:ian)?|italian|italiano|russian|русский|arabic|japanese|korean|chinese|mandarin|cantonese|dutch|nederlands|polish|polski|swedish|svenska|norwegian|norsk|bokmål|danish|dansk|finnish|suomi|hungarian|magyar|czech|čeština|romanian|română|romana|greek|hebrew|hindi|indonesian|malay|vietnamese|thai|ukrainian|croatian|serbian|bulgarian|slovak|slovenian|estonian|latvian|lithuanian|catalan|basque|galician|icelandic|persian|farsi|tagalog|filipino)(?:$|[\s._\-\[\]()/:])/i;
   const EN_LANG_RE = /^(?:en|eng|english)(?:$|[-_])/i;
   const TR_LANG_RE = /^(?:tr|tur|turkish|turkce|türkçe)(?:$|[-_])/i;
+  const FOREIGN_SCRIPT_OR_ACCENT_RE = /[\u0400-\u04FF\u0600-\u06FF\u0370-\u03FF\u0590-\u05FF\u0E00-\u0E7F\u0900-\u097F\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AFáéíóúàèìòùäëïÿñãõßæøåąćęłńśźżčďěňřšťůžăț¿¡]/g;
 
   const MKV_TEXT_CODECS = {
     'S_TEXT/UTF8': 'srt',
@@ -1333,18 +1335,35 @@
     return bounded;
   }
 
+  function looksForeignText(cues) {
+    const sample = (Array.isArray(cues) ? cues.slice(0, 60) : []).map(c => c.text || '').join(' ');
+    if (!sample) return false;
+    const foreignChars = (sample.match(FOREIGN_SCRIPT_OR_ACCENT_RE) || []).length;
+    if (foreignChars >= 4) return true;
+    const foreignStopwords = (sample.match(/(?<![A-Za-zÀ-ž])(que|los|las|una|para|como|pero|está|les|des|dans|avec|vous|nous|pas|ich|nicht|sie|und|wir|das|ist|não|uma|você|che|non|sono|della|het|een|van|niet|och|att|det|som|jag|ikke|nie|jest)(?![A-Za-zÀ-ž])/gi) || []).length;
+    return foreignStopwords >= 3;
+  }
+
   function classifyTrackLanguage(track) {
     const langTag = String(track.language || '').trim();
-    const label = `${langTag} ${track.name || ''}`.trim();
+    const trackName = String(track.name || '').trim();
+    const label = `${langTag} ${trackName}`.trim();
     const contentLang = typeof globalThis.StudyTools?.detectSubtitleLanguage === 'function'
-      ? globalThis.StudyTools.detectSubtitleLanguage(track.cues, track.name || '')
+      ? globalThis.StudyTools.detectSubtitleLanguage(track.cues, trackName)
       : 'unknown';
 
+    if (TR_LANG_RE.test(langTag) || /(?:^|[\s._\-\[\]()/:])(turkish|türkçe|turkce)(?:$|[\s._\-\[\]()/:])/i.test(trackName)) {
+      return contentLang === 'en' ? 'en' : 'tr';
+    }
+    if (OTHER_LANG_RE.test(langTag) || OTHER_TRACK_NAME_RE.test(trackName)) {
+      return 'other';
+    }
     if (contentLang === 'tr') return 'tr';
-    if (TR_LANG_RE.test(langTag) || /\b(turkish|türkçe|turkce)\b/i.test(track.name || '')) return 'tr';
-    if (OTHER_LANG_RE.test(langTag) && contentLang !== 'en') return 'other';
     if (contentLang === 'en') return 'en';
-    if (EN_LANG_RE.test(langTag) || /\b(english|ingilizce)\b/i.test(label)) return 'en';
+    if (looksForeignText(track.cues)) return 'other';
+    if (EN_LANG_RE.test(langTag) || /(?:^|[\s._\-\[\]()/:])(english|ingilizce)(?:$|[\s._\-\[\]()/:])/i.test(label)) {
+      return 'en';
+    }
     return 'unknown';
   }
 

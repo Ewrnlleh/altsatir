@@ -1498,3 +1498,191 @@ test('İlk sayfa 5 yükleme düzeltmesi: medya hataları, bekleyen TR ile devam,
   assert.match(html, /src="\.\/media-subtitles\.js"/);
   assert.match(html, /id="english-file"[^>]*\.mkv/);
 });
+
+test('Çok dilli MKV dosyasında Türkçe yoksa yabancı diller (DE/FR/PT/ES) Türkçe sanılmaz ve İngilizce otomatik çevrilir', async () => {
+  const c = withDom(app());
+  vm.runInContext(`
+    globalThis.URL = { createObjectURL: () => 'blob:multi-lang', revokeObjectURL() {} };
+    globalThis.translatedCalls = [];
+    translateSentence = async text => {
+      translatedCalls.push(text);
+      return { text: 'OTOMATIK TR: ' + text, source: 'online' };
+    };
+  `, c);
+
+  const trackEntries = concatBytes(
+    ebmlElem(0xae, concatBytes(ebmlUint(0xd7, 1), ebmlUint(0x83, 1), ebmlStr(0x86, 'V_MPEG4/ISO/AVC'))),
+    ebmlElem(0xae, concatBytes(ebmlUint(0xd7, 2), ebmlUint(0x83, 0x11), ebmlStr(0x86, 'S_TEXT/UTF8'), ebmlStr(0x22b59c, 'eng'), ebmlStr(0x536e, 'English'))),
+    ebmlElem(0xae, concatBytes(ebmlUint(0xd7, 3), ebmlUint(0x83, 0x11), ebmlStr(0x86, 'S_TEXT/UTF8'), ebmlStr(0x22b59c, 'ger'), ebmlStr(0x536e, 'Deutsch'))),
+    ebmlElem(0xae, concatBytes(ebmlUint(0xd7, 4), ebmlUint(0x83, 0x11), ebmlStr(0x86, 'S_TEXT/UTF8'), ebmlStr(0x22b59c, 'fre'), ebmlStr(0x536e, 'Français'))),
+    ebmlElem(0xae, concatBytes(ebmlUint(0xd7, 5), ebmlUint(0x83, 0x11), ebmlStr(0x86, 'S_TEXT/UTF8'), ebmlStr(0x22b59c, 'por'), ebmlStr(0x536e, 'Português'))),
+    ebmlElem(0xae, concatBytes(ebmlUint(0xd7, 6), ebmlUint(0x83, 0x11), ebmlStr(0x86, 'S_TEXT/UTF8'), ebmlStr(0x22b59c, 'eng'), ebmlStr(0x536e, 'Unlabeled Foreign')))
+  );
+
+  const clusterPayload = concatBytes(
+    ebmlUint(0xe7, 0),
+    ebmlElem(0xa0, concatBytes(ebmlElem(0xa1, mkvBlockBytes(2, 1000, 'What are you doing here right now?')), ebmlUint(0x9b, 2000))),
+    ebmlElem(0xa0, concatBytes(ebmlElem(0xa1, mkvBlockBytes(2, 4000, 'We have to leave before they arrive.')), ebmlUint(0x9b, 2000))),
+    ebmlElem(0xa0, concatBytes(ebmlElem(0xa1, mkvBlockBytes(3, 1000, 'Ich möchte nicht über diese Sache sprechen, wir müssen gehen.')), ebmlUint(0x9b, 2000))),
+    ebmlElem(0xa0, concatBytes(ebmlElem(0xa1, mkvBlockBytes(4, 1000, 'Je ne sais pas ce que ça veut dire, garçon.')), ebmlUint(0x9b, 2000))),
+    ebmlElem(0xa0, concatBytes(ebmlElem(0xa1, mkvBlockBytes(5, 1000, 'Não sei o que está acontecendo na estação, ela ama você.')), ebmlUint(0x9b, 2000))),
+    ebmlElem(0xa0, concatBytes(ebmlElem(0xa1, mkvBlockBytes(6, 1000, '¿Qué pasa? No sé qué ama él, pero tenemos que salir ahora.')), ebmlUint(0x9b, 2000)))
+  );
+
+  const mkvBytes = concatBytes(
+    ebmlElem(0x1a45dfa3, ebmlUint(0x4286, 1)),
+    ebmlElem(0x18538067, concatBytes(
+      ebmlElem(0x1549a966, ebmlUint(0x2ad7b1, 1000000)),
+      ebmlElem(0x1654ae6b, trackEntries),
+      ebmlElem(0x1f43b675, clusterPayload)
+    ))
+  );
+  c.multiMkv = makeSliceOnlyFile('multi-no-tr.mkv', 'video/x-matroska', mkvBytes);
+
+  // Even if an earlier buggy session had saved a foreign language as turkishRaw, re-opening clears it
+  vm.runInContext(`
+    const bogusSaved = {
+      fileName: 'multi-no-tr.mkv',
+      current: 0,
+      visited: [0],
+      cues: [
+        { start: 1, end: 3, text: 'What are you doing here right now?' },
+        { start: 4, end: 6, text: 'We have to leave before they arrive.' }
+      ],
+      rawCues: [
+        { start: 1, end: 3, text: 'What are you doing here right now?' },
+        { start: 4, end: 6, text: 'We have to leave before they arrive.' }
+      ],
+      turkishRaw: [{ start: 1, end: 3, text: 'Ich möchte nicht über diese Sache sprechen.' }],
+      turkishFileName: 'multi-no-tr.mkv (Gömülü TR)',
+      combined: false
+    };
+    localStorage.setItem(StudyTools.sessionKey, JSON.stringify(bogusSaved));
+  `, c);
+
+  await vm.runInContext('handleSubtitleFiles([multiMkv])', c);
+  await new Promise(resolve => setTimeout(resolve, 10));
+
+  assert.equal(vm.runInContext('state.turkishRaw', c), null);
+  assert.equal(vm.runInContext('state.turkishMatches', c), null);
+  assert.equal(vm.runInContext('state.english[0].text', c), 'What are you doing here right now?');
+  assert.equal(vm.runInContext('state.translations.get("What are you doing here right now?")?.text', c), 'OTOMATIK TR: What are you doing here right now?');
+});
+
+test('Video büyütüldüğünde ve tam ekranda altyazı, otomatik çeviri, tıklanabilir kelime, sarma ve VTTCue yedeği çalışır', async () => {
+  const c = withDom(app());
+  const create = c.document.createElement;
+  c.document.createElement = tag => {
+    const node = create(tag);
+    node.children = [];
+    node.append = (...args) => { node.children.push(...args); };
+    node.replaceChildren = (...args) => { node.children = [...args]; };
+    return node;
+  };
+
+  vm.runInContext(`
+    globalThis.URL = { createObjectURL: () => 'blob:big-video', revokeObjectURL() {} };
+    globalThis.VTTCue = function(start, end, text) { this.startTime = start; this.endTime = end; this.text = text; };
+    const trackCues = [];
+    const fakeTrack = {
+      mode: 'disabled',
+      cues: trackCues,
+      addCue(cue) { trackCues.push(cue); },
+      removeCue(cue) { const i = trackCues.indexOf(cue); if (i >= 0) trackCues.splice(i, 1); }
+    };
+    const media = $('study-media');
+    media.paused = false;
+    media.currentTime = 0;
+    media.pause = () => { media.paused = true; };
+    media.play = () => { media.paused = false; return Promise.resolve(); };
+    media.addTextTrack = () => fakeTrack;
+    globalThis.fakeTrack = fakeTrack;
+
+    const makeStatefulClassList = initial => {
+      const set = new Set(initial);
+      return {
+        add(...cls) { cls.forEach(x => set.add(x)); },
+        remove(...cls) { cls.forEach(x => set.delete(x)); },
+        toggle(cls, force) { const on = force === undefined ? !set.has(cls) : Boolean(force); if (on) set.add(cls); else set.delete(cls); return on; },
+        contains(cls) { return set.has(cls); }
+      };
+    };
+    $('media-stage').classList = makeStatefulClassList(['hidden']);
+    $('media-caption-box').classList = makeStatefulClassList(['hidden']);
+    $('study').classList = makeStatefulClassList([]);
+
+    const captionEn = $('media-caption-en');
+    captionEn.children = [];
+    captionEn.append = (...args) => { captionEn.children.push(...args); };
+    captionEn.replaceChildren = (...args) => { captionEn.children = [...args]; };
+
+    translateSentence = async text => ({ text: 'ÇEVİRİ: ' + text, source: 'online' });
+
+    state.rawCues = [
+      { start: 1, end: 3, text: 'Never give up.' },
+      { start: 5, end: 8, text: 'Cross the bridge.' }
+    ];
+    rebuildEnglishCues(false);
+    fileName = 'demo.mp4';
+    attachMediaFile({ name: 'demo.mp4', type: 'video/mp4' });
+    startStudy();
+  `, c);
+
+  await new Promise(resolve => setTimeout(resolve, 10));
+
+  // Initially compact: caption box hidden
+  assert.equal(vm.runInContext('$("media-caption-box").classList.contains("hidden")', c), true);
+
+  // Enlarge in-page (Sinema / Büyüt)
+  vm.runInContext('$("media-expand-toggle").listeners.click();', c);
+  assert.equal(vm.runInContext('state.mediaExpanded', c), true);
+  assert.equal(vm.runInContext('$("media-caption-box").classList.contains("hidden")', c), false);
+  assert.equal(vm.runInContext('$("media-caption-tr").textContent', c), 'ÇEVİRİ: Never give up.');
+
+  // Clicking a word on the enlarged caption pauses video and opens word popover
+  vm.runInContext(`
+    $('study-media').paused = false;
+    const giveBtn = $('media-caption-en').children.find(n => n.textContent === 'give');
+    giveBtn.listeners.click({ stopPropagation() {}, shiftKey: false });
+  `, c);
+  assert.equal(vm.runInContext('$("study-media").paused', c), true);
+  assert.equal(vm.runInContext('state.selectedWord.fromMediaOverlay', c), true);
+  assert.equal(vm.runInContext('state.selectedWord.text', c), 'give up');
+
+  // Scrubbing video manually updates active cue & enlarged translation
+  vm.runInContext(`
+    programmaticMediaSeek = false;
+    $('study-media').currentTime = 6.2;
+    $('study-media').listeners.seeked();
+  `, c);
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(vm.runInContext('state.current', c), 1);
+  assert.equal(vm.runInContext('$("media-caption-tr").textContent', c), 'ÇEVİRİ: Cross the bridge.');
+
+  // Fullscreen fallback (pseudo-fullscreen) via F key and Esc exit
+  vm.runInContext(`
+    state.selectedWord = null;
+    document.activeElement = { tagName: 'DIV' };
+    document.listeners.keydown({ key: 'f', code: 'KeyF', preventDefault() {} });
+  `, c);
+  assert.equal(vm.runInContext('state.mediaPseudoFullscreen', c), true);
+  assert.equal(vm.runInContext('$("media-stage").classList.contains("is-pseudo-fullscreen")', c), true);
+
+  vm.runInContext(`document.listeners.keydown({ key: 'Escape', code: 'Escape', preventDefault() {} });`, c);
+  assert.equal(vm.runInContext('state.mediaPseudoFullscreen', c), false);
+
+  // Native <video> fullscreen fallback activates VTTCue track with EN + TR text
+  vm.runInContext(`
+    document.fullscreenElement = $('study-media');
+    handleFullscreenChange();
+  `, c);
+  assert.equal(vm.runInContext('fakeTrack.mode', c), 'showing');
+  assert.equal(vm.runInContext('fakeTrack.cues.length', c), 2);
+  assert.match(vm.runInContext('fakeTrack.cues[1].text', c), /Cross the bridge\.\nÇEVİRİ: Cross the bridge\./);
+
+  vm.runInContext(`
+    document.fullscreenElement = null;
+    handleFullscreenChange();
+  `, c);
+  assert.equal(vm.runInContext('fakeTrack.mode', c), 'disabled');
+});

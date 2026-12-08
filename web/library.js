@@ -773,6 +773,7 @@ function renderDictationView() {
     clipBtn.addEventListener('click', () => {
       stopSpeech();
       const media = $('study-media');
+      if (typeof markProgrammaticSeek === 'function') markProgrammaticSeek();
       media.currentTime = Math.max(0, item.start - 0.04);
       media.play?.()?.catch?.(() => {});
     });

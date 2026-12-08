@@ -225,6 +225,8 @@ $('quick-media').addEventListener('click', () => {
     $('study-media-file').click?.();
   }
 });
+$('media-prev-cue')?.addEventListener('click', () => moveLine(-1));
+$('media-next-cue')?.addEventListener('click', () => moveLine(1));
 $('media-play-toggle').addEventListener('click', toggleCueMediaPlayback);
 $('media-loop-toggle').addEventListener('click', toggleMediaLoop);
 $('media-autopause-toggle').addEventListener('click', () => {
@@ -235,11 +237,26 @@ $('media-follow-toggle').addEventListener('click', () => {
   state.mediaFollow = !state.mediaFollow;
   syncMediaStage();
 });
+$('media-recall-toggle')?.addEventListener('click', toggleRecallMode);
+$('media-reveal-tr')?.addEventListener('click', event => {
+  event.stopPropagation();
+  state.revealedIndices.add(state.current);
+  renderInlineTranslation(state.current);
+});
+$('media-expand-toggle')?.addEventListener('click', toggleMediaExpanded);
+$('media-fullscreen-toggle')?.addEventListener('click', toggleMediaFullscreen);
+$('media-fullscreen-corner')?.addEventListener('click', toggleMediaFullscreen);
 $('media-remove').addEventListener('click', detachMediaFile);
 $('study-media').addEventListener('timeupdate', handleMediaTimeUpdate);
+$('study-media').addEventListener('seeked', handleMediaSeeked);
+$('study-media').addEventListener('dblclick', toggleMediaFullscreen);
 $('study-media').addEventListener('play', syncMediaStage);
 $('study-media').addEventListener('pause', syncMediaStage);
 $('study-media').addEventListener('ended', syncMediaStage);
+$('study-media').addEventListener('webkitbeginfullscreen', handleFullscreenChange);
+$('study-media').addEventListener('webkitendfullscreen', handleFullscreenChange);
+document.addEventListener('fullscreenchange', handleFullscreenChange);
+document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
 $('study-media').addEventListener('error', () => {
   if (!state.mediaUrl) return;
   const msg = 'Bu medya biçimi tarayıcıda doğrudan oynatılamadı (MP4, WebM veya MP3 önerilir).';
@@ -482,6 +499,18 @@ document.addEventListener('keydown', event => {
   if (inEditable || hasModifier) return;
 
   if (event.key === 'Escape') {
+    if (state.selectedWord) {
+      state.selectedWord = null;
+      state.phraseMode = false;
+      renderWordSelection();
+      stopSpeech();
+      return;
+    }
+    if (state.mediaPseudoFullscreen) {
+      state.mediaPseudoFullscreen = false;
+      syncMediaStage();
+      return;
+    }
     closeDrawers();
     state.selectedWord = null;
     state.phraseMode = false;
@@ -528,6 +557,11 @@ document.addEventListener('keydown', event => {
     toggleMediaLoop();
     return;
   }
+  if (keyLower === 'f' && state.mediaUrl && !state.syntheticTime && !state.mediaIsAudio) {
+    event.preventDefault();
+    toggleMediaFullscreen();
+    return;
+  }
   if (keyLower === 't') {
     event.preventDefault();
     if (!state.recallMode) {
@@ -559,9 +593,18 @@ document.addEventListener('keydown', event => {
     if (!btn.disabled && btn.dataset.meaning) addVocabulary(state.selectedWord, btn.dataset.meaning, btn.dataset.category || '');
     return;
   }
-  if (event.code === 'Space' && activeTag !== 'BUTTON') {
+  if (event.code === 'Space' && activeTag !== 'BUTTON' && activeTag !== 'VIDEO') {
     event.preventDefault();
-    if (isSpeaking) stopSpeech(); else speak();
+    if (isMediaEnlarged()) {
+      const media = $('study-media');
+      if (media.paused === false) media.pause?.();
+      else media.play?.()?.catch?.(() => {});
+      syncMediaStage();
+    } else if (isSpeaking) {
+      stopSpeech();
+    } else {
+      speak();
+    }
   }
 });
 

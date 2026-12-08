@@ -468,7 +468,14 @@ function detachMediaFile(options = {}) {
   state.mediaLoop = false;
   state.mediaAutoPause = false;
   state.mediaCollapsed = false;
+  state.mediaExpanded = false;
+  state.mediaPseudoFullscreen = false;
   state.mediaBoundSceneId = '';
+  renderedMediaCaptionKey = '';
+  if (typeof isStageFullscreen === 'function' && isStageFullscreen()) {
+    document.exitFullscreen?.()?.catch?.(() => {});
+  }
+  if (typeof syncNativeVideoTextTrack === 'function') syncNativeVideoTextTrack(false);
   media.src = '';
   media.removeAttribute?.('src');
   media.load?.();
@@ -538,7 +545,7 @@ async function handleMediaInput(file, options = {}) {
         trCues,
         trName,
         syntheticTime: false,
-        explicitTr: Boolean(trCues)
+        explicitTr: true
       }, loading);
       if (loading === loadVersion) {
         if (hadPendingTr) clearPendingTurkish();
