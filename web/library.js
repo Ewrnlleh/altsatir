@@ -87,12 +87,14 @@ function openShelfScene(id) {
 }
 
 function removeShelfScene(id) {
+  storageClearVersion++;
   sceneShelf = sceneShelf.filter(entry => entry.id !== id);
   persistShelf();
   renderSceneShelf();
 }
 
 function clearSceneShelf() {
+  storageClearVersion++;
   const activeId = state.english?.length ? StudyTools.sceneId(fileName, state.rawCues || state.english) : '';
   sceneShelf = activeId ? sceneShelf.filter(entry => entry.id === activeId) : [];
   persistShelf();
@@ -123,6 +125,7 @@ function adoptSavedStudy(saved, prepared = null, trOverride = null) {
     state.turkishOffset = Number.isFinite(saved.turkishOffset) ? saved.turkishOffset : 0;
   }
   state.syntheticTime = Boolean(saved.syntheticTime);
+  state.mediaOffset = Number.isFinite(saved.mediaOffset) ? Math.max(-60, Math.min(60, Number(saved.mediaOffset.toFixed(1)))) : 0;
   if (prepared) applyPreparedCues(prepared);
   else rebuildEnglishCues(state.combined);
   if (Number.isInteger(saved.currentSource) && saved.rawCues) {
@@ -774,7 +777,7 @@ function renderDictationView() {
       stopSpeech();
       const media = $('study-media');
       if (typeof markProgrammaticSeek === 'function') markProgrammaticSeek();
-      media.currentTime = Math.max(0, item.start - 0.04);
+      media.currentTime = Math.max(0, item.start + (state.mediaOffset || 0) - 0.04);
       media.play?.()?.catch?.(() => {});
     });
     audioRow.append(clipBtn);
@@ -1056,6 +1059,7 @@ function applyReadingSettings() {
   $('reading-size-value').textContent = `${readingSettings.fontSize} px`;
   $('reading-spacing').value = String(readingSettings.lineHeight);
   $('speech-rate').value = String(readingSettings.speechRate);
+  if ($('translation-email')) $('translation-email').value = readingSettings.translationEmail || '';
 
   state.recallMode = Boolean(readingSettings.recallMode);
   state.autoSpeak = Boolean(readingSettings.autoSpeak);
@@ -1065,6 +1069,8 @@ function applyReadingSettings() {
 }
 
 function saveReadingSettings() {
+  const rawEmail = $('translation-email')?.value || '';
+  const validEmail = StudyTools.validateEmail ? StudyTools.validateEmail(rawEmail) : '';
   readingSettings = {
     theme: $('reading-theme').value,
     fontSize: Number($('reading-size').value),
@@ -1073,12 +1079,15 @@ function saveReadingSettings() {
     voiceUri: $('speech-voice').value || '',
     recallMode: state.recallMode,
     autoSpeak: state.autoSpeak,
-    cleanSdh: state.cleanSdh
+    cleanSdh: state.cleanSdh,
+    translationEmail: validEmail
   };
   applyReadingSettings();
   try {
     localStorage.setItem(StudyTools.settingsKey, JSON.stringify(readingSettings));
-    $('settings-status').textContent = '';
+    $('settings-status').textContent = rawEmail.trim() && !validEmail
+      ? 'Geçersiz e-posta biçimi; kota e-postası kaydedilmedi.'
+      : '';
   } catch {
     $('settings-status').textContent = 'Ayarlar yalnızca bu oturumda uygulanıyor.';
   }

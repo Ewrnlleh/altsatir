@@ -17,6 +17,20 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="AltSatır" />
   <meta name="description" content="Dizi ve film altyazılarıyla İngilizce öğren: çift altyazı, deyim ve konuşma dili algılama, aktif hatırlama ve aralıklı tekrar." />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="tr_TR" />
+  <meta property="og:site_name" content="AltSatır" />
+  <meta property="og:title" content="AltSatır — Dizi ve film altyazılarıyla İngilizce öğren" />
+  <meta property="og:description" content="Dizi ve film altyazılarıyla çevrimdışı İngilizce öğren: çift altyazı, yerel video senkronu, yerleşik sözlük, dikte ve aralıklı tekrar." />
+  <meta property="og:image" content="/icons/og-card.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="AltSatır — Sahnelerle İngilizce öğren" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="AltSatır — Dizi ve film altyazılarıyla İngilizce öğren" />
+  <meta name="twitter:description" content="Dizi ve film altyazılarıyla çevrimdışı İngilizce öğren: çift altyazı, yerel video senkronu, yerleşik sözlük, dikte ve aralıklı tekrar." />
+  <meta name="twitter:image" content="/icons/og-card.png" />
   <title>AltSatır — Dizi ve film altyazılarıyla İngilizce öğren</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
@@ -127,11 +141,11 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
             <div>
               <h2>Altyazını seç</h2>
             </div>
-            <p>SRT, VTT, ASS veya gömülü altyazılı MP4/MKV</p>
+            <p>SRT, VTT, ASS, ZIP veya gömülü altyazılı MP4/MKV</p>
           </div>
           <div class="upload-grid">
             <label class="upload-card" id="english-drop" for="english-file">
-              <input id="english-file" type="file" multiple accept=".srt,.vtt,.ass,.ssa,.mp4,.mkv,.webm,.mov,video/mp4,video/webm,video/x-matroska,video/quicktime,text/plain,text/vtt" />
+              <input id="english-file" type="file" multiple accept=".srt,.vtt,.ass,.ssa,.zip,.mp4,.mkv,.webm,.mov,application/zip,application/x-zip-compressed,video/mp4,video/webm,video/x-matroska,video/quicktime,text/plain,text/vtt" />
               <span class="upload-icon" aria-hidden="true">EN</span>
               <span class="upload-copy">
                 <strong>İngilizce altyazı veya gömülü altyazılı video</strong>
@@ -145,7 +159,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
               <p class="optional-help">İngilizce dosyayla birlikte sürükleyebilir, öncesinde veya çalışma sırasında ekleyebilirsin.</p>
               <div class="upload-card-wrap">
               <label class="upload-card upload-card-secondary" id="turkish-drop" for="turkish-file">
-                <input id="turkish-file" type="file" accept=".srt,.vtt,.ass,.ssa,text/plain,text/vtt" />
+                <input id="turkish-file" type="file" accept=".srt,.vtt,.ass,.ssa,.zip,application/zip,application/x-zip-compressed,text/plain,text/vtt" />
                 <span class="upload-icon tr" aria-hidden="true">TR</span>
                 <span class="upload-copy">
                   <strong>Türkçe altyazı (isteğe bağlı)</strong>
@@ -366,6 +380,10 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
                 <option value="">Otomatik en iyi ses</option>
               </select>
             </label>
+            <label>
+              <span>Çeviri kotası e-postası (isteğe bağlı)</span>
+              <input id="translation-email" type="email" maxlength="120" placeholder="ornek@eposta.com (MyMemory 10× kota)" autocomplete="email" />
+            </label>
             <div class="settings-checks">
               <label class="combine-option">
                 <input id="combine-sentences" type="checkbox" checked />
@@ -376,8 +394,8 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
                 <span>Efekt ve müzik notlarını temizle ([iç çeker], ♪)</span>
               </label>
               <label class="study-tr-upload">
-                <input id="study-tr-file" type="file" accept=".srt,.vtt,.ass,.ssa,text/plain,text/vtt" />
-                <span>+ Türkçe altyazı (.srt / .vtt / .ass) yükle veya değiştir</span>
+                <input id="study-tr-file" type="file" accept=".srt,.vtt,.ass,.ssa,.zip,application/zip,application/x-zip-compressed,text/plain,text/vtt" />
+                <span>+ Türkçe altyazı (.srt / .vtt / .ass / .zip) yükle veya değiştir</span>
               </label>
               <span id="study-tr-status" class="mini-status" role="status"></span>
             </div>
@@ -411,8 +429,17 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
             <button class="mode-chip media-nav-only hidden" id="media-recall-toggle" type="button" aria-pressed="false" title="Çeviriyi gizle, önce kendin tahmin et (T)">Kendini dene</button>
             <button class="mode-chip" id="media-expand-toggle" type="button" aria-pressed="false" title="Videoyu sayfa içinde büyüt / küçült">⤢ Büyüt</button>
             <button class="mode-chip" id="media-fullscreen-toggle" type="button" aria-pressed="false" title="Altyazılı tam ekran (F)">⛶ Tam ekran</button>
+            <span class="media-sync-group" id="media-sync-group" role="group" aria-label="Medya altyazı senkronu">
+              <button class="sync-step" id="media-offset-minus" type="button" title="Medya zamanını 0,5 sn geri al">-0.5</button>
+              <output id="media-offset-value" class="media-offset-value" title="Medya-altyazı zaman farkı">0.0 sn</output>
+              <button class="sync-step" id="media-offset-plus" type="button" title="Medya zamanını 0,5 sn ileri al">+0.5</button>
+            </span>
             <span class="media-filename" id="media-filename"></span>
             <button class="text-link" id="media-remove" type="button">Kaldır</button>
+          </div>
+          <div class="embedded-tracks-bar hidden" id="embedded-tracks-bar" aria-label="Gömülü altyazı kanalları">
+            <label><span>EN Kanal</span><select id="embedded-en-select"></select></label>
+            <label><span>TR Kanal</span><select id="embedded-tr-select"></select></label>
           </div>
           <p class="mini-status hidden" id="media-status" role="status"></p>
         </section>

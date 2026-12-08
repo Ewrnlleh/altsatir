@@ -1,4 +1,4 @@
-const CACHE_NAME = 'altsatir-shell-v6';
+const CACHE_NAME = 'altsatir-shell-v7';
 const ASSETS = [
   './',
   './index.html',

@@ -70,6 +70,11 @@ const state = {
   mediaCollapsed: false,
   mediaExpanded: false,
   mediaPseudoFullscreen: false,
+  mediaOffset: 0,
+  mediaAudioWarning: '',
+  embeddedTracks: [],
+  selectedEmbeddedEnId: null,
+  selectedEmbeddedTrId: null,
   studying: false,
   mediaBoundSceneId: ''
 };
@@ -94,7 +99,8 @@ let readingSettings = {
   voiceUri: '',
   recallMode: false,
   autoSpeak: false,
-  cleanSdh: false
+  cleanSdh: false,
+  translationEmail: ''
 };
 let pendingTurkishRaw = null;
 let pendingTurkishName = '';
@@ -123,6 +129,83 @@ let programmaticMediaSeek = false;
 let programmaticSeekTimer = null;
 let renderedMediaCaptionKey = '';
 let nativeVideoTextTrack = null;
+let storageClearVersion = 0;
+
+const AltSatirDB = (() => {
+  const DB_NAME = 'altsatir-db-v1';
+  const STORE_NAME = 'kv';
+  let dbPromise = null;
+
+  function isAvailable() {
+    return Boolean(globalThis.indexedDB && typeof globalThis.indexedDB.open === 'function');
+  }
+
+  function open() {
+    if (!isAvailable()) return Promise.resolve(null);
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise(resolve => {
+      try {
+        const req = globalThis.indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(STORE_NAME)) {
+            db.createObjectStore(STORE_NAME);
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => { dbPromise = null; resolve(null); };
+        req.onblocked = () => resolve(null);
+      } catch {
+        dbPromise = null;
+        resolve(null);
+      }
+    });
+    return dbPromise;
+  }
+
+  async function get(key) {
+    const db = await open();
+    if (!db) return null;
+    return new Promise(resolve => {
+      try {
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        const req = tx.objectStore(STORE_NAME).get(key);
+        req.onsuccess = () => resolve(req.result ?? null);
+        req.onerror = () => resolve(null);
+      } catch { resolve(null); }
+    });
+  }
+
+  async function set(key, value) {
+    const db = await open();
+    if (!db) return false;
+    return new Promise(resolve => {
+      try {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).put(value, key);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+        tx.onabort = () => resolve(false);
+      } catch { resolve(false); }
+    });
+  }
+
+  async function del(key) {
+    const db = await open();
+    if (!db) return false;
+    return new Promise(resolve => {
+      try {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).delete(key);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+        tx.onabort = () => resolve(false);
+      } catch { resolve(false); }
+    });
+  }
+
+  return { isAvailable, get, set, del };
+})();
 
 const translationCacheKey = 'altsatir-translations-v1';
 const translationCache = new Map();
@@ -149,7 +232,11 @@ function cacheTranslation(text, result) {
 }
 
 function persistTranslationCache() {
-  let entries = [...translationCache];
+  const allEntries = [...translationCache];
+  if (AltSatirDB.isAvailable()) {
+    AltSatirDB.set(translationCacheKey, allEntries).catch(() => {});
+  }
+  let entries = [...allEntries];
   let raw = JSON.stringify(entries);
   while (raw.length > 500000 && entries.length) {
     translationCache.delete(entries.shift()[0]);
@@ -202,6 +289,7 @@ function buildCurrentSessionPayload() {
     turkishRaw: state.turkishRaw || null,
     turkishFileName: state.turkishFileName || '',
     turkishOffset: state.turkishOffset || 0,
+    mediaOffset: state.mediaOffset || 0,
     syntheticTime: Boolean(state.syntheticTime),
     combined: state.combined,
     bookmarks: [...state.bookmarks],
@@ -210,22 +298,32 @@ function buildCurrentSessionPayload() {
 }
 
 function persistShelf() {
-  const copy = sceneShelf.slice(0, StudyTools.maxShelfItems).map((item, idx) => ({
+  const fullCopy = sceneShelf.slice(0, StudyTools.maxShelfItems).map((item, idx) => ({
+    ...item,
+    translations: Array.isArray(item.translations) ? item.translations.slice(idx === 0 ? -200 : -120) : []
+  }));
+  const hasIdb = AltSatirDB.isAvailable();
+  if (hasIdb) {
+    sceneShelf = fullCopy;
+    if (!fullCopy.length) AltSatirDB.del(StudyTools.shelfKey).catch(() => {});
+    else AltSatirDB.set(StudyTools.shelfKey, fullCopy).catch(() => {});
+  }
+  const localCopy = fullCopy.map((item, idx) => ({
     ...item,
     translations: Array.isArray(item.translations) ? item.translations.slice(idx === 0 ? -150 : -80) : []
   }));
-  while (copy.length >= 0) {
+  while (localCopy.length >= 0) {
     try {
-      if (!copy.length) localStorage.removeItem(StudyTools.shelfKey);
-      else localStorage.setItem(StudyTools.shelfKey, JSON.stringify(copy));
-      sceneShelf = copy;
+      if (!localCopy.length) localStorage.removeItem(StudyTools.shelfKey);
+      else localStorage.setItem(StudyTools.shelfKey, JSON.stringify(localCopy));
+      if (!hasIdb) sceneShelf = localCopy;
       return true;
     } catch {
-      if (copy.length <= 1) return false;
-      copy.pop();
+      if (localCopy.length <= 1) return hasIdb;
+      localCopy.pop();
     }
   }
-  return false;
+  return hasIdb;
 }
 
 function upsertShelfSession(payload) {
@@ -238,15 +336,70 @@ function upsertShelfSession(payload) {
 function saveSession() {
   if (!state.english) return;
   try { persistTranslationCache(); }
-  catch { $('save-status').textContent = 'Çeviri önbelleği saklanamadı. Çeviriler bu oturumda kullanılabilir.'; }
+  catch {
+    if (!AltSatirDB.isAvailable()) $('save-status').textContent = 'Çeviri önbelleği saklanamadı. Çeviriler bu oturumda kullanılabilir.';
+  }
   const payload = buildCurrentSessionPayload();
+  const hasIdb = AltSatirDB.isAvailable();
+  if (hasIdb) {
+    AltSatirDB.set(StudyTools.sessionKey, payload).catch(() => {});
+    $('forget-session').classList.remove('hidden');
+  }
   try {
     localStorage.setItem(StudyTools.sessionKey, JSON.stringify(payload));
     $('forget-session').classList.remove('hidden');
   } catch {
-    $('save-status').textContent = 'Tarayıcı kaydı kullanılamıyor. Bu oturumdaki ilerlemen sayfa kapandığında kaybolabilir.';
+    if (!hasIdb) $('save-status').textContent = 'Tarayıcı kaydı kullanılamıyor. Bu oturumdaki ilerlemen sayfa kapandığında kaybolabilir.';
   }
   upsertShelfSession(payload);
+}
+
+async function hydrateFromIndexedDb() {
+  if (!AltSatirDB.isAvailable()) return;
+  const startLoad = loadVersion;
+  const startClear = storageClearVersion;
+  const [idbTranslations, idbShelf, idbSession] = await Promise.all([
+    AltSatirDB.get(translationCacheKey),
+    AltSatirDB.get(StudyTools.shelfKey),
+    AltSatirDB.get(StudyTools.sessionKey)
+  ]);
+  if (startLoad !== loadVersion || startClear !== storageClearVersion) return;
+
+  if (Array.isArray(idbTranslations)) {
+    for (const entry of idbTranslations.slice(-2000)) {
+      if (Array.isArray(entry) && typeof entry[0] === 'string' && entry[0].length > 0 && entry[0].length <= 1000 &&
+          typeof entry[1]?.text === 'string' && entry[1].text.length > 0 && entry[1].text.length <= 10000 &&
+          !translationCache.has(entry[0])) {
+        cacheTranslation(entry[0], { text: entry[1].text, source: entry[1].source === 'device' ? 'device' : 'online' });
+      }
+    }
+  }
+
+  if (Array.isArray(idbShelf) && idbShelf.length) {
+    const byId = new Map();
+    for (const item of sceneShelf) byId.set(item.id, item);
+    let mergedNew = false;
+    for (const raw of idbShelf) {
+      const valid = StudyTools.validateShelfEntry(raw);
+      if (!valid) continue;
+      const existing = byId.get(valid.id);
+      if (!existing || valid.updatedAt > existing.updatedAt) {
+        byId.set(valid.id, valid);
+        mergedNew = true;
+      }
+    }
+    if (mergedNew) {
+      sceneShelf = [...byId.values()].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, StudyTools.maxShelfItems);
+      if (typeof renderSceneShelf === 'function') renderSceneShelf();
+    }
+  }
+
+  if (!state.english?.length && idbSession && typeof finishRestoreSession === 'function') {
+    const valid = StudyTools.validateShelfEntry(idbSession);
+    if (valid && startLoad === loadVersion && startClear === storageClearVersion) {
+      finishRestoreSession(valid, null);
+    }
+  }
 }
 
 function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(saveSession, 300); }

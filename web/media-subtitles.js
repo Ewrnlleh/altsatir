@@ -33,6 +33,28 @@
   const MP4_TOP_BOXES = new Set(['ftyp', 'moov', 'mdat', 'free', 'skip', 'wide', 'pnot', 'styp', 'uuid']);
   const MKV_SEGMENT_CHILDREN = new Set([0x1f43b675, 0x1c53bb6b, 0x1254c367, 0x1043a770, 0x1941a469, 0x1654ae6b, 0x1549a966, 0x114d9b74]);
 
+  function classifyMkvAudioCodec(codecId) {
+    const c = String(codecId || '').toUpperCase().trim();
+    if (!c) return { supported: true, label: '' };
+    if (c === 'A_AC3') return { supported: false, label: 'Dolby AC3' };
+    if (c === 'A_EAC3') return { supported: false, label: 'Dolby E-AC3' };
+    if (c === 'A_DTS' || c.startsWith('A_DTS/')) return { supported: false, label: 'DTS' };
+    if (c === 'A_TRUEHD') return { supported: false, label: 'Dolby TrueHD' };
+    if (c === 'A_MLP') return { supported: false, label: 'MLP' };
+    if (/^A_(?:AAC|OPUS|VORBIS|MPEG\/L|FLAC|PCM\/|ALAC)/.test(c)) return { supported: true, label: '' };
+    return { supported: true, label: '' };
+  }
+
+  function classifyMp4AudioCodec(fourcc) {
+    const c = String(fourcc || '').toLowerCase().trim();
+    if (!c) return { supported: true, label: '' };
+    if (c === 'ac-3') return { supported: false, label: 'Dolby AC3' };
+    if (c === 'ec-3') return { supported: false, label: 'Dolby E-AC3' };
+    if (c === 'dtsc' || c === 'dtsh' || c === 'dtsl' || c === 'dtse') return { supported: false, label: 'DTS' };
+    if (c === 'mlpa') return { supported: false, label: 'Dolby TrueHD' };
+    return { supported: true, label: '' };
+  }
+
   function yieldStep() {
     if (typeof yieldToBrowser === 'function') return yieldToBrowser();
     if (globalThis.scheduler?.yield) return globalThis.scheduler.yield();
@@ -493,6 +515,9 @@
   function parseMatroskaTracks(bytes) {
     const textTracks = new Map();
     let sawBitmap = false;
+    let audioCount = 0;
+    let supportedAudioCount = 0;
+    const unsupportedAudio = new Set();
     let pos = 0;
     while (pos < bytes.length) {
       const head = readEbmlElementHeader(bytes, pos);
@@ -542,7 +567,12 @@
           }
           inner = sEnd;
         }
-        if (entry.trackType === 0x11 && entry.trackNumber > 0) {
+        if (entry.trackType === 0x02) {
+          audioCount++;
+          const info = classifyMkvAudioCodec(entry.codecId);
+          if (info.supported) supportedAudioCount++;
+          else if (info.label) unsupportedAudio.add(info.label);
+        } else if (entry.trackType === 0x11 && entry.trackNumber > 0) {
           const codecUpper = entry.codecId.toUpperCase();
           if (MKV_BITMAP_CODECS.has(codecUpper)) {
             sawBitmap = true;
@@ -559,11 +589,14 @@
       }
       pos = end;
     }
-    return { textTracks, sawBitmap };
+    const unsupportedAudioCodec = audioCount > 0 && supportedAudioCount === 0 && unsupportedAudio.size
+      ? [...unsupportedAudio].join(' / ')
+      : '';
+    return { textTracks, sawBitmap, unsupportedAudioCodec };
   }
 
   async function extractMatroska(reader, fileSize, options = {}) {
-    const { cancelled, onProgress } = options;
+    const { cancelled, onProgress, audioOnly = false } = options;
     const initLen = Math.min(fileSize, 256 * 1024);
     const initBuf = await reader.read(0, initLen);
     if (initBuf.length < 8) return { enTrack: null, trTrack: null, tracks: [], onlyTurkish: false, hasBitmapOnly: false };
@@ -639,13 +672,18 @@
       }
     }
 
+    const unsupportedAudioCodec = tracksResult?.unsupportedAudioCodec || '';
+    if (audioOnly) {
+      return { unsupportedAudioCodec };
+    }
     if (!tracksResult || !tracksResult.textTracks.size) {
       return {
         enTrack: null,
         trTrack: null,
         tracks: [],
         onlyTurkish: false,
-        hasBitmapOnly: Boolean(tracksResult?.sawBitmap)
+        hasBitmapOnly: Boolean(tracksResult?.sawBitmap),
+        unsupportedAudioCodec
       };
     }
 
@@ -845,7 +883,7 @@
       }
     }
 
-    return pickBestTracks(finalizedTracks, sawBitmap);
+    return pickBestTracks(finalizedTracks, sawBitmap, unsupportedAudioCodec);
   }
 
   // --- MP4 / M4V / MOV (ISOBMFF) ---
@@ -899,6 +937,9 @@
     if (!stsd || stsd.dataStart + 16 > stsd.end) return null;
 
     const codec = readFourCC(bytes, stsd.dataStart + 12).toLowerCase();
+    if (handlerType === 'soun') {
+      return { audio: true, codec };
+    }
     const isSubHandler = handlerType === 'sbtl' || handlerType === 'text' || handlerType === 'subt';
     if (!isSubHandler && !MP4_TEXT_CODECS.has(codec) && !MP4_BITMAP_CODECS.has(codec)) {
       return null;
@@ -1152,7 +1193,7 @@
   }
 
   async function extractMp4(reader, fileSize, options = {}) {
-    const { cancelled, onProgress } = options;
+    const { cancelled, onProgress, audioOnly = false } = options;
     let offset = 0;
     let moovOffset = -1;
     let moovDataStart = -1;
@@ -1200,20 +1241,34 @@
     }
 
     let sawBitmap = false;
+    let audioCount = 0;
+    let supportedAudioCount = 0;
+    const unsupportedAudio = new Set();
     const candidateTracks = [];
     for (const box of iterMp4Boxes(moovBytes, 0, moovBytes.length)) {
       if (box.type !== 'trak') continue;
       const parsed = parseMp4Track(moovBytes, box, movieTimescale);
       if (!parsed) continue;
-      if (parsed.bitmap) {
+      if (parsed.audio) {
+        audioCount++;
+        const info = classifyMp4AudioCodec(parsed.codec);
+        if (info.supported) supportedAudioCount++;
+        else if (info.label) unsupportedAudio.add(info.label);
+      } else if (parsed.bitmap) {
         sawBitmap = true;
       } else if (parsed.samples.length) {
         candidateTracks.push(parsed);
       }
     }
 
+    const unsupportedAudioCodec = audioCount > 0 && supportedAudioCount === 0 && unsupportedAudio.size
+      ? [...unsupportedAudio].join(' / ')
+      : '';
+    if (audioOnly) {
+      return { unsupportedAudioCodec };
+    }
     if (!candidateTracks.length) {
-      return { enTrack: null, trTrack: null, tracks: [], onlyTurkish: false, hasBitmapOnly: sawBitmap };
+      return { enTrack: null, trTrack: null, tracks: [], onlyTurkish: false, hasBitmapOnly: sawBitmap, unsupportedAudioCodec };
     }
 
     const totalSamplesAll = candidateTracks.reduce((sum, t) => sum + t.samples.length, 0);
@@ -1272,7 +1327,7 @@
       }
     }
 
-    return pickBestTracks(finalizedTracks, sawBitmap);
+    return pickBestTracks(finalizedTracks, sawBitmap, unsupportedAudioCodec);
   }
 
   // --- Post-processing & Track Selection ---
@@ -1378,7 +1433,7 @@
     return score;
   }
 
-  function pickBestTracks(tracks, sawBitmap = false) {
+  function pickBestTracks(tracks, sawBitmap = false, unsupportedAudioCodec = '') {
     const annotated = tracks.map(track => ({
       ...track,
       detectedLang: classifyTrackLanguage(track),
@@ -1405,12 +1460,13 @@
       trTrack,
       tracks: annotated,
       onlyTurkish: Boolean(!enTrack && trTrack),
-      hasBitmapOnly: Boolean(!annotated.length && sawBitmap)
+      hasBitmapOnly: Boolean(!annotated.length && sawBitmap),
+      unsupportedAudioCodec: unsupportedAudioCodec || ''
     };
   }
 
   async function extract(file, options = {}) {
-    const empty = { enTrack: null, trTrack: null, tracks: [], onlyTurkish: false, hasBitmapOnly: false };
+    const empty = { enTrack: null, trTrack: null, tracks: [], onlyTurkish: false, hasBitmapOnly: false, unsupportedAudioCodec: '' };
     if (!file) return empty;
     const reader = createReader(file);
     const fileSize = await reader.size();
@@ -1426,8 +1482,27 @@
     return empty;
   }
 
+  async function probeAudio(file) {
+    const empty = { unsupportedAudioCodec: '' };
+    if (!file) return empty;
+    try {
+      const reader = createReader(file);
+      const fileSize = await reader.size();
+      if (fileSize < 16) return empty;
+      const head = await reader.read(0, Math.min(32, fileSize));
+      if (head.length >= 4 && head[0] === 0x1a && head[1] === 0x45 && head[2] === 0xdf && head[3] === 0xa3) {
+        return (await extractMatroska(reader, fileSize, { audioOnly: true })) || empty;
+      }
+      if (head.length >= 8 && MP4_TOP_BOXES.has(readFourCC(head, 4))) {
+        return (await extractMp4(reader, fileSize, { audioOnly: true })) || empty;
+      }
+    } catch { /* ignore probe failure */ }
+    return empty;
+  }
+
   globalThis.MediaSubtitles = {
     extract,
+    probeAudio,
     finalizeTrackCues,
     cleanCueText
   };

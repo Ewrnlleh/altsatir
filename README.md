@@ -7,19 +7,19 @@ Uygulama HTML, CSS ve JavaScript ile hazırlanmıştır. Derleme, hesap oluştur
 ## Özellikler
 
 - **Akıllı altyazı akışı ve üç hızlı başlangıç yolu:**
-  - İngilizce **SRT, VTT ve ASS/SSA** dosyalarını seçerek veya sürükleyip bırakarak yükleme; **İngilizce + Türkçe iki dosyayı tek seferde** sürükleyip bırakıldığında dillerini otomatik tanıyarak eşleştirme.
+  - İngilizce **SRT, VTT, ASS/SSA ve `.zip` arşiv** dosyalarını açmadan doğrudan seçerek veya sürükleyip bırakarak yükleme; **İngilizce + Türkçe iki dosyayı tek seferde** (veya `.zip` içinden) dillerini otomatik tanıyarak eşleştirme.
   - UTF-8, Windows-1254/ISO-8859-9 ve UTF-16 altyazıları otomatik çözümleme.
   - **Türkçe altyazı eşleştirme ve Oto-hizala:** Aynı bölümün Türkçe altyazısını ekleyip çevrimdışı, anında ve doğal insan çevirisiyle çalışma; `±0.5 sn` ince ayar ve tek tıkla **Oto-hizala** zaman kayması tahmini.
   - **SDH efekt temizleme:** `[sighs]`, `(DOOR SLAMS)`, `♪` müzik/efekt etiketleri seslendirmede otomatik ayıklanır; ayarlardan canlı **Efektleri temizle (SDH)** seçeneğiyle ekrandan da gizlenebilir.
   - **Metin yapıştırma:** Zaman kodu olmayan düz İngilizce diyalog, makale veya şarkı sözlerini otomatik cümlelere bölerek çalışma.
   - **Yerleşik örnek sahne:** Ana ekrandan çift altyazılı 15 cümlelik hazır sahneyi tek tıkla deneyin; başlangıç seçeneklerinde Türkçe altyazıyı kapatabilirsiniz.
-- **Çoklu Bölüm Kitaplığı (Sahne Rafı):**
-  - Son çalışılan **10 bölüme kadar** ilerleme yüzdesi, işaretlenen satırlar, konum ve Türkçe altyazı eşlemesiyle tarayıcıda saklama; bölümler arası kayıpsız geçiş, tekli veya toplu raf temizleme.
+- **Çoklu Bölüm Kitaplığı (Sahne Rafı + IndexedDB):**
+  - Son çalışılan **10 bölüme kadar** ilerleme yüzdesi, işaretlenen satırlar, konum, medya senkronu ve Türkçe altyazı eşlemesiyle tarayıcıda (`IndexedDB` + `localStorage` önbelleğiyle 5 MB sınırına takılmadan) saklama; bölümler arası kayıpsız geçiş, tekli veya toplu raf temizleme.
 - **Tam Çevrimdışı Deneyim (Çekirdek Sözlük + PWA):**
   - `web/dictionary.js` içinde **8.700+ kelimelik** CEFR seviyeli (`A1–C1`) çevrimdışı EN→TR çekirdek sözlük ve düzensiz/ekli çekim çözümleyici (`knives → knife`, `whispering → whisper`). Tek kelime tıklandığında internet gerekmeden anında (`0 ms`) anlam açılır.
   - `web/manifest.webmanifest`, `web/sw.js` (App Shell Service Worker) ve `web/icons/` altındaki iOS/Android PNG uygulama ikonlarıyla (`180×180`, `192×192`, `512×512`, `maskable`) telefona ve masaüstüne kurulabilir çevrimdışı PWA desteği.
 - **Yerel Video/Ses Senkronu ve Gömülü Altyazı Okuma (Shadowing Modu):**
-  - Cihazdaki `.mp4`, `.webm`, `.mkv`, `.mov`, `.mp3`, `.m4a`, `.wav` dosyasını sunucuya yüklemeden (`URL.createObjectURL`) sahneye bağlama; `.mkv`/`.webm` (`SRT`, `ASS/SSA`, `WebVTT`) ve `.mp4`/`.mov` (`tx3g`/`mov_text`, `wvtt`, `stpp`) videolarının içine gömülü İngilizce (ve varsa Türkçe) altyazı kanallarını tarayıcıda parça parça (`Blob.slice`) otomatik ayıklama; Türkçe altyazı yoksa İngilizce altyazının otomatik Türkçe çevirisini gösterme.
+  - Cihazdaki `.mp4`, `.webm`, `.mkv`, `.mov`, `.mp3`, `.m4a`, `.wav` dosyasını sunucuya yüklemeden (`URL.createObjectURL`) sahneye bağlama; `.mkv`/`.webm` (`SRT`, `ASS/SSA`, `WebVTT`) ve `.mp4`/`.mov` (`tx3g`/`mov_text`, `wvtt`, `stpp`) videolarının içine gömülü İngilizce (ve varsa Türkçe) altyazı kanallarını tarayıcıda parça parça (`Blob.slice`) otomatik ayıklama; birden fazla gömülü kanalda **EN / TR kanal seçici**, tarayıcı desteklemezse **Dolby AC3/DTS sessiz ses uyarısı**, harici `.srt` ile video arasında **`±0.5 sn` medya senkron kaydırma** ve Türkçe altyazı yoksa İngilizce altyazının otomatik Türkçe çevirisi.
   - **Büyüt (`⤢`) ve Altyazılı Tam Ekran (`⛶` / `F`):** Video büyütüldüğünde veya tam ekrana alındığında aktif İngilizce altyazı (tıklanabilir kelimeler ve anında sözlük kartıyla) ile Türkçe altyazı veya otomatik çeviri videonun hemen altında canlı görünür; yerel `<video>` tam ekranında `VTTCue` yedeği devreye girer. Repliğe tıklayınca videoyu o ana sarma, zaman çubuğu sarıldığında altyazıyı takip etme, **▶ Repliği oynat (`P`)**, **↻ Döngü (`L`)**, **⏸ Sonda dur** ve **⇄ Takip**.
 - **Akıllı kalıp ve konuşma dili algılama:**
   - `web/idioms.js` içinde 91 deyim, ~100 yaygın dizi/film fiil kalıbı (`phrasal verb`, iyelik zamiri, ayrılabilir zamir ve çekim desteğiyle) ve ~35 günlük konuşma kalıbı.
@@ -86,8 +86,8 @@ Depoyu Vercel'e bağlarken **Root Directory** olarak proje kökünü (`.`) seçi
 
 - Altyazı ve yerel video/ses dosyaları yalnızca tarayıcıda okunur; uygulama dosyaları hiçbir sunucuya yüklemez.
 - Türkçe altyazı yüklendiğinde eşleştirilen satırlar tamamen çevrimdışı gösterilir; tek kelime tıklamaları önce yerleşik deyim, konuşma dili, bağlam ve **8.700+ kelimelik çevrimdışı çekirdek sözlükten** çözülür.
-- Çevrimdışı eşleşme yoksa önce tarayıcının `Translator` API'si kontrol edilir; kullanılamıyorsa seçili cümle veya kelime **MyMemory** hizmetine gönderilir.
-- Son çalışma, Sahne Rafı (en fazla 10 bölüm), Türkçe eşleme, işaretler, çeviri önbelleği (en fazla 2000 kayıt / 500.000 karakter) ve kelime listesi (en fazla 2000 kayıt) `localStorage` içinde saklanır.
+- Çevrimdışı eşleşme yoksa önce tarayıcının `Translator` API'si kontrol edilir; kullanılamıyorsa seçili cümle veya kelime **MyMemory** hizmetine gönderilir (Ayarlar'da isteğe bağlı e-posta girilerek ücretsiz günlük kota 10× artırılabilir). Çevrimdışı veya kota dolumu durumunda yerleşik sözlükten cümledeki önemli kelime ve kalıpların anlam özeti yedek olarak gösterilir.
+- Son çalışma, Sahne Rafı (en fazla 10 bölüm), Türkçe eşleme, medya senkron ofseti, işaretler, çeviri önbelleği ve kelime listesi `IndexedDB` (`altsatir-db-v1`) ve `localStorage` içinde saklanır.
 
 ## Proje yapısı
 
@@ -108,15 +108,15 @@ altsatir/
     ├── dictionary.js        # 8.700+ kelimelik CEFR çevrimdışı EN->TR sözlük ve düzensiz kökler
     ├── idioms.js            # Deyimler, fiil kalıpları, konuşma kısaltmaları ve örnek sahne
     ├── study-tools.js       # Sözlük/kök bulucu, eşleştirme, oto-senkron, SDH, dikte ve SRS
-    ├── subtitle-codec.js    # Altyazı karakter kodlamasını çözümleme
-    ├── media-subtitles.js   # MKV/WebM ve MP4/MOV içinden parça parça gömülü altyazı ayıklama
-    ├── session.js           # Çalışma durumu, Sahne Rafı saklama ve çeviri kuyruğu
+    ├── subtitle-codec.js    # Altyazı karakter kodlaması ve zip-bomb korumalı .zip açıcı
+    ├── media-subtitles.js   # MKV/WebM ve MP4/MOV gömülü altyazı ayıklama ve AC3/DTS ses denetimi
+    ├── session.js           # Çalışma durumu, IndexedDB + localStorage Sahne Rafı ve çeviri kuyruğu
     ├── subtitles.js         # SRT/VTT/ASS ayrıştırma, çift dosya algılama ve medya bağlama
     ├── reader.js            # Çalışma ekranı, medya senkronu, cümle ve kelime etkileşimleri
     ├── library.js           # Sahne Rafı, kelime listesi, kartlar, boşluk, dikte ve ayarlar
     ├── app.js               # Olay bağlama, kısayollar, SW kaydı ve başlatma
     ├── fonts/               # Yerel Balsamiq Sans başlık yazısı ve OFL lisansı
-    ├── icons/               # Mobil PWA ve iOS ana ekran PNG ikonları (180, 192, 512, maskable)
+    ├── icons/               # Mobil PWA PNG ikonları (180, 192, 512, maskable) ve 1200×630 Open Graph kartı (`og-card.png`)
     └── favicon.svg          # Vektör AltSatır konuşma balonu sekme simgesi
 ```
 

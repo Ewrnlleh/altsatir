@@ -256,15 +256,27 @@ function updateInlineTranslation(index) {
       answer.textContent = result.text;
     }
   } else if (state.errors.has(text)) {
+    const errMsg = state.errors.get(text)?.message || '';
     answer.textContent = navigatorIsOffline()
       ? 'İnternet bağlantısı yok. Bağlandıktan sonra tekrar deneyebilirsin.'
-      : 'Çeviri hizmetinden yanıt alınamadı. Tekrar deneyebilirsin.';
+      : (/kota doldu/i.test(errMsg) ? errMsg : 'Çeviri hizmetinden yanıt alınamadı. Tekrar deneyebilirsin.');
     answer.append(createTranslationRetry(text, () => renderInlineTranslation(index)));
+    appendOfflineGlossaryHint(answer, state.english[index]);
     fallback.href = `https://translate.google.com/?sl=en&tl=tr&text=${encodeURIComponent(text)}&op=translate`;
     fallback.classList.remove('hidden');
   } else {
     answer.textContent = 'Çevriliyor…';
   }
+}
+
+function appendOfflineGlossaryHint(container, cue) {
+  if (!container || !cue?.text || typeof StudyTools?.offlineSentenceGlossary !== 'function') return;
+  const items = StudyTools.offlineSentenceGlossary(cue.text, cue.idioms || []);
+  if (!items.length) return;
+  const hint = el('span', 'offline-glossary-hint');
+  hint.append(el('strong', '', 'Çevrimdışı sözlük: '));
+  hint.append(document.createTextNode(items.map(it => `${it.term} (${it.meaning})`).join(' · ')));
+  container.append(hint);
 }
 
 function navigatorIsOffline() { return typeof navigator !== 'undefined' && navigator.onLine === false; }
@@ -956,13 +968,16 @@ function syncNativeVideoTextTrack(enable) {
       try { track.removeCue(track.cues[0]); } catch { break; }
     }
   }
+  const offset = state.mediaOffset || 0;
   const maskedCurrent = state.recallMode && !state.revealedIndices.has(state.current);
   for (let i = 0; i < state.english.length; i++) {
     const cue = state.english[i];
     const tr = (i === state.current && maskedCurrent) ? '' : getCueTranslationText(i);
     const body = tr ? `${cue.text}\n${tr}` : cue.text;
+    const vStart = Math.max(0, cue.start + offset);
+    const vEnd = Math.max(vStart + 0.2, cue.end + offset);
     try {
-      track.addCue(new globalThis.VTTCue(cue.start, Math.max(cue.start + 0.2, cue.end), body));
+      track.addCue(new globalThis.VTTCue(vStart, vEnd, body));
     } catch { /* Ignore invalid cue range */ }
   }
 }
@@ -1019,10 +1034,12 @@ function renderMediaCaption() {
       trEl.textContent = result.text;
     }
   } else if (state.errors.has(cue.text)) {
+    const errMsg = state.errors.get(cue.text)?.message || '';
     trEl.textContent = navigatorIsOffline()
       ? 'İnternet bağlantısı yok. Bağlandıktan sonra tekrar deneyebilirsin.'
-      : 'Çeviri hizmetinden yanıt alınamadı. Tekrar deneyebilirsin.';
+      : (/kota doldu/i.test(errMsg) ? errMsg : 'Çeviri hizmetinden yanıt alınamadı. Tekrar deneyebilirsin.');
     trEl.append(createTranslationRetry(cue.text, () => renderInlineTranslation(index)));
+    appendOfflineGlossaryHint(trEl, cue);
   } else {
     trEl.textContent = 'Çevriliyor…';
     const version = sessionVersion;
@@ -1122,14 +1139,30 @@ function syncMediaStage() {
     $('media-fullscreen-corner').textContent = inFullscreen ? '✕ Çık' : '⛶ Tam ekran';
     $('media-fullscreen-corner').setAttribute('aria-label', inFullscreen ? 'Tam ekrandan çık' : 'Videoyu tam ekran yap');
   }
+  if ($('media-offset-value')) {
+    const off = Number(state.mediaOffset || 0);
+    const sign = off > 0 ? '+' : '';
+    $('media-offset-value').textContent = `${sign}${off.toFixed(1)} sn`;
+  }
+  if (typeof syncEmbeddedTracksBar === 'function') syncEmbeddedTracksBar();
   renderMediaCaption();
+}
+
+function adjustMediaOffset(delta) {
+  state.mediaOffset = Number(Math.max(-60, Math.min(60, (state.mediaOffset || 0) + delta)).toFixed(1));
+  if (Object.is(state.mediaOffset, -0)) state.mediaOffset = 0;
+  syncMediaStage();
+  if (state.mediaUrl && !state.syntheticTime && state.english?.[state.current]) {
+    seekMediaToCue(state.current);
+  }
+  scheduleSave();
 }
 
 function seekMediaToCue(index) {
   if (!state.mediaUrl || state.syntheticTime || !state.english?.[index]) return;
   const media = $('study-media');
   markProgrammaticSeek();
-  media.currentTime = Math.max(0, state.english[index].start - 0.04);
+  media.currentTime = Math.max(0, state.english[index].start + (state.mediaOffset || 0) - 0.04);
 }
 
 function playCurrentCueMedia() {
@@ -1167,11 +1200,12 @@ function handleMediaSeeked() {
   if (!state.mediaUrl || !state.english?.length || state.syntheticTime || !state.mediaFollow) return;
   const media = $('study-media');
   const t = Number(media.currentTime) || 0;
-  let idx = state.english.findIndex(c => t >= c.start && t <= c.end);
+  const subTime = t - (state.mediaOffset || 0);
+  let idx = state.english.findIndex(c => subTime >= c.start && subTime <= c.end);
   if (idx < 0) {
     idx = 0;
     for (let i = 0; i < state.english.length; i++) {
-      if (state.english[i].start <= t) idx = i;
+      if (state.english[i].start <= subTime) idx = i;
       else break;
     }
   }
@@ -1188,20 +1222,28 @@ function handleMediaTimeUpdate() {
   if (!state.mediaUrl || !state.english?.length || state.syntheticTime) return;
   const media = $('study-media');
   const t = Number(media.currentTime) || 0;
+  const offset = state.mediaOffset || 0;
+  if (!state.mediaIsAudio && !state.mediaAudioWarning && media.paused === false && t > 1.2 &&
+      typeof media.webkitAudioDecodedByteCount === 'number' && media.webkitAudioDecodedByteCount === 0 &&
+      (!media.audioTracks || media.audioTracks.length === 0) && typeof applyAudioCodecWarning === 'function') {
+    applyAudioCodecWarning('AC3 / DTS');
+  }
   const cue = state.english[state.current];
-  if (state.mediaLoop && cue && t >= cue.end) {
+  const cueEnd = cue ? Math.max(0.05, cue.end + offset) : 0;
+  if (state.mediaLoop && cue && t >= cueEnd) {
     markProgrammaticSeek();
-    media.currentTime = Math.max(0, cue.start - 0.04);
+    media.currentTime = Math.max(0, cue.start + offset - 0.04);
     if (media.paused) media.play?.()?.catch?.(() => {});
     return;
   }
-  if (state.mediaAutoPause && cue && t >= cue.end) {
+  if (state.mediaAutoPause && cue && t >= cueEnd) {
     if (media.paused === false) media.pause?.();
     syncMediaStage();
     return;
   }
   if (state.mediaFollow && media.paused === false) {
-    const idx = state.english.findIndex(c => t >= c.start && t < c.end);
+    const subTime = t - offset;
+    const idx = state.english.findIndex(c => subTime >= c.start && subTime < c.end);
     if (idx >= 0 && idx !== state.current) {
       mediaAutoAdvancing = true;
       try { selectLine(idx, true, false); }

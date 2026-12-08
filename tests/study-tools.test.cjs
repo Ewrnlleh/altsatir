@@ -3,7 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
-function app(initialStorage = {}) {
+const zlib = require('node:zlib');
+function app(initialStorage = {}, extraGlobals = {}) {
   const items = new Map();
   const storage = new Map(Object.entries(initialStorage));
   const element = () => ({ textContent: '', value: '', disabled: false, dataset: {}, listeners: {}, style: { setProperty() {} },
@@ -11,10 +12,11 @@ function app(initialStorage = {}) {
     classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
     append() {}, replaceChildren() {}, setAttribute() {}, addEventListener(event, callback) { this.listeners[event] = callback; }, querySelector() { return null; }, querySelectorAll() { return []; } });
   const context = vm.createContext({ console, setTimeout, clearTimeout, TextEncoder, TextDecoder, AbortController, URL,
+    Blob: globalThis.Blob, Response: globalThis.Response, DecompressionStream: globalThis.DecompressionStream, CompressionStream: globalThis.CompressionStream,
     document: { body: element(), documentElement: element(), listeners: {}, createElement: element, createElementNS: element, createTextNode: text => ({ textContent: String(text ?? '') }), createDocumentFragment: element, addEventListener(event, callback) { this.listeners[event] = callback; }, getElementById(id) { if (!items.has(id)) items.set(id, element()); return items.get(id); } },
     window: { addEventListener() {} }, localStorage: {
       getItem(key) { return storage.get(key) || null; }, setItem(key, value) { storage.set(key, value); }, removeItem(key) { storage.delete(key); }
-    } });
+    }, ...extraGlobals });
   for (const file of ['dictionary.js', 'idioms.js', 'study-tools.js', 'subtitle-codec.js', 'media-subtitles.js', 'session.js', 'subtitles.js', 'reader.js', 'library.js', 'app.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'web', file), 'utf8'), context);
   return context;
 }
@@ -1685,4 +1687,307 @@ test('Video büyütüldüğünde ve tam ekranda altyazı, otomatik çeviri, tık
     handleFullscreenChange();
   `, c);
   assert.equal(vm.runInContext('fakeTrack.mode', c), 'disabled');
+});
+
+// --- 6 Gerçek Kullanım & Yayın İyileştirmesi Testleri ---
+function buildTestZip(entries) {
+  const localParts = [];
+  const cdParts = [];
+  let offset = 0;
+  for (const entry of entries) {
+    const nameBytes = Buffer.from(entry.name, 'utf8');
+    const raw = Buffer.isBuffer(entry.data) ? entry.data : Buffer.from(String(entry.data), 'utf8');
+    const method = entry.method ?? 8;
+    const comp = method === 8 ? zlib.deflateRawSync(raw) : raw;
+    const declaredUncomp = entry.fakeUncompSize ?? raw.length;
+    const lh = Buffer.alloc(30);
+    lh.writeUInt32LE(0x04034b50, 0);
+    lh.writeUInt16LE(20, 4);
+    lh.writeUInt16LE(0x0800, 6);
+    lh.writeUInt16LE(method, 8);
+    lh.writeUInt32LE(comp.length, 18);
+    lh.writeUInt32LE(declaredUncomp, 22);
+    lh.writeUInt16LE(nameBytes.length, 26);
+    lh.writeUInt16LE(0, 28);
+    localParts.push(lh, nameBytes, comp);
+
+    const cd = Buffer.alloc(46);
+    cd.writeUInt32LE(0x02014b50, 0);
+    cd.writeUInt16LE(20, 4);
+    cd.writeUInt16LE(20, 6);
+    cd.writeUInt16LE(0x0800, 8);
+    cd.writeUInt16LE(method, 10);
+    cd.writeUInt32LE(comp.length, 20);
+    cd.writeUInt32LE(declaredUncomp, 24);
+    cd.writeUInt16LE(nameBytes.length, 28);
+    cd.writeUInt32LE(offset, 42);
+    cdParts.push(cd, nameBytes);
+
+    offset += lh.length + nameBytes.length + comp.length;
+  }
+  const cdBuf = Buffer.concat(cdParts);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(entries.length, 8);
+  eocd.writeUInt16LE(entries.length, 10);
+  eocd.writeUInt32LE(cdBuf.length, 12);
+  eocd.writeUInt32LE(offset, 16);
+  return Buffer.concat([...localParts, cdBuf, eocd]);
+}
+
+function makeMockIndexedDb(backingMap = new Map()) {
+  return {
+    open() {
+      const req = {
+        result: {
+          objectStoreNames: { contains: () => true },
+          createObjectStore() {},
+          transaction() {
+            const tx = {
+              oncomplete: null,
+              onerror: null,
+              onabort: null,
+              objectStore() {
+                return {
+                  get(key) {
+                    const r = { result: backingMap.has(key) ? structuredClone(backingMap.get(key)) : undefined, onsuccess: null, onerror: null };
+                    queueMicrotask(() => r.onsuccess?.());
+                    return r;
+                  },
+                  put(val, key) {
+                    backingMap.set(key, structuredClone(val));
+                    queueMicrotask(() => tx.oncomplete?.());
+                  },
+                  delete(key) {
+                    backingMap.delete(key);
+                    queueMicrotask(() => tx.oncomplete?.());
+                  }
+                };
+              }
+            };
+            return tx;
+          }
+        },
+        onupgradeneeded: null,
+        onsuccess: null,
+        onerror: null,
+        onblocked: null
+      };
+      queueMicrotask(() => { req.onupgradeneeded?.(); req.onsuccess?.(); });
+      return req;
+    }
+  };
+}
+
+test('ZIP altyazı arşivi (Deflate + __MACOSX temizliği) doğrudan eşleşir ve zip-bomb reddedilir', async () => {
+  const c = withDom(app());
+  const enSrt = '1\n00:00:01,000 --> 00:00:03,000\nWhat are you doing here right now?\n';
+  const trSrt = '1\n00:00:01,000 --> 00:00:03,000\nŞu an burada ne yapıyorsun?\n';
+  const zipBuf = buildTestZip([
+    { name: '__MACOSX/._episode.en.srt', data: 'garbage macos resource fork', method: 0 },
+    { name: 'readme.txt', data: 'downloaded from site', method: 0 },
+    { name: 'episode.tr.srt', data: trSrt, method: 8 },
+    { name: 'episode.en.srt', data: enSrt, method: 8 }
+  ]);
+  c.zipFile = { name: 'episode-subs.zip', type: 'application/zip', size: zipBuf.length, arrayBuffer: async () => zipBuf.buffer.slice(zipBuf.byteOffset, zipBuf.byteOffset + zipBuf.byteLength) };
+
+  await vm.runInContext('handleSubtitleFiles([zipFile])', c);
+  assert.equal(vm.runInContext('fileName', c), 'episode.en.srt');
+  assert.equal(vm.runInContext('state.turkishFileName', c), 'episode.tr.srt');
+  assert.equal(vm.runInContext('state.turkishMatches[0]', c), 'Şu an burada ne yapıyorsun?');
+
+  // Zip-bomb: spoofed small header size but actual inflated output > 2 MiB
+  const bombData = Buffer.alloc(2 * 1024 * 1024 + 4096, 0x41);
+  const bombZip = buildTestZip([{ name: 'bomb.srt', data: bombData, method: 8, fakeUncompSize: 100 }]);
+  c.bombFile = { name: 'bomb.zip', type: 'application/zip', size: bombZip.length, arrayBuffer: async () => bombZip.buffer.slice(bombZip.byteOffset, bombZip.byteOffset + bombZip.byteLength) };
+  await assert.rejects(vm.runInContext('ZipSubtitles.extractFiles(bombFile)', c), /çok büyük/);
+});
+
+test('AC3 sesli ve çoklu altyazılı MKV ses uyarısı verir ve gömülü EN/TR kanalları arasında geçiş yapar', async () => {
+  const c = withDom(app());
+  vm.runInContext(`
+    globalThis.URL = { createObjectURL: () => 'blob:ac3-mkv', revokeObjectURL() {} };
+    const statusSet = new Set(['hidden']);
+    $('media-status').classList = {
+      add(x) { statusSet.add(x); }, remove(x) { statusSet.delete(x); },
+      toggle(x, f) { const on = f === undefined ? !statusSet.has(x) : Boolean(f); if (on) statusSet.add(x); else statusSet.delete(x); return on; },
+      contains(x) { return statusSet.has(x); }
+    };
+    const barSet = new Set(['hidden']);
+    $('embedded-tracks-bar').classList = {
+      add(x) { barSet.add(x); }, remove(x) { barSet.delete(x); },
+      toggle(x, f) { const on = f === undefined ? !barSet.has(x) : Boolean(f); if (on) barSet.add(x); else barSet.delete(x); return on; },
+      contains(x) { return barSet.has(x); }
+    };
+  `, c);
+
+  const trackEntries = concatBytes(
+    ebmlElem(0xae, concatBytes(ebmlUint(0xd7, 1), ebmlUint(0x83, 1), ebmlStr(0x86, 'V_MPEG4/ISO/AVC'))),
+    ebmlElem(0xae, concatBytes(ebmlUint(0xd7, 2), ebmlUint(0x83, 2), ebmlStr(0x86, 'A_AC3'))),
+    ebmlElem(0xae, concatBytes(ebmlUint(0xd7, 3), ebmlUint(0x83, 0x11), ebmlStr(0x86, 'S_TEXT/UTF8'), ebmlStr(0x22b59c, 'eng'), ebmlStr(0x536e, 'English'), ebmlUint(0x88, 1))),
+    ebmlElem(0xae, concatBytes(ebmlUint(0xd7, 4), ebmlUint(0x83, 0x11), ebmlStr(0x86, 'S_TEXT/UTF8'), ebmlStr(0x22b59c, 'eng'), ebmlStr(0x536e, 'English [SDH]'))),
+    ebmlElem(0xae, concatBytes(ebmlUint(0xd7, 5), ebmlUint(0x83, 0x11), ebmlStr(0x86, 'S_TEXT/UTF8'), ebmlStr(0x22b59c, 'tur'), ebmlStr(0x536e, 'Türkçe')))
+  );
+  const clusterPayload = concatBytes(
+    ebmlUint(0xe7, 0),
+    ebmlElem(0xa0, concatBytes(ebmlElem(0xa1, mkvBlockBytes(3, 1000, 'We should get going now.')), ebmlUint(0x9b, 2000))),
+    ebmlElem(0xa0, concatBytes(ebmlElem(0xa1, mkvBlockBytes(4, 1000, '[sighs] We should get going now.')), ebmlUint(0x9b, 2000))),
+    ebmlElem(0xa0, concatBytes(ebmlElem(0xa1, mkvBlockBytes(5, 1000, 'Şimdi gitmeliyiz artık.')), ebmlUint(0x9b, 2000)))
+  );
+  const mkvBytes = concatBytes(
+    ebmlElem(0x1a45dfa3, ebmlUint(0x4286, 1)),
+    ebmlElem(0x18538067, concatBytes(ebmlElem(0x1549a966, ebmlUint(0x2ad7b1, 1000000)), ebmlElem(0x1654ae6b, trackEntries), ebmlElem(0x1f43b675, clusterPayload)))
+  );
+  c.ac3Mkv = makeSliceOnlyFile('movie-ac3.mkv', 'video/x-matroska', mkvBytes);
+
+  await vm.runInContext('handleSubtitleFiles([ac3Mkv])', c);
+  assert.equal(vm.runInContext('state.mediaAudioWarning', c), 'Dolby AC3');
+  assert.match(vm.runInContext('$("media-status").textContent', c), /Dolby AC3/);
+  assert.equal(vm.runInContext('$("media-status").classList.contains("hidden")', c), false);
+  assert.equal(vm.runInContext('$("embedded-tracks-bar").classList.contains("hidden")', c), false);
+  assert.equal(vm.runInContext('state.english[0].text', c), 'We should get going now.');
+  assert.equal(vm.runInContext('state.turkishMatches[0]', c), 'Şimdi gitmeliyiz artık.');
+
+  // Switch EN track to track 4 (SDH) and switch TR track to empty (Auto translation)
+  vm.runInContext('switchEmbeddedEnTrack("4"); switchEmbeddedTrTrack("");', c);
+  assert.equal(vm.runInContext('state.english[0].text', c), '[sighs] We should get going now.');
+  assert.equal(vm.runInContext('state.turkishRaw', c), null);
+  assert.equal(vm.runInContext('state.turkishMatches', c), null);
+});
+
+test('Medya senkron ofseti (±0.5 sn) seek, döngü, takip ve oturum kaydına uygulanır', () => {
+  const c = withDom(app());
+  vm.runInContext(`
+    globalThis.URL = { createObjectURL: () => 'blob:sync-vid', revokeObjectURL() {} };
+    const media = $('study-media');
+    media.paused = false;
+    media.currentTime = 0;
+    media.pause = () => { media.paused = true; };
+    media.play = () => { media.paused = false; return Promise.resolve(); };
+    state.rawCues = [
+      { start: 2, end: 4, text: 'First cue.' },
+      { start: 6, end: 8, text: 'Second cue.' }
+    ];
+    rebuildEnglishCues(false);
+    fileName = 'sync.srt';
+    attachMediaFile({ name: 'sync.mp4', type: 'video/mp4' });
+    startStudy();
+
+    $('media-offset-plus').listeners.click();
+    $('media-offset-plus').listeners.click();
+    $('media-offset-plus').listeners.click();
+  `, c);
+
+  assert.equal(vm.runInContext('state.mediaOffset', c), 1.5);
+  assert.equal(vm.runInContext('$("media-offset-value").textContent', c), '+1.5 sn');
+  assert.ok(Math.abs(vm.runInContext('$("study-media").currentTime', c) - 3.46) < 0.05);
+
+  // Follow with +1.5s offset: video time 8.0 corresponds to subtitle time 6.5 (cue 1)
+  vm.runInContext(`
+    $('study-media').paused = false;
+    $('study-media').currentTime = 8.0;
+    handleMediaTimeUpdate();
+    saveSession();
+  `, c);
+  assert.equal(vm.runInContext('state.current', c), 1);
+  assert.equal(vm.runInContext('StudyTools.readSession(localStorage).mediaOffset', c), 1.5);
+});
+
+test('MyMemory e-posta parametresi (de=) istek URLsine eklenir; çeviri hatasında çevrimdışı sözlük özeti görünür', async () => {
+  const c = withDom(app());
+  const create = c.document.createElement;
+  c.document.createElement = tag => {
+    const node = create(tag);
+    node.children = [];
+    node.append = (...args) => { node.children.push(...args); };
+    node.replaceChildren = (...args) => { node.children = [...args]; };
+    return node;
+  };
+
+  vm.runInContext(`
+    globalThis.capturedUrls = [];
+    $('translation-email').value = 'ogrenci@example.com';
+    saveReadingSettings();
+    globalThis.fetch = async url => {
+      capturedUrls.push(String(url));
+      return { ok: true, text: async () => JSON.stringify({ responseStatus: 200, quotaFinished: true, responseData: { translatedText: 'MYMEMORY WARNING: QUOTA' } }) };
+    };
+  `, c);
+
+  assert.equal(vm.runInContext('readingSettings.translationEmail', c), 'ogrenci@example.com');
+  await assert.rejects(vm.runInContext('translateOnline("Never give up on the bridge.")', c), /yanıt veremiyor/);
+  assert.match(c.capturedUrls[0], /de=ogrenci%40example\.com/);
+
+  // Verify offline glossary summary builds and renders into enlarged media caption on error
+  const glossary = vm.runInContext(`
+    const cue = { start: 0, end: 3, text: 'Never give up on the bridge.', idioms: findIdiomMatches('Never give up on the bridge.') };
+    StudyTools.offlineSentenceGlossary(cue.text, cue.idioms);
+  `, c);
+  assert.ok(glossary.some(item => item.term.toLowerCase() === 'give up'));
+  assert.ok(glossary.some(item => item.term.toLowerCase() === 'bridge'));
+
+  vm.runInContext(`
+    globalThis.URL = { createObjectURL: () => 'blob:err-vid', revokeObjectURL() {} };
+    state.rawCues = [{ start: 0, end: 3, text: 'Never give up on the bridge.' }];
+    rebuildEnglishCues(false);
+    state.errors.set('Never give up on the bridge.', new Error('Çeviri servisi şu anda yanıt veremiyor (günlük kota doldu).'));
+    attachMediaFile({ name: 'demo.mp4', type: 'video/mp4' });
+    state.mediaExpanded = true;
+    const trEl = $('media-caption-tr');
+    trEl.children = [];
+    trEl.append = (...args) => { trEl.children.push(...args); };
+    renderMediaCaption();
+    globalThis.captionHasGlossary = trEl.children.some(n => n.className === 'offline-glossary-hint');
+  `, c);
+  assert.equal(c.captionHasGlossary, true);
+});
+
+test('IndexedDB yüksek kapasiteli raf kurtarması (localStorage kotası dolduğunda) ve 1200x630 Open Graph kartı geçerlidir', async () => {
+  const idbStore = new Map();
+  const mockIdb = makeMockIndexedDb(idbStore);
+
+  // First context: localStorage rejects shelf writes > 1000 bytes, simulating 5 MB quota full
+  const c1 = withDom(app({}, { indexedDB: mockIdb }));
+  vm.runInContext(`
+    const origSet = localStorage.setItem;
+    localStorage.setItem = (k, v) => {
+      if (k === StudyTools.shelfKey && v.length > 900) throw new Error('QuotaExceededError');
+      return origSet(k, v);
+    };
+    for (let i = 1; i <= 10; i++) {
+      const cues = [{ start: 0, end: 3, text: 'Episode ' + i + ' dialogue line with extra content.' }];
+      upsertShelfSession({
+        id: StudyTools.sceneId('ep' + i + '.srt', cues),
+        fileName: 'ep' + i + '.srt',
+        updatedAt: 1000 + i * 100,
+        current: 0,
+        visited: [0],
+        cues,
+        rawCues: cues,
+        bookmarks: [],
+        combined: false
+      });
+    }
+  `, c1);
+  await new Promise(resolve => setTimeout(resolve, 15));
+
+  assert.equal(vm.runInContext('sceneShelf.length', c1), 10);
+  assert.ok(vm.runInContext('StudyTools.readShelf(localStorage).length', c1) < 10, 'localStorage kotası nedeniyle daha az kayıt tutmalı');
+  assert.equal(idbStore.get('altsatir-shelf-v1').length, 10, 'IndexedDB 10 bölümün tamamını saklamalı');
+
+  // Second fresh context: localStorage is empty, hydrateFromIndexedDb restores all 10 episodes from IndexedDB
+  const c2 = withDom(app({}, { indexedDB: mockIdb }));
+  await vm.runInContext('hydrateFromIndexedDb()', c2);
+  assert.equal(vm.runInContext('sceneShelf.length', c2), 10);
+
+  // Verify Open Graph PNG card (1200x630) and HTML meta tags
+  const ogBuf = fs.readFileSync(path.join(__dirname, '..', 'web', 'icons', 'og-card.png'));
+  const pngSig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  assert.equal(ogBuf.subarray(0, 8).equals(pngSig), true);
+  assert.equal(ogBuf.readUInt32BE(16), 1200);
+  assert.equal(ogBuf.readUInt32BE(20), 630);
+
+  const html = fs.readFileSync(path.join(__dirname, '..', 'web', 'index.html'), 'utf8');
+  assert.match(html, /property="og:image"\s+content="\/icons\/og-card\.png"/);
+  assert.match(html, /name="twitter:card"\s+content="summary_large_image"/);
 });

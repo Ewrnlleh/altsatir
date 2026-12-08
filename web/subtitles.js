@@ -284,13 +284,13 @@ function findMatchingSavedScene(name, enCues) {
   return saved && JSON.stringify(saved.rawCues || saved.cues) === rawJson ? saved : null;
 }
 
-function loadStudyDataset({ name, enCues, trCues = null, trName = '', syntheticTime = false, explicitTr = false }, existingVersion = null) {
+function loadStudyDataset({ name, enCues, trCues = null, trName = '', syntheticTime = false, explicitTr = false, embeddedMeta = null }, existingVersion = null) {
   const version = existingVersion === null ? ++loadVersion : existingVersion;
   const matchingSaved = findMatchingSavedScene(name, enCues);
   const combine = matchingSaved ? (matchingSaved.rawCues ? matchingSaved.combined !== false : false) : state.combined;
   const finish = prepared => {
     if (version !== loadVersion) return;
-    finishStudyDataset({ name, enCues, trCues, trName, syntheticTime, explicitTr }, matchingSaved, prepared);
+    finishStudyDataset({ name, enCues, trCues, trName, syntheticTime, explicitTr, embeddedMeta }, matchingSaved, prepared);
   };
   if (enCues.length > 400 && typeof requestAnimationFrame === 'function') {
     showLoading('Sahne hazırlanıyor…');
@@ -304,7 +304,7 @@ function loadStudyDataset({ name, enCues, trCues = null, trName = '', syntheticT
   finish(null);
 }
 
-function finishStudyDataset({ name, enCues, trCues, trName, syntheticTime, explicitTr = false }, saved, prepared) {
+function finishStudyDataset({ name, enCues, trCues, trName, syntheticTime, explicitTr = false, embeddedMeta = null }, saved, prepared) {
   const incomingId = StudyTools.sceneId(name, enCues);
   if (state.english?.length) {
     const outgoingId = StudyTools.sceneId(fileName, state.rawCues || state.english);
@@ -319,6 +319,16 @@ function finishStudyDataset({ name, enCues, trCues, trName, syntheticTime, expli
   state.turkishOffset = 0;
   state.syntheticTime = syntheticTime;
   state.studying = false;
+  if (embeddedMeta) {
+    state.embeddedTracks = Array.isArray(embeddedMeta.tracks) ? embeddedMeta.tracks : [];
+    state.selectedEmbeddedEnId = embeddedMeta.enId ?? null;
+    state.selectedEmbeddedTrId = embeddedMeta.trId ?? null;
+    state.mediaOffset = 0;
+  } else {
+    state.embeddedTracks = [];
+    state.selectedEmbeddedEnId = null;
+    state.selectedEmbeddedTrId = null;
+  }
   state.bookmarks.clear();
   state.onlyBookmarks = false;
   state.onlyIdioms = false;
@@ -434,6 +444,7 @@ function attachMediaFile(file, options = {}) {
   state.mediaName = file.name;
   state.mediaIsAudio = /\.(mp3|m4a|wav|ogg|aac|flac)$/i.test(file.name) || Boolean(file.type?.startsWith('audio/'));
   state.mediaCollapsed = false;
+  state.mediaAudioWarning = '';
   state.mediaBoundSceneId = state.studying && state.english?.length ? StudyTools.sceneId(fileName, state.rawCues || state.english) : '';
   const media = $('study-media');
   media.src = state.mediaUrl;
@@ -470,12 +481,18 @@ function detachMediaFile(options = {}) {
   state.mediaCollapsed = false;
   state.mediaExpanded = false;
   state.mediaPseudoFullscreen = false;
+  state.mediaOffset = 0;
+  state.mediaAudioWarning = '';
+  state.embeddedTracks = [];
+  state.selectedEmbeddedEnId = null;
+  state.selectedEmbeddedTrId = null;
   state.mediaBoundSceneId = '';
   renderedMediaCaptionKey = '';
   if (typeof isStageFullscreen === 'function' && isStageFullscreen()) {
     document.exitFullscreen?.()?.catch?.(() => {});
   }
   if (typeof syncNativeVideoTextTrack === 'function') syncNativeVideoTextTrack(false);
+  if (typeof syncEmbeddedTracksBar === 'function') syncEmbeddedTracksBar();
   media.src = '';
   media.removeAttribute?.('src');
   media.load?.();
@@ -496,15 +513,120 @@ function detachMediaFile(options = {}) {
   if (typeof syncMediaStage === 'function') syncMediaStage();
 }
 
+function applyAudioCodecWarning(codec) {
+  state.mediaAudioWarning = codec || '';
+  if (!codec) return;
+  const msg = `Not: Bu videonun ses biçimi (${codec}) tarayıcıda desteklenmiyor olabilir. Ses çıkmıyorsa MP4/AAC sürümünü kullanabilir veya "▶ Dinle" ile çalışabilirsin.`;
+  $('media-status').textContent = msg;
+  $('media-status').classList.remove('hidden');
+}
+
+function probeAttachedVideoAudio(file) {
+  if (!file || !isVideoContainerFile(file) || typeof MediaSubtitles?.probeAudio !== 'function') return;
+  const targetName = file.name;
+  MediaSubtitles.probeAudio(file).then(res => {
+    if (res?.unsupportedAudioCodec && state.mediaUrl && state.mediaName === targetName) {
+      applyAudioCodecWarning(res.unsupportedAudioCodec);
+    }
+  }).catch(() => {});
+}
+
+function syncEmbeddedTracksBar() {
+  const bar = $('embedded-tracks-bar');
+  const enSel = $('embedded-en-select');
+  const trSel = $('embedded-tr-select');
+  if (!bar || !enSel || !trSel) return;
+  const tracks = Array.isArray(state.embeddedTracks) ? state.embeddedTracks : [];
+  const show = Boolean(state.mediaUrl && !state.syntheticTime && tracks.length > 1);
+  bar.classList.toggle('hidden', !show);
+  if (!show) return;
+
+  const formatLabel = t => {
+    const base = t.label || `Kanal ${t.id}`;
+    return `${base} (${t.cues.length} satır)`;
+  };
+  const enCandidates = tracks.filter(t => t.detectedLang !== 'tr');
+  const enList = enCandidates.length ? enCandidates : tracks;
+  enSel.replaceChildren(...enList.map(t => {
+    const opt = el('option', '', formatLabel(t));
+    opt.value = String(t.id);
+    return opt;
+  }));
+  enSel.value = state.selectedEmbeddedEnId !== null ? String(state.selectedEmbeddedEnId) : String(enList[0].id);
+
+  const trOptions = [(() => { const o = el('option', '', 'Yok (Otomatik çeviri)'); o.value = ''; return o; })()];
+  for (const t of tracks) {
+    if (String(t.id) === enSel.value && tracks.length > 1) continue;
+    const opt = el('option', '', formatLabel(t));
+    opt.value = String(t.id);
+    trOptions.push(opt);
+  }
+  trSel.replaceChildren(...trOptions);
+  trSel.value = state.selectedEmbeddedTrId !== null ? String(state.selectedEmbeddedTrId) : '';
+}
+
+function switchEmbeddedEnTrack(rawId) {
+  const track = (state.embeddedTracks || []).find(t => String(t.id) === String(rawId));
+  if (!track || !track.cues?.length) return;
+  const prevTime = state.english?.[state.current]?.start || 0;
+  state.selectedEmbeddedEnId = track.id;
+  if (String(state.selectedEmbeddedTrId) === String(track.id)) {
+    state.selectedEmbeddedTrId = null;
+    state.turkishRaw = null;
+    state.turkishFileName = '';
+    state.turkishOffset = 0;
+  }
+  state.rawCues = track.cues;
+  state.bookmarks.clear();
+  state.visited.clear();
+  state.revealedIndices.clear();
+  state.selectedWord = null;
+  renderedMediaCaptionKey = '';
+  rebuildEnglishCues(state.combined);
+  const idx = state.english.findIndex(c => c.end >= prevTime);
+  state.current = idx >= 0 ? idx : Math.max(0, state.english.length - 1);
+  syncEmbeddedTracksBar();
+  renderTranscript();
+  selectLine(state.current, false);
+  scheduleSave();
+}
+
+function switchEmbeddedTrTrack(rawId) {
+  if (!rawId) {
+    state.selectedEmbeddedTrId = null;
+    state.turkishRaw = null;
+    state.turkishFileName = '';
+    state.turkishOffset = 0;
+    syncTurkishMatches();
+    updateInsightsBadge();
+    renderInlineTranslation(state.current);
+    syncEmbeddedTracksBar();
+    scheduleSave();
+    return;
+  }
+  const track = (state.embeddedTracks || []).find(t => String(t.id) === String(rawId));
+  if (!track || !track.cues?.length) return;
+  state.selectedEmbeddedTrId = track.id;
+  state.turkishRaw = track.cues;
+  state.turkishFileName = `${fileName} (${track.label || 'Gömülü TR'})`;
+  state.turkishOffset = 0;
+  syncTurkishMatches();
+  autoAlignTurkishIfNeeded();
+  updateInsightsBadge();
+  renderInlineTranslation(state.current);
+  syncEmbeddedTracksBar();
+  scheduleSave();
+}
+
 async function handleMediaInput(file, options = {}) {
   const { fromStudy = false, fromMainCard = false } = options;
   if (!file) return;
   if (fromStudy || !isMediaFile(file)) {
-    attachMediaFile(file);
+    if (attachMediaFile(file) && fromStudy) probeAttachedVideoAudio(file);
     return;
   }
   if (!fromMainCard && state.english?.length && sameMediaStem(fileName, file.name)) {
-    attachMediaFile(file);
+    if (attachMediaFile(file)) probeAttachedVideoAudio(file);
     return;
   }
   attachMediaFile(file, { silentLandingStatus: true });
@@ -531,13 +653,17 @@ async function handleMediaInput(file, options = {}) {
     });
     if (loading !== loadVersion || !extracted) return;
 
+    if (extracted.unsupportedAudioCodec) {
+      applyAudioCodecWarning(extracted.unsupportedAudioCodec);
+    }
+
     if (extracted.enTrack?.cues?.length) {
       const hadPendingTr = Boolean(pendingTurkishRaw?.length);
       const hasEmbeddedTr = Boolean(extracted.trTrack?.cues?.length);
       const trCues = hadPendingTr ? pendingTurkishRaw : (hasEmbeddedTr ? extracted.trTrack.cues : null);
       const trName = hadPendingTr
         ? pendingTurkishName
-        : (hasEmbeddedTr ? `${file.name} (Gömülü TR)` : '');
+        : (hasEmbeddedTr ? `${file.name} (${extracted.trTrack.label || 'Gömülü TR'})` : '');
       state.mediaBoundSceneId = '';
       await loadStudyDataset({
         name: file.name,
@@ -545,11 +671,17 @@ async function handleMediaInput(file, options = {}) {
         trCues,
         trName,
         syntheticTime: false,
-        explicitTr: true
+        explicitTr: true,
+        embeddedMeta: {
+          tracks: extracted.tracks || [],
+          enId: extracted.enTrack.id,
+          trId: (!hadPendingTr && hasEmbeddedTr) ? extracted.trTrack.id : null
+        }
       }, loading);
       if (loading === loadVersion) {
         if (hadPendingTr) clearPendingTurkish();
         autoAlignTurkishIfNeeded();
+        if (extracted.unsupportedAudioCodec) applyAudioCodecWarning(extracted.unsupportedAudioCodec);
       }
       return;
     }
@@ -582,13 +714,36 @@ async function handleSubtitleFiles(fileList) {
   const files = [...(fileList || [])].filter(Boolean);
   if (!files.length) return;
   const mediaFile = files.find(isMediaFile);
-  const subFiles = files.filter(f => subtitleExtPattern.test(f.name || ''));
+  const zipFiles = files.filter(f => typeof ZipSubtitles?.isZipFile === 'function' && ZipSubtitles.isZipFile(f));
+  let subFiles = files.filter(f => subtitleExtPattern.test(f.name || ''));
+
+  if (zipFiles.length) {
+    try {
+      showLoading('ZIP arşivi açılıyor…');
+      $('upload-message').textContent = 'ZIP arşivi açılıyor…';
+      showUploadCharacter('thinking');
+      for (const zf of zipFiles) {
+        const unpacked = await ZipSubtitles.extractFiles(zf);
+        subFiles.push(...unpacked);
+      }
+    } catch (error) {
+      $('upload-message').textContent = error.message || 'ZIP arşivi okunamadı.';
+      hideLoading();
+      showUploadCharacter('error');
+      $('english-file').value = '';
+      return;
+    }
+  }
+
   if (!subFiles.length) {
     if (!mediaFile) return handleFile(files[0]);
     $('english-file').value = '';
     return handleMediaInput(mediaFile, { fromMainCard: true });
   }
-  if (mediaFile) attachMediaFile(mediaFile, { silentLandingStatus: true });
+  if (mediaFile) {
+    attachMediaFile(mediaFile, { silentLandingStatus: true });
+    probeAttachedVideoAudio(mediaFile);
+  }
   if (subFiles.length === 1) return handleFile(subFiles[0]);
 
   const loading = ++loadVersion;
@@ -685,9 +840,12 @@ async function handleSubtitleFiles(fileList) {
 
 async function handleFile(file) {
   if (!file) return;
+  if (typeof ZipSubtitles?.isZipFile === 'function' && ZipSubtitles.isZipFile(file)) {
+    return handleSubtitleFiles([file]);
+  }
   const loading = ++loadVersion;
   if (!subtitleExtPattern.test(file.name)) {
-    $('upload-message').textContent = 'Lütfen .srt, .vtt veya .ass uzantılı bir dosya seç.';
+    $('upload-message').textContent = 'Lütfen .srt, .vtt, .ass veya .zip uzantılı bir dosya seç.';
     hideLoading();
     showUploadCharacter('error');
     return;
@@ -744,32 +902,57 @@ async function handleFile(file) {
 async function handleTurkishFile(file, insideStudy = false) {
   if (!file) return;
   const statusEl = insideStudy ? $('study-tr-status') : $('upload-message');
-  if (!subtitleExtPattern.test(file.name)) {
-    statusEl.textContent = 'Türkçe altyazı için .srt, .vtt veya .ass dosyası seç.';
+  const isZip = typeof ZipSubtitles?.isZipFile === 'function' && ZipSubtitles.isZipFile(file);
+  if (!subtitleExtPattern.test(file.name) && !isZip) {
+    statusEl.textContent = 'Türkçe altyazı için .srt, .vtt, .ass veya .zip dosyası seç.';
     if (!insideStudy) showUploadCharacter('error');
     if (insideStudy) $('study-tr-file').value = ''; else $('turkish-file').value = '';
     return;
   }
   try {
-    if (file.size > StudyTools.limits.fileBytes) throw new Error('Türkçe altyazı çok büyük (en fazla 2 MB).');
-    statusEl.textContent = 'Türkçe altyazı okunuyor…';
-    if (!insideStudy) showUploadCharacter('thinking');
-    const cues = parseSubtitles(await SubtitleCodec.read(file));
-    if (!cues.length) throw new Error('Türkçe altyazı dosyasında satır bulunamadı.');
+    let targetFile = file;
+    let cues = null;
+    if (isZip) {
+      statusEl.textContent = 'ZIP arşivi açılıyor…';
+      if (!insideStudy) showUploadCharacter('thinking');
+      const unpacked = await ZipSubtitles.extractFiles(file);
+      let firstValid = null;
+      for (const candidate of unpacked) {
+        const parsedCues = parseSubtitles(await SubtitleCodec.read(candidate));
+        if (!parsedCues.length) continue;
+        if (!firstValid) firstValid = { file: candidate, cues: parsedCues };
+        if (StudyTools.detectSubtitleLanguage(parsedCues, candidate.name) === 'tr') {
+          targetFile = candidate;
+          cues = parsedCues;
+          break;
+        }
+      }
+      if (!cues && firstValid) {
+        targetFile = firstValid.file;
+        cues = firstValid.cues;
+      }
+      if (!cues?.length) throw new Error('ZIP arşivinde okunabilir Türkçe altyazı bulunamadı.');
+    } else {
+      if (file.size > StudyTools.limits.fileBytes) throw new Error('Türkçe altyazı çok büyük (en fazla 2 MB).');
+      statusEl.textContent = 'Türkçe altyazı okunuyor…';
+      if (!insideStudy) showUploadCharacter('thinking');
+      cues = parseSubtitles(await SubtitleCodec.read(file));
+      if (!cues.length) throw new Error('Türkçe altyazı dosyasında satır bulunamadı.');
+    }
 
     if (insideStudy && state.english) {
       state.turkishRaw = cues;
-      state.turkishFileName = file.name;
+      state.turkishFileName = targetFile.name;
       state.turkishOffset = 0;
       syncTurkishMatches();
       updateInsightsBadge();
       renderInlineTranslation(state.current);
       scheduleSave();
-      statusEl.textContent = `${file.name} eşleştirildi.`;
+      statusEl.textContent = `${targetFile.name} eşleştirildi.`;
     } else {
-      stagePendingTurkish(cues, file.name, false);
+      stagePendingTurkish(cues, targetFile.name, false);
       statusEl.textContent = state.english?.length
-        ? `${file.name} hazır. 'Devam et' ile mevcut çalışmaya eşleşir veya yeni İngilizce altyazı seçebilirsin.`
+        ? `${targetFile.name} hazır. 'Devam et' ile mevcut çalışmaya eşleşir veya yeni İngilizce altyazı seçebilirsin.`
         : 'Türkçe altyazı hazır. İngilizce altyazı yüklediğinde otomatik eşleşir.';
       showUploadCharacter('happy');
     }
@@ -860,6 +1043,8 @@ async function translateOnline(text) {
     const url = new URL('https://api.mymemory.translated.net/get');
     url.searchParams.set('q', chunk);
     url.searchParams.set('langpair', 'en|tr');
+    const quotaEmail = StudyTools.validateEmail ? StudyTools.validateEmail(readingSettings?.translationEmail) : '';
+    if (quotaEmail) url.searchParams.set('de', quotaEmail);
     const controller = new AbortController();
     networkControllers.add(controller);
     const timeout = setTimeout(() => controller.abort(), 12000);
@@ -877,7 +1062,9 @@ async function translateOnline(text) {
       throw new Error('Çeviri servisi şu anda yanıt veremiyor.');
     }
     if (data?.quotaFinished || /^MYMEMORY WARNING:/i.test(data.responseData.translatedText.trim())) {
-      throw new Error('Çeviri servisi şu anda yanıt veremiyor (günlük kota doldu).');
+      throw new Error(quotaEmail
+        ? 'Çeviri servisi şu anda yanıt veremiyor (günlük kota doldu).'
+        : 'Çeviri servisi şu anda yanıt veremiyor (günlük kota doldu — Ayarlar’dan e-posta ekleyerek kotayı 10× artırabilirsin).');
     }
     results.push(StudyTools.decodeEntities(data.responseData.translatedText).trim());
   }

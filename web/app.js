@@ -246,6 +246,10 @@ $('media-reveal-tr')?.addEventListener('click', event => {
 $('media-expand-toggle')?.addEventListener('click', toggleMediaExpanded);
 $('media-fullscreen-toggle')?.addEventListener('click', toggleMediaFullscreen);
 $('media-fullscreen-corner')?.addEventListener('click', toggleMediaFullscreen);
+$('media-offset-minus')?.addEventListener('click', () => adjustMediaOffset(-0.5));
+$('media-offset-plus')?.addEventListener('click', () => adjustMediaOffset(0.5));
+$('embedded-en-select')?.addEventListener('change', event => switchEmbeddedEnTrack(event.target.value));
+$('embedded-tr-select')?.addEventListener('change', event => switchEmbeddedTrTrack(event.target.value));
 $('media-remove').addEventListener('click', detachMediaFile);
 $('study-media').addEventListener('timeupdate', handleMediaTimeUpdate);
 $('study-media').addEventListener('seeked', handleMediaSeeked);
@@ -396,6 +400,7 @@ $('import-json-input').addEventListener('change', async event => {
 
 $('forget-session').addEventListener('click', () => {
   loadVersion++;
+  storageClearVersion++;
   clearTimeout(saveTimer);
   clearTimeout(prefetchTimer);
   clearTimeout(wordTranslationTimer);
@@ -426,6 +431,10 @@ $('forget-session').addEventListener('click', () => {
   state.inFlight.clear();
   translationCache.clear();
   try { localStorage.removeItem(StudyTools.sessionKey); localStorage.removeItem(translationCacheKey); } catch { /* Storage may be disabled. */ }
+  if (AltSatirDB.isAvailable()) {
+    AltSatirDB.del(StudyTools.sessionKey).catch(() => {});
+    AltSatirDB.del(translationCacheKey).catch(() => {});
+  }
   document.body.classList.remove('studying');
   $('study').classList.add('hidden');
   $('forget-session').classList.add('hidden');
@@ -614,6 +623,10 @@ for (const id of ['reading-theme', 'reading-size', 'reading-spacing']) {
   $(id).addEventListener('input', saveReadingSettings);
   $(id).addEventListener('change', saveReadingSettings);
 }
+$('translation-email')?.addEventListener('change', () => {
+  saveReadingSettings();
+  if (readingSettings.translationEmail) state.errors.clear();
+});
 window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
   if (readingSettings.theme === 'system') applyReadingSettings();
 });
@@ -642,6 +655,7 @@ applyReadingSettings();
 restoreTranslationCache();
 restoreShelf();
 restoreSession();
+hydrateFromIndexedDb();
 
 if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && typeof location !== 'undefined' &&
     (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {

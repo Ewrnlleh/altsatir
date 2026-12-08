@@ -473,6 +473,25 @@ kbd { display: inline-block; padding: 3px 6px; border: 1px solid var(--line-stro
 .media-stage.is-pseudo-fullscreen .word-popover,
 .media-stage:fullscreen .word-popover { color: var(--ink); }
 .media-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.media-sync-group { display: inline-flex; align-items: center; gap: 4px; }
+.media-sync-group .sync-step { min-height: 36px; padding: 4px 8px; font-size: 12px; }
+.media-offset-value { min-width: 48px; text-align: center; color: var(--muted); font-size: 12px; font-weight: 700; white-space: nowrap; }
+.embedded-tracks-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding-top: 4px; border-top: 1px solid var(--line); }
+.embedded-tracks-bar label { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--muted); }
+.embedded-tracks-bar select { width: auto; min-width: 150px; min-height: 36px; padding: 5px 10px; font-size: 12px; }
+.media-stage.is-pseudo-fullscreen .embedded-tracks-bar,
+.media-stage:fullscreen .embedded-tracks-bar { justify-content: center; max-width: 980px; width: 100%; margin: 0 auto; border-top-color: rgba(183, 211, 206, .25); }
+.media-stage.is-pseudo-fullscreen .embedded-tracks-bar label,
+.media-stage:fullscreen .embedded-tracks-bar label,
+.media-stage.is-pseudo-fullscreen .media-offset-value,
+.media-stage:fullscreen .media-offset-value { color: #b8cbc4; }
+.media-stage.is-pseudo-fullscreen .embedded-tracks-bar select,
+.media-stage:fullscreen .embedded-tracks-bar select,
+.media-stage.is-pseudo-fullscreen .media-sync-group .sync-step,
+.media-stage:fullscreen .media-sync-group .sync-step { background: #1a2d33; color: #edf4ed; border-color: #5b777c; }
+.offline-glossary-hint { display: block; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line-strong); color: var(--ink); font-size: 13px; line-height: 1.55; }
+.media-stage.is-pseudo-fullscreen .offline-glossary-hint,
+.media-stage:fullscreen .offline-glossary-hint { border-top-color: rgba(183, 211, 206, .35); color: #f5db9d; }
 .media-filename { color: var(--muted); font-size: 12px; font-weight: 650; margin-left: auto; overflow-wrap: anywhere; }
 .popover-badge.is-dict { background: var(--surface-teal); color: var(--teal); border: 1px solid var(--teal-border); }
 .term-highlight { padding: 1px 4px; border-radius: 5px; background: var(--amber-bg); color: var(--amber); font-weight: 750; }

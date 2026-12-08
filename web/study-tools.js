@@ -250,6 +250,12 @@ globalThis.StudyTools = {
       return result.slice(-2000);
     } catch { return []; }
   },
+  validateEmail(value) {
+    if (typeof value !== 'string') return '';
+    const trimmed = value.trim();
+    if (!trimmed || trimmed.length > 120) return '';
+    return /^[^\s@<>,"';:\\]+@[^\s@<>,"';:\\]+\.[A-Za-z]{2,24}$/.test(trimmed) ? trimmed : '';
+  },
   readSettings(storage) {
     const defaults = {
       theme: 'light',
@@ -259,7 +265,8 @@ globalThis.StudyTools = {
       voiceUri: '',
       recallMode: false,
       autoSpeak: false,
-      cleanSdh: false
+      cleanSdh: false,
+      translationEmail: ''
     };
     try {
       const saved = JSON.parse(storage.getItem(this.settingsKey)) || {};
@@ -271,7 +278,8 @@ globalThis.StudyTools = {
         voiceUri: typeof saved.voiceUri === 'string' && saved.voiceUri.length <= 300 ? saved.voiceUri : defaults.voiceUri,
         recallMode: Boolean(saved.recallMode),
         autoSpeak: Boolean(saved.autoSpeak),
-        cleanSdh: Boolean(saved.cleanSdh)
+        cleanSdh: Boolean(saved.cleanSdh),
+        translationEmail: this.validateEmail(saved.translationEmail)
       };
     } catch { return defaults; }
   },
@@ -298,6 +306,7 @@ globalThis.StudyTools = {
       bookmarks: (Array.isArray(data.bookmarks) ? data.bookmarks : []).filter(i => Number.isInteger(i) && i >= 0 && i < rawCues.length),
       turkishFileName: typeof data.turkishFileName === 'string' ? data.turkishFileName.slice(0, 512) : '',
       turkishOffset: Number.isFinite(data.turkishOffset) ? data.turkishOffset : 0,
+      mediaOffset: Number.isFinite(data.mediaOffset) ? Math.max(-60, Math.min(60, Number(data.mediaOffset.toFixed(1)))) : 0,
       syntheticTime: Boolean(data.syntheticTime),
       combined: data.rawCues ? data.combined !== false : false,
       ...(Number.isInteger(data.currentSource) && data.currentSource >= 0 ? { currentSource: data.currentSource } : {})
@@ -327,7 +336,8 @@ globalThis.StudyTools = {
       return {
         ...data,
         current: Math.max(0, Math.min(Number.isInteger(data.current) ? data.current : 0, data.cues.length - 1)),
-        visited: (Array.isArray(data.visited) ? data.visited : []).filter(i => Number.isInteger(i) && i >= 0 && i < data.cues.length)
+        visited: (Array.isArray(data.visited) ? data.visited : []).filter(i => Number.isInteger(i) && i >= 0 && i < data.cues.length),
+        mediaOffset: Number.isFinite(data.mediaOffset) ? Math.max(-60, Math.min(60, Number(data.mediaOffset.toFixed(1)))) : 0
       };
     } catch { return null; }
   },
@@ -422,6 +432,64 @@ globalThis.StudyTools = {
       if (matched) return matched;
     }
     return null;
+  },
+  offlineSentenceGlossary(sentence, idioms = []) {
+    if (!sentence || typeof sentence !== 'string') return [];
+    const results = [];
+    const seen = new Set();
+    const coveredSpans = [];
+    const shorten = meaning => {
+      const parts = String(meaning || '').split(/[;,]/).map(s => s.trim()).filter(Boolean);
+      return parts.slice(0, 2).join(', ') || String(meaning || '').trim();
+    };
+    const pushItem = (term, meaning) => {
+      const key = String(term || '').toLowerCase().trim();
+      const short = shorten(meaning);
+      if (!key || !short || seen.has(key) || results.length >= 6) return;
+      seen.add(key);
+      results.push({ term: term.trim(), meaning: short });
+    };
+
+    for (const idiom of Array.isArray(idioms) ? idioms : []) {
+      const phrase = Number.isInteger(idiom.startOffset) && Number.isInteger(idiom.end)
+        ? sentence.slice(idiom.startOffset, idiom.end)
+        : (idiom.canonical || '');
+      if (phrase && idiom.meaning) {
+        pushItem(phrase, idiom.meaning);
+        if (Number.isInteger(idiom.startOffset) && Number.isInteger(idiom.end)) {
+          coveredSpans.push([idiom.startOffset, idiom.end]);
+        }
+      }
+    }
+
+    const basicSkips = new Set(['i', 'you', 'he', 'she', 'it', 'we', 'they', 'me', 'him', 'her', 'us', 'them', 'my', 'your', 'his', 'its', 'our', 'their', 'a', 'an', 'the', 'is', 'am', 'are', 'was', 'were', 'be', 'to', 'of', 'in', 'on', 'at', 'by', 'for', 'and', 'or', 'but', 'so', 'do', 'does', 'did', 'that', 'this']);
+    const spokenForms = globalThis.SPOKEN_FORMS || {};
+    const tokens = [...sentence.matchAll(/[A-Za-z]+(?:['’-][A-Za-z]+)*/g)];
+    const keepBasic = tokens.length <= 3;
+
+    for (const match of tokens) {
+      if (results.length >= 6) break;
+      const start = match.index;
+      if (coveredSpans.some(([s, e]) => start >= s && start < e)) continue;
+      const raw = match[0];
+      const norm = raw.toLowerCase().replace(/’/g, "'");
+      const spoken = spokenForms[norm];
+      if (spoken?.slang) {
+        pushItem(raw, spoken.meaning);
+        continue;
+      }
+      if (!keepBasic && (norm.length <= 2 || basicSkips.has(norm))) continue;
+      const ctx = this.contextMeaning(raw, sentence);
+      if (ctx) {
+        pushItem(raw, ctx);
+        continue;
+      }
+      const dict = this.dictionaryLookup(raw);
+      if (dict?.meaning) {
+        pushItem(raw, dict.meaning);
+      }
+    }
+    return results;
   },
   analyzeEpisode(cues, findMatchesFn) {
     const steps = this.analyzeEpisodeSteps(cues, findMatchesFn);
