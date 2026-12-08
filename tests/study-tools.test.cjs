@@ -1991,3 +1991,234 @@ test('IndexedDB yüksek kapasiteli raf kurtarması (localStorage kotası dolduğ
   assert.match(html, /property="og:image"\s+content="\/icons\/og-card\.png"/);
   assert.match(html, /name="twitter:card"\s+content="summary_large_image"/);
 });
+
+test('mobilde cümle kartında ve büyütülmüş video altyazısında parmakla kaydırarak replik değiştirilebilir', () => {
+  const c = withDom(app());
+  vm.runInContext(`
+    fileName = 'swipe-demo.srt';
+    state.rawCues = [
+      { start: 0, end: 2, text: 'First line.' },
+      { start: 2, end: 4, text: 'Second line.' },
+      { start: 4, end: 6, text: 'Third line.' }
+    ];
+    rebuildEnglishCues(false);
+    startStudy();
+
+    const currentTarget = { tagName: 'SPAN', closest: sel => sel === '.transcript-entry.is-current' ? {} : null };
+    const otherTarget = { tagName: 'SPAN', closest: () => null };
+    const inputTarget = { tagName: 'INPUT', closest: sel => sel === '.transcript-entry.is-current' ? {} : null };
+
+    function swipe(surface, startX, endX, startY, endY, target, moveY) {
+      surface.listeners.touchstart({ touches: [{ clientX: startX, clientY: startY }], target });
+      if (moveY !== undefined) {
+        surface.listeners.touchmove({ touches: [{ clientX: (startX + endX) / 2, clientY: moveY }], target });
+      } else {
+        surface.listeners.touchmove({ touches: [{ clientX: (startX + endX) / 2, clientY: (startY + endY) / 2 }], target });
+      }
+      surface.listeners.touchend({ changedTouches: [{ clientX: endX, clientY: endY }], target });
+    }
+
+    // 1) Sola kaydırma: sonraki repliğe geçer ve hemen ardından gelen hayalet tıklamayı yutar
+    swipe($('transcript'), 240, 150, 100, 108, currentTarget);
+    globalThis.afterLeftIndex = state.current;
+    globalThis.clickSuppressed = { stopped: false, prevented: false };
+    $('transcript').listeners.click({
+      stopPropagation() { globalThis.clickSuppressed.stopped = true; },
+      preventDefault() { globalThis.clickSuppressed.prevented = true; }
+    });
+
+    // 2) Büyütülmüş video altyazı kutusunda sağa kaydırma: önceki repliğe döner ve kaydırma sınıfı eklenir
+    const capClasses = new Set();
+    $('media-caption-box').classList = {
+      add(...cs) { cs.forEach(c => capClasses.add(c)); },
+      remove(...cs) { cs.forEach(c => capClasses.delete(c)); },
+      contains(c) { return capClasses.has(c); },
+      toggle(c, force) { if (force === undefined ? !capClasses.has(c) : force) capClasses.add(c); else capClasses.delete(c); }
+    };
+    swipe($('media-caption-box'), 100, 195, 100, 110, { tagName: 'SPAN', closest: () => null });
+    globalThis.afterRightIndex = state.current;
+    globalThis.captionHasAnim = $('media-caption-box').classList.contains('swipe-from-left');
+
+    // 3) Yoksayılması gereken hareketler (dikey kaydırma, çoklu dokunuş, kısa dokunma, pasif satır, input, phraseMode)
+    swipe($('transcript'), 240, 145, 100, 190, currentTarget, 145);
+    globalThis.afterVerticalIndex = state.current;
+
+    $('transcript').listeners.touchstart({
+      touches: [{ clientX: 240, clientY: 100 }, { clientX: 260, clientY: 110 }],
+      target: currentTarget
+    });
+    $('transcript').listeners.touchend({ changedTouches: [{ clientX: 120, clientY: 100 }], target: currentTarget });
+    globalThis.afterMultiTouchIndex = state.current;
+
+    swipe($('transcript'), 200, 182, 100, 102, currentTarget);
+    globalThis.afterShortSwipeIndex = state.current;
+
+    swipe($('transcript'), 240, 140, 100, 102, otherTarget);
+    globalThis.afterOtherRowIndex = state.current;
+
+    swipe($('transcript'), 240, 140, 100, 102, inputTarget);
+    globalThis.afterInputIndex = state.current;
+
+    state.phraseMode = true;
+    swipe($('transcript'), 240, 140, 100, 102, currentTarget);
+    globalThis.afterPhraseModeIndex = state.current;
+    state.phraseMode = false;
+  `, c);
+
+  assert.equal(c.afterLeftIndex, 1);
+  assert.equal(c.clickSuppressed.stopped, true);
+  assert.equal(c.clickSuppressed.prevented, true);
+  assert.equal(c.afterRightIndex, 0);
+  assert.equal(c.captionHasAnim, true);
+  assert.equal(c.afterVerticalIndex, 0);
+  assert.equal(c.afterMultiTouchIndex, 0);
+  assert.equal(c.afterShortSwipeIndex, 0);
+  assert.equal(c.afterOtherRowIndex, 0);
+  assert.equal(c.afterInputIndex, 0);
+  assert.equal(c.afterPhraseModeIndex, 0);
+});
+
+test('tam yedekleme kelimeleri, sahne kitaplığını, aktif oturumu, ayarları ve çevirileri yeni cihaza eksiksiz aktarır', async () => {
+  // 1) Birinci cihaz ("PC"): kelimeler, 3 bölüm (1 aktif + 2 raf), ayarlar ve çeviri önbelleği hazırla ve Tam yedek al
+  const pc = withDom(app());
+  vm.runInContext(`
+    globalThis.downloaded = null;
+    downloadTextFile = (name, content, mime) => {
+      globalThis.downloaded = { name, content, mime };
+    };
+
+    const ep1Cues = [{ start: 0, end: 2, text: 'Episode one line.' }];
+    const ep2Cues = [{ start: 0, end: 2, text: 'Episode two line.' }];
+    upsertShelfSession({
+      id: StudyTools.sceneId('ep1.srt', ep1Cues),
+      fileName: 'ep1.srt',
+      updatedAt: 1000,
+      current: 0,
+      visited: [0],
+      cues: ep1Cues,
+      rawCues: ep1Cues,
+      bookmarks: [],
+      combined: false
+    });
+    upsertShelfSession({
+      id: StudyTools.sceneId('ep2.srt', ep2Cues),
+      fileName: 'ep2.srt',
+      updatedAt: 2000,
+      current: 0,
+      visited: [0],
+      cues: ep2Cues,
+      rawCues: ep2Cues,
+      bookmarks: [],
+      combined: false
+    });
+
+    fileName = 'ep3-active.srt';
+    state.rawCues = [
+      { start: 0, end: 2, text: 'Hold on a second.' },
+      { start: 2, end: 5, text: 'We should call it a day.' }
+    ];
+    state.turkishRaw = [
+      { start: 0, end: 2, text: 'Bir saniye bekle.' },
+      { start: 2, end: 5, text: 'Bugünlük bu kadar yeter.' }
+    ];
+    state.turkishFileName = 'ep3-active.tr.srt';
+    rebuildEnglishCues(false);
+    syncTurkishMatches();
+    startStudy();
+    selectLine(1);
+    state.bookmarks.add(1);
+    adjustMediaOffset(1.5);
+    saveSession();
+
+    vocabulary = [{
+      id: 'v-1',
+      term: 'call it a day',
+      meaning: 'bugünlük paydos etmek',
+      sentence: 'We should call it a day.',
+      fileName: 'ep3-active.srt',
+      start: 2,
+      category: 'idiom',
+      note: 'Bölüm 3 final repliği',
+      savedAt: 5000,
+      reps: 2,
+      interval: 4,
+      ease: 2.6,
+      nextReview: 900000
+    }];
+    persistVocabulary();
+
+    $('reading-theme').value = 'dark';
+    $('reading-size').value = '21';
+    state.recallMode = true;
+    $('translation-email').value = 'can@example.com';
+    saveReadingSettings();
+
+    cacheTranslation('Hold on a second.', { text: 'Bir saniye bekle.', source: 'online' });
+    persistTranslationCache();
+
+    $('export-full-backup').listeners.click();
+  `, pc);
+
+  assert.equal(pc.downloaded.name, 'altsatir-tam-yedek.json');
+  const parsedExport = JSON.parse(pc.downloaded.content);
+  assert.equal(parsedExport.type, 'altsatir-full-backup');
+  assert.equal(parsedExport.version, 2);
+  assert.equal(parsedExport.vocabulary.length, 1);
+  assert.equal(parsedExport.shelf.length, 3);
+  assert.equal(parsedExport.session.fileName, 'ep3-active.srt');
+  assert.equal(parsedExport.settings.theme, 'dark');
+
+  // 2) İkinci cihaz ("Telefon", tamamen boş başlar): Tam yedeği içe aktar
+  const phone = withDom(app());
+  const importEvent = {
+    target: {
+      value: 'altsatir-tam-yedek.json',
+      files: [{ size: pc.downloaded.content.length, text: async () => pc.downloaded.content }]
+    }
+  };
+  await phone.document.getElementById('import-json-input').listeners.change(importEvent);
+
+  assert.equal(vm.runInContext('vocabulary.length', phone), 1);
+  assert.equal(vm.runInContext('vocabulary[0].note', phone), 'Bölüm 3 final repliği');
+  assert.equal(vm.runInContext('vocabulary[0].reps', phone), 2);
+  assert.equal(vm.runInContext('sceneShelf.length', phone), 3);
+  assert.equal(vm.runInContext('fileName', phone), 'ep3-active.srt');
+  assert.equal(vm.runInContext('state.current', phone), 1);
+  assert.equal(vm.runInContext('state.bookmarks.has(1)', phone), true);
+  assert.equal(vm.runInContext('state.turkishMatches[1]', phone), 'Bugünlük bu kadar yeter.');
+  assert.equal(vm.runInContext('state.mediaOffset', phone), 1.5);
+  assert.equal(vm.runInContext('readingSettings.theme', phone), 'dark');
+  assert.equal(vm.runInContext('readingSettings.fontSize', phone), 21);
+  assert.equal(vm.runInContext('readingSettings.recallMode', phone), true);
+  assert.equal(vm.runInContext('readingSettings.translationEmail', phone), 'can@example.com');
+  assert.equal(vm.runInContext('StudyTools.readSettings(localStorage).theme', phone), 'dark');
+  assert.equal(vm.runInContext('translationCache.get("Hold on a second.")?.text', phone), 'Bir saniye bekle.');
+  assert.match(phone.document.getElementById('vocabulary-status').textContent, /Tam yedek yüklendi/);
+
+  // 3) Telefondaki daha güncel bölüm ilerlemesi daha eski bir yedek tarafından ezilmemeli
+  const ep1Id = vm.runInContext('StudyTools.sceneId("ep1.srt", [{ start: 0, end: 2, text: "Episode one line." }])', phone);
+  vm.runInContext(`
+    const item = sceneShelf.find(s => s.id === ${JSON.stringify(ep1Id)});
+    item.updatedAt = 9999999999999;
+    item.bookmarks = [0];
+    persistShelf();
+  `, phone);
+  await phone.document.getElementById('import-json-input').listeners.change({
+    target: {
+      value: 'old.json',
+      files: [{ size: pc.downloaded.content.length, text: async () => pc.downloaded.content }]
+    }
+  });
+  const preservedEp1 = vm.runInContext(`sceneShelf.find(s => s.id === ${JSON.stringify(ep1Id)})`, phone);
+  assert.equal(preservedEp1.updatedAt, 9999999999999);
+  assert.deepEqual([...preservedEp1.bookmarks], [0]);
+
+  // 4) Geçersiz tam yedek biçimleri reddedilmeli
+  for (const invalidObj of [{ type: 'altsatir-full-backup', vocabulary: 'bad' }, { random: true }]) {
+    const raw = JSON.stringify(invalidObj);
+    await phone.document.getElementById('import-json-input').listeners.change({
+      target: { value: 'bad.json', files: [{ size: raw.length, text: async () => raw }] }
+    });
+    assert.match(phone.document.getElementById('vocabulary-status').textContent, /Geçersiz kelime yedek biçimi/);
+  }
+});

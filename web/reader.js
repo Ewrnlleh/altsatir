@@ -1367,3 +1367,92 @@ function moveWord(direction, extend = false) {
   else selectWord(state.current, word.index, word[0], 180, extend);
   $('transcript').querySelector(`[data-index="${state.current}"] [data-offset="${word.index}"]`)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
 }
+
+let lastSwipeAt = 0;
+
+function animateSwipeTarget(target, direction) {
+  if (!target?.classList) return;
+  const cls = direction > 0 ? 'swipe-from-right' : 'swipe-from-left';
+  target.classList.remove('swipe-from-right', 'swipe-from-left');
+  target.classList.add(cls);
+  setTimeout(() => target.classList?.remove?.(cls), 220);
+}
+
+function bindSwipeSurface(surface, requireCurrentEntry = false) {
+  if (!surface || typeof surface.addEventListener !== 'function') return;
+  let tracking = false;
+  let aborted = false;
+  let startX = 0;
+  let startY = 0;
+  let startTime = 0;
+
+  surface.addEventListener('touchstart', event => {
+    tracking = false;
+    aborted = false;
+    if (!state.english?.length || state.phraseMode || activeOverlay) return;
+    if (!event.touches || event.touches.length !== 1) return;
+    const tag = event.target?.tagName;
+    if (['INPUT', 'TEXTAREA', 'SELECT', 'A'].includes(tag)) return;
+    if (requireCurrentEntry && !event.target?.closest?.('.transcript-entry.is-current')) return;
+    const touch = event.touches[0];
+    startX = touch.clientX;
+    startY = touch.clientY;
+    startTime = Date.now();
+    tracking = true;
+  }, { passive: true });
+
+  surface.addEventListener('touchmove', event => {
+    if (!tracking || aborted) return;
+    if (!event.touches || event.touches.length !== 1) {
+      aborted = true;
+      return;
+    }
+    const touch = event.touches[0];
+    const adx = Math.abs(touch.clientX - startX);
+    const ady = Math.abs(touch.clientY - startY);
+    if (ady > 28 && ady > adx) aborted = true;
+  }, { passive: true });
+
+  surface.addEventListener('touchcancel', () => {
+    tracking = false;
+    aborted = false;
+  }, { passive: true });
+
+  surface.addEventListener('touchend', event => {
+    if (!tracking || aborted) {
+      tracking = false;
+      aborted = false;
+      return;
+    }
+    tracking = false;
+    const touch = event.changedTouches?.[0];
+    if (!touch) return;
+    const dx = touch.clientX - startX;
+    const dy = touch.clientY - startY;
+    const elapsed = Date.now() - startTime;
+    if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.6 || elapsed > 750) return;
+
+    lastSwipeAt = Date.now();
+    const direction = dx < 0 ? 1 : -1;
+    const prevIndex = state.current;
+    moveLine(direction);
+    if (state.current !== prevIndex) {
+      const target = requireCurrentEntry
+        ? $('transcript').querySelector(`[data-index="${state.current}"]`)
+        : surface;
+      animateSwipeTarget(target, direction);
+    }
+  }, { passive: true });
+
+  surface.addEventListener('click', event => {
+    if (Date.now() - lastSwipeAt < 320) {
+      event.stopPropagation?.();
+      event.preventDefault?.();
+    }
+  }, true);
+}
+
+function initSwipeNavigation() {
+  bindSwipeSurface($('transcript'), true);
+  bindSwipeSurface($('media-caption-box'), false);
+}

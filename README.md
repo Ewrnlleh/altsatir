@@ -37,8 +37,8 @@ Uygulama HTML, CSS ve JavaScript ile hazırlanmıştır. Derleme, hesap oluştur
   - **Kartlarla Tekrar:** `Tekrar sor` (`1`), `İyi` (`2`), `Kolay` (`3`) değerlendirmeleriyle aralıklı tekrar (SRS) planlaması ve bölüm odaklı çalışma kapsamı.
   - **Boşluk Doldurma (`Cloze`):** Kaydedilen kelimeleri kendi film/dizi cümlesi içinde boşluk bırakarak pratik etme.
   - **Dinle ve Yaz (`Dikte`):** Aktif sahne veya kayıtlı kelime cümlelerini dinleyip yazma, kademeli kelime/ilk-harf ipuçları, bağlı yerel medyadan sahne sesi dinleme ve kelime bazlı fark (LCS) değerlendirmesi.
-  - **Anki TSV ve JSON yedek:** Anki uyumlu `.tsv` dışa aktarımı ve kelime listesini `.json` olarak dışa/içe aktarma.
-- **Okuma konforu:** Açık, Sepya, Koyu ve Sistem teması; yazı boyutu (`14–24 px`) ve satır aralığı ayarları; mobil ve masaüstü için odaklı arayüz.
+  - **Anki TSV, Kelime JSON ve Tam Yedekleme:** Anki uyumlu `.tsv` dışa aktarımı, yalnızca kelime listesi için `.json` yedeği ve bilgisayardan telefona geçerken **Kelimeler + Sahne Kitaplığı + Kaldığın Çalışma + Okuma Ayarları + Çeviri Önbelleği** verilerinin tamamını tek dosyada taşıyan **Tam yedek** (eski kelime yedekleriyle tam uyumlu).
+- **Okuma konforu ve mobil dokunmatik akış:** Açık, Sepya, Koyu ve Sistem teması; yazı boyutu (`14–24 px`) ve satır aralığı ayarları; telefonda aktif cümle kartını veya büyütülmüş video altyazı kutusunu sola/sağa kaydırarak (`← / →`) sonraki/önceki repliğe geçme.
 - **Öğrenme rotası:** **Araçlar → Hazırlan** bölüm özetini, çalışma ekranındaki **Tekrar et** kayıtlı kelimelerle çalışmayı açar. İlerleme yalnızca gezilen gerçek cümleleri gösterir.
 
 ## Çalıştırma
@@ -67,6 +67,7 @@ Depoyu Vercel'e bağlarken **Root Directory** olarak proje kökünü (`.`) seçi
 | --- | --- |
 | `↓` / `J` | Sonraki cümleye geçer ve çevirisini açar. |
 | `↑` / `K` | Önceki cümleye geçer ve çevirisini açar. |
+| `Kaydır (← / →)` | Telefonda aktif cümle kartında veya büyütülmüş video altyazısında sonraki/önceki repliğe geçer. |
 | `→` / `←` | Seçili cümlede sonraki/önceki kelimenin anlamını açar. |
 | `Shift + → / ←` | Seçili kelimeden başlayarak ifadeyi genişletir veya daraltır. |
 | `Boşluk` | Seçili cümleyi seslendirir veya sesi durdurur (kartlarda cevabı açar). |

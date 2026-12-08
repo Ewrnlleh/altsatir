@@ -370,18 +370,39 @@ $('export-tsv').addEventListener('click', () => {
 $('export-json').addEventListener('click', () => {
   if (!vocabulary.length) { $('vocabulary-status').textContent = 'Yedeklemek için önce listene kelime ekle.'; return; }
   downloadTextFile('altsatir-kelimeler-yedek.json', JSON.stringify(vocabulary, null, 2), 'application/json;charset=utf-8');
-  $('vocabulary-status').textContent = 'JSON yedeği indirildi.';
+  $('vocabulary-status').textContent = 'Kelime JSON yedeği indirildi.';
+});
+
+$('export-full-backup')?.addEventListener('click', () => {
+  const activeSession = state.english?.length ? buildCurrentSessionPayload() : null;
+  const defaults = StudyTools.sanitizeSettingsObject({});
+  const hasCustomSettings = Object.keys(defaults).some(k => readingSettings[k] !== defaults[k]);
+  if (!vocabulary.length && !sceneShelf.length && !activeSession && !hasCustomSettings) {
+    $('vocabulary-status').textContent = 'Tam yedek için önce bir sahne aç, kelime kaydet veya ayarlarını düzenle.';
+    return;
+  }
+  const bundle = StudyTools.buildFullBackup({
+    vocabulary,
+    shelf: sceneShelf,
+    session: activeSession,
+    settings: readingSettings,
+    translations: [...translationCache]
+  });
+  downloadTextFile('altsatir-tam-yedek.json', JSON.stringify(bundle), 'application/json;charset=utf-8');
+  $('vocabulary-status').textContent = `Tam yedek indirildi (${bundle.vocabulary.length} kelime, ${bundle.shelf.length} sahne ve okuma ayarları).`;
 });
 
 $('import-json-input').addEventListener('change', async event => {
   const file = event.target.files?.[0];
   if (!file) return;
   try {
-    if (file.size > StudyTools.limits.fileBytes) throw new Error('Yedek dosyası çok büyük.');
+    const maxBytes = StudyTools.limits.backupBytes || StudyTools.limits.fileBytes;
+    if (file.size > maxBytes) throw new Error('Yedek dosyası çok büyük.');
     const parsed = JSON.parse(await file.text());
-    if (!Array.isArray(parsed)) throw new Error('Geçersiz kelime yedek biçimi.');
+    const backup = StudyTools.parseBackupPayload(parsed);
+
     let added = 0;
-    for (const raw of parsed) {
+    for (const raw of backup.vocabulary) {
       if (vocabulary.length >= 2000) break;
       const valid = StudyTools.validateVocabularyEntry(raw);
       if (!valid) continue;
@@ -390,7 +411,59 @@ $('import-json-input').addEventListener('change', async event => {
     }
     const saved = persistVocabulary();
     renderVocabulary();
-    if (saved) $('vocabulary-status').textContent = `${added} yeni kelime içe aktarıldı.`;
+
+    if (backup.kind === 'vocabulary') {
+      if (saved) $('vocabulary-status').textContent = `${added} yeni kelime içe aktarıldı.`;
+      return;
+    }
+
+    if (backup.translations.length) {
+      for (const [src, entry] of backup.translations) {
+        if (!translationCache.has(src)) cacheTranslation(src, entry);
+      }
+      try { persistTranslationCache(); } catch { /* Storage quota may be full */ }
+    }
+
+    if (backup.settings) {
+      readingSettings = backup.settings;
+      applyReadingSettings();
+      try { localStorage.setItem(StudyTools.settingsKey, JSON.stringify(readingSettings)); } catch { /* Ignore */ }
+    }
+
+    const incomingScenes = [];
+    if (backup.session) incomingScenes.push(backup.session);
+    for (const item of backup.shelf) incomingScenes.push(item);
+
+    let importedScenes = 0;
+    if (incomingScenes.length) {
+      const byId = new Map(sceneShelf.map(item => [item.id, item]));
+      for (const scene of incomingScenes) {
+        const existing = byId.get(scene.id);
+        const incomingAhead = !existing
+          || scene.updatedAt > existing.updatedAt
+          || (scene.updatedAt === existing.updatedAt && (scene.visited?.length || 0) > (existing.visited?.length || 0));
+        if (incomingAhead) {
+          byId.set(scene.id, scene);
+          importedScenes++;
+        }
+      }
+      sceneShelf = [...byId.values()].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, StudyTools.maxShelfItems);
+      persistShelf();
+      renderSceneShelf();
+    }
+
+    if (!state.english?.length) {
+      const restoreTarget = backup.session || sceneShelf[0] || null;
+      if (restoreTarget) {
+        finishRestoreSession(restoreTarget, null);
+        try { localStorage.setItem(StudyTools.sessionKey, JSON.stringify(restoreTarget)); } catch { /* Ignore */ }
+        if (AltSatirDB.isAvailable()) AltSatirDB.set(StudyTools.sessionKey, restoreTarget).catch(() => {});
+      }
+    }
+
+    if (saved) {
+      $('vocabulary-status').textContent = `Tam yedek yüklendi: ${added} yeni kelime, ${importedScenes} sahne${backup.settings ? ' ve okuma ayarları' : ''} aktarıldı.`;
+    }
   } catch (err) {
     $('vocabulary-status').textContent = err.message || 'Dosya içe aktarılamadı.';
   } finally {
@@ -656,6 +729,7 @@ restoreTranslationCache();
 restoreShelf();
 restoreSession();
 hydrateFromIndexedDb();
+if (typeof initSwipeNavigation === 'function') initSwipeNavigation();
 
 if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && typeof location !== 'undefined' &&
     (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {

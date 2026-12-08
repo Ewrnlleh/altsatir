@@ -75,7 +75,7 @@ globalThis.StudyTools = {
   maxShelfItems: 10,
   vocabularyKey: 'altsatir-vocabulary-v1',
   settingsKey: 'altsatir-reading-v1',
-  limits: { fileBytes: 2 * 1024 * 1024, cues: 6000, cueText: 1000, totalText: 500000, maxTime: 7 * 24 * 3600 },
+  limits: { fileBytes: 2 * 1024 * 1024, backupBytes: 25 * 1024 * 1024, cues: 6000, cueText: 1000, totalText: 500000, maxTime: 7 * 24 * 3600 },
   decodeEntities(text) {
     const named = {
       amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ',
@@ -256,7 +256,7 @@ globalThis.StudyTools = {
     if (!trimmed || trimmed.length > 120) return '';
     return /^[^\s@<>,"';:\\]+@[^\s@<>,"';:\\]+\.[A-Za-z]{2,24}$/.test(trimmed) ? trimmed : '';
   },
-  readSettings(storage) {
+  sanitizeSettingsObject(saved) {
     const defaults = {
       theme: 'light',
       fontSize: 17,
@@ -268,20 +268,109 @@ globalThis.StudyTools = {
       cleanSdh: false,
       translationEmail: ''
     };
+    const obj = saved && typeof saved === 'object' ? saved : {};
+    return {
+      theme: ['light', 'sepia', 'dark', 'system'].includes(obj.theme) ? obj.theme : defaults.theme,
+      fontSize: Number.isFinite(obj.fontSize) ? Math.max(14, Math.min(24, obj.fontSize)) : defaults.fontSize,
+      lineHeight: [1.6, 1.8, 2.2].includes(obj.lineHeight) ? obj.lineHeight : defaults.lineHeight,
+      speechRate: [0.65, 0.85, 1, 1.15].includes(obj.speechRate) ? obj.speechRate : defaults.speechRate,
+      voiceUri: typeof obj.voiceUri === 'string' && obj.voiceUri.length <= 300 ? obj.voiceUri : defaults.voiceUri,
+      recallMode: Boolean(obj.recallMode),
+      autoSpeak: Boolean(obj.autoSpeak),
+      cleanSdh: Boolean(obj.cleanSdh),
+      translationEmail: this.validateEmail(obj.translationEmail)
+    };
+  },
+  readSettings(storage) {
     try {
       const saved = JSON.parse(storage.getItem(this.settingsKey)) || {};
-      return {
-        theme: ['light', 'sepia', 'dark', 'system'].includes(saved.theme) ? saved.theme : defaults.theme,
-        fontSize: Number.isFinite(saved.fontSize) ? Math.max(14, Math.min(24, saved.fontSize)) : defaults.fontSize,
-        lineHeight: [1.6, 1.8, 2.2].includes(saved.lineHeight) ? saved.lineHeight : defaults.lineHeight,
-        speechRate: [0.65, 0.85, 1, 1.15].includes(saved.speechRate) ? saved.speechRate : defaults.speechRate,
-        voiceUri: typeof saved.voiceUri === 'string' && saved.voiceUri.length <= 300 ? saved.voiceUri : defaults.voiceUri,
-        recallMode: Boolean(saved.recallMode),
-        autoSpeak: Boolean(saved.autoSpeak),
-        cleanSdh: Boolean(saved.cleanSdh),
-        translationEmail: this.validateEmail(saved.translationEmail)
-      };
-    } catch { return defaults; }
+      return this.sanitizeSettingsObject(saved);
+    } catch { return this.sanitizeSettingsObject({}); }
+  },
+  sanitizeTranslationEntries(entries, maxCount = 2000) {
+    if (!Array.isArray(entries)) return [];
+    const out = [];
+    for (const entry of entries.slice(-maxCount)) {
+      if (Array.isArray(entry) && typeof entry[0] === 'string' && entry[0].length > 0 && entry[0].length <= 1000 &&
+          typeof entry[1]?.text === 'string' && entry[1].text.length > 0 && entry[1].text.length <= 10000) {
+        out.push([entry[0], { text: entry[1].text, source: entry[1].source === 'device' ? 'device' : 'online' }]);
+      }
+    }
+    return out;
+  },
+  buildFullBackup({ vocabulary = [], shelf = [], session = null, settings = {}, translations = [] } = {}) {
+    const cleanVocab = [];
+    for (const raw of Array.isArray(vocabulary) ? vocabulary : []) {
+      if (cleanVocab.length >= 2000) break;
+      const valid = this.validateVocabularyEntry(raw);
+      if (valid) cleanVocab.push(valid);
+    }
+    const validSession = session ? this.validateShelfEntry(session) : null;
+    const seenIds = new Set();
+    const cleanShelf = [];
+    const rawShelf = validSession ? [validSession, ...(Array.isArray(shelf) ? shelf : [])] : (Array.isArray(shelf) ? shelf : []);
+    for (const raw of rawShelf) {
+      const valid = this.validateShelfEntry(raw);
+      if (!valid || seenIds.has(valid.id)) continue;
+      seenIds.add(valid.id);
+      cleanShelf.push({
+        ...valid,
+        translations: this.sanitizeTranslationEntries(valid.translations, 200)
+      });
+      if (cleanShelf.length >= this.maxShelfItems) break;
+    }
+    cleanShelf.sort((a, b) => b.updatedAt - a.updatedAt);
+    return {
+      app: 'altsatir',
+      type: 'altsatir-full-backup',
+      version: 2,
+      exportedAt: Date.now(),
+      settings: this.sanitizeSettingsObject(settings),
+      vocabulary: cleanVocab,
+      session: validSession ? { ...validSession, translations: this.sanitizeTranslationEntries(validSession.translations, 300) } : null,
+      shelf: cleanShelf,
+      translations: this.sanitizeTranslationEntries(translations, 1000)
+    };
+  },
+  parseBackupPayload(parsed) {
+    if (Array.isArray(parsed)) {
+      return { kind: 'vocabulary', vocabulary: parsed, settings: null, session: null, shelf: [], translations: [] };
+    }
+    if (!parsed || typeof parsed !== 'object' || (parsed.type !== 'altsatir-full-backup' && parsed.app !== 'altsatir')) {
+      throw new Error('Geçersiz kelime yedek biçimi.');
+    }
+    if (parsed.vocabulary !== undefined && !Array.isArray(parsed.vocabulary)) {
+      throw new Error('Geçersiz kelime yedek biçimi.');
+    }
+    if (parsed.shelf !== undefined && !Array.isArray(parsed.shelf)) {
+      throw new Error('Geçersiz kelime yedek biçimi.');
+    }
+    const cleanVocab = [];
+    for (const raw of parsed.vocabulary || []) {
+      if (cleanVocab.length >= 2000) break;
+      const valid = this.validateVocabularyEntry(raw);
+      if (valid) cleanVocab.push(valid);
+    }
+    const settings = parsed.settings && typeof parsed.settings === 'object' ? this.sanitizeSettingsObject(parsed.settings) : null;
+    const session = parsed.session && typeof parsed.session === 'object' ? this.validateShelfEntry(parsed.session) : null;
+    const seenIds = new Set();
+    const shelf = [];
+    for (const raw of parsed.shelf || []) {
+      const valid = this.validateShelfEntry(raw);
+      if (!valid || seenIds.has(valid.id)) continue;
+      seenIds.add(valid.id);
+      shelf.push(valid);
+    }
+    shelf.sort((a, b) => b.updatedAt - a.updatedAt);
+    const translations = this.sanitizeTranslationEntries(parsed.translations, 2000);
+    return {
+      kind: 'full',
+      vocabulary: cleanVocab,
+      settings,
+      session,
+      shelf: shelf.slice(0, this.maxShelfItems),
+      translations
+    };
   },
   sceneId(fileName, cues) {
     const list = Array.isArray(cues) && cues.length ? cues : [];
