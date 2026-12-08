@@ -176,15 +176,17 @@ globalThis.SubtitleCodec = {
     }
 
     const maxEntryBytes = globalThis.StudyTools?.limits?.fileBytes || (2 * 1024 * 1024);
-    const maxFiles = globalThis.StudyTools?.maxShelfItems || 10;
+    const maxFiles = (globalThis.StudyTools?.maxShelfItems || 10) * 2;
     const rawEntries = collectZipEntries(bytes);
 
     const candidates = [];
+    const baseCounts = new Map();
     for (const entry of rawEntries) {
       const normalizedPath = String(entry.rawPath || '').replace(/\\/g, '/');
       if (!normalizedPath || normalizedPath.endsWith('/')) continue;
       if (/(?:^|\/)__MACOSX\//i.test(normalizedPath)) continue;
-      const baseName = normalizedPath.split('/').pop();
+      const segments = normalizedPath.split('/').filter(Boolean);
+      const baseName = segments.pop();
       if (!baseName || baseName.startsWith('.') || !SUBTITLE_EXT_RE.test(baseName)) continue;
       if (entry.flags & 0x0001) {
         throw new Error('Şifreli ZIP arşivleri desteklenmiyor.');
@@ -193,10 +195,18 @@ globalThis.SubtitleCodec = {
         throw new Error('ZIP içindeki altyazı dosyası çok büyük (en fazla 2 MB destekleniyor).');
       }
       if (entry.dataStart < 0 || entry.dataStart + entry.compSize > bytes.length) continue;
-      candidates.push({ ...entry, baseName });
+      const parentDir = segments.length ? segments[segments.length - 1] : '';
+      const lowerBase = baseName.toLowerCase();
+      baseCounts.set(lowerBase, (baseCounts.get(lowerBase) || 0) + 1);
+      candidates.push({ ...entry, baseName, parentDir });
     }
 
-    candidates.sort((a, b) => a.baseName.localeCompare(b.baseName, undefined, { numeric: true, sensitivity: 'base' }));
+    for (const item of candidates) {
+      const dup = (baseCounts.get(item.baseName.toLowerCase()) || 0) > 1;
+      item.displayName = dup && item.parentDir ? `${item.parentDir}/${item.baseName}` : item.baseName;
+    }
+
+    candidates.sort((a, b) => a.displayName.localeCompare(b.displayName, undefined, { numeric: true, sensitivity: 'base' }));
 
     const extracted = [];
     let unsupportedMethodSeen = false;
@@ -215,7 +225,7 @@ globalThis.SubtitleCodec = {
         continue;
       }
       extracted.push({
-        name: item.baseName,
+        name: item.displayName,
         size: rawBytes.byteLength,
         arrayBuffer: async () => rawBytes.buffer.slice(rawBytes.byteOffset, rawBytes.byteOffset + rawBytes.byteLength)
       });

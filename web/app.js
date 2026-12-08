@@ -427,7 +427,7 @@ $('import-json-input').addEventListener('change', async event => {
     if (backup.settings) {
       readingSettings = backup.settings;
       applyReadingSettings();
-      try { localStorage.setItem(StudyTools.settingsKey, JSON.stringify(readingSettings)); } catch { /* Ignore */ }
+      persistReadingSettings();
     }
 
     const incomingScenes = [];

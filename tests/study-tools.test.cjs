@@ -1988,7 +1988,10 @@ test('IndexedDB yüksek kapasiteli raf kurtarması (localStorage kotası dolduğ
   assert.equal(ogBuf.readUInt32BE(20), 630);
 
   const html = fs.readFileSync(path.join(__dirname, '..', 'web', 'index.html'), 'utf8');
-  assert.match(html, /property="og:image"\s+content="\/icons\/og-card\.png"/);
+  assert.match(html, /property="og:url"\s+content="https:\/\/altsatir\.vercel\.app\/"/);
+  assert.match(html, /property="og:image"\s+content="https:\/\/altsatir\.vercel\.app\/icons\/og-card\.png"/);
+  assert.match(html, /name="twitter:image"\s+content="https:\/\/altsatir\.vercel\.app\/icons\/og-card\.png"/);
+  assert.match(html, /rel="canonical"\s+href="https:\/\/altsatir\.vercel\.app\/"/);
   assert.match(html, /name="twitter:card"\s+content="summary_large_image"/);
 });
 
@@ -2221,4 +2224,172 @@ test('tam yedekleme kelimeleri, sahne kitaplığını, aktif oturumu, ayarları 
     });
     assert.match(phone.document.getElementById('vocabulary-status').textContent, /Geçersiz kelime yedek biçimi/);
   }
+});
+
+test('kelime listesi ve okuma ayarları localStorage kotası dolduğunda IndexedDB ile saklanıp kurtarılır', async () => {
+  const idbStore = new Map();
+  const mockIdb = makeMockIndexedDb(idbStore);
+
+  const c1 = withDom(app({}, { indexedDB: mockIdb }));
+  vm.runInContext(`
+    const origSet = localStorage.setItem;
+    localStorage.setItem = (k, v) => {
+      if (k === StudyTools.vocabularyKey || k === StudyTools.settingsKey) {
+        throw new Error('QuotaExceededError');
+      }
+      return origSet(k, v);
+    };
+    vocabulary = [{
+      term: 'break the ice',
+      meaning: 'buzları eritmek',
+      sentence: 'He told a joke to break the ice.',
+      start: 12,
+      fileName: 'pilot.srt',
+      note: 'açılış sahnesi',
+      reps: 3,
+      interval: 7,
+      ease: 2.65,
+      nextReview: 999999
+    }];
+    globalThis.vocabSaved = persistVocabulary();
+    $('reading-theme').value = 'dark';
+    $('reading-size').value = '20';
+    $('reading-spacing').value = '2.2';
+    $('translation-email').value = 'can@example.com';
+    saveReadingSettings();
+  `, c1);
+  await new Promise(resolve => setTimeout(resolve, 15));
+
+  assert.equal(c1.vocabSaved, true);
+  assert.equal(vm.runInContext('localStorage.getItem(StudyTools.vocabularyKey)', c1), null);
+  assert.equal(vm.runInContext('localStorage.getItem(StudyTools.settingsKey)', c1), null);
+  assert.equal(idbStore.get('altsatir-vocabulary-v1').length, 1);
+  assert.equal(idbStore.get('altsatir-reading-v1').theme, 'dark');
+
+  // Yeni oturumda localStorage boş olsa da IndexedDB kelime listesini ve ayarları eksiksiz kurtarır
+  const c2 = withDom(app({}, { indexedDB: mockIdb }));
+  await vm.runInContext('hydrateFromIndexedDb()', c2);
+  assert.equal(vm.runInContext('vocabulary.length', c2), 1);
+  assert.equal(vm.runInContext('vocabulary[0].term', c2), 'break the ice');
+  assert.equal(vm.runInContext('vocabulary[0].note', c2), 'açılış sahnesi');
+  assert.equal(vm.runInContext('vocabulary[0].reps', c2), 3);
+  assert.equal(vm.runInContext('readingSettings.theme', c2), 'dark');
+  assert.equal(vm.runInContext('readingSettings.fontSize', c2), 20);
+  assert.equal(vm.runInContext('readingSettings.lineHeight', c2), 2.2);
+  assert.equal(vm.runInContext('readingSettings.translationEmail', c2), 'can@example.com');
+});
+
+test('Service Worker çevrimdışı navigate isteğinde index.html yedeğini ve boş önbellekte geçerli Response.error döndürür', async () => {
+  const swSource = fs.readFileSync(path.join(__dirname, '..', 'web', 'sw.js'), 'utf8');
+  const listeners = {};
+  const cacheMap = new Map();
+  const deletedCaches = [];
+  const swContext = vm.createContext({
+    URL,
+    Response,
+    self: {
+      location: { origin: 'https://altsatir.vercel.app' },
+      skipWaiting: () => Promise.resolve(),
+      clients: { claim: () => Promise.resolve() },
+      addEventListener(type, fn) { listeners[type] = fn; }
+    },
+    caches: {
+      async open() { return { async addAll() {}, async put() {} }; },
+      async keys() { return ['altsatir-shell-v8', 'altsatir-shell-v9', 'other-cache']; },
+      async delete(key) { deletedCaches.push(key); return true; },
+      async match(req) {
+        const key = typeof req === 'string' ? req : req.url;
+        return cacheMap.get(key);
+      }
+    },
+    fetch: () => Promise.reject(new Error('offline'))
+  });
+  vm.runInContext(swSource, swContext);
+
+  // 1) Activate olayı yalnızca eski altsatir-shell-* önbelleğini temizler
+  let waitPromise = null;
+  listeners.activate({ waitUntil(p) { waitPromise = p; } });
+  await waitPromise;
+  assert.deepEqual(deletedCaches, ['altsatir-shell-v8']);
+
+  // 2) Önbellek boşken çevrimdışı navigate isteği undefined değil geçerli Response.error() döndürür
+  let emptyRespPromise = null;
+  listeners.fetch({
+    request: { method: 'GET', mode: 'navigate', url: 'https://altsatir.vercel.app/index.html' },
+    respondWith(p) { emptyRespPromise = p; }
+  });
+  const emptyResp = await emptyRespPromise;
+  assert.ok(emptyResp instanceof Response, 'boş önbellekte geçerli Response dönmeli');
+  assert.equal(emptyResp.type, 'error');
+
+  // 3) Önbellekte ./index.html varsa çevrimdışı navigate onu döndürür
+  const indexResp = new Response('<!doctype html><title>AltSatır</title>', { status: 200 });
+  cacheMap.set('./index.html', indexResp);
+  let fallbackRespPromise = null;
+  listeners.fetch({
+    request: { method: 'GET', mode: 'navigate', url: 'https://altsatir.vercel.app/sahne' },
+    respondWith(p) { fallbackRespPromise = p; }
+  });
+  const fallbackResp = await fallbackRespPromise;
+  assert.equal(fallbackResp, indexResp);
+});
+
+test('sezonluk çift dilli ZIP arşivi bölümleri EN+TR eşleştirip Sahne Kitaplığına ekler ve alt klasör ad çakışmalarını korur', async () => {
+  const c = withDom(app());
+  const ep1En = '1\n00:00:01,000 --> 00:00:03,000\nWhat are you doing here in episode one?\n\n2\n00:00:04,000 --> 00:00:06,000\nWe have to figure this out together.\n';
+  const ep1Tr = '1\n00:00:01,000 --> 00:00:03,000\nBirinci bölümde burada ne yapıyorsun?\n\n2\n00:00:04,000 --> 00:00:06,000\nBunu birlikte çözmek zorundayız.\n';
+  const ep2En = '1\n00:00:01,000 --> 00:00:03,000\nSecond episode starts right now with a plan.\n\n2\n00:00:04,000 --> 00:00:06,000\nThey will never find us here.\n';
+  const ep2Tr = '1\n00:00:01,000 --> 00:00:03,000\nİkinci bölüm bir planla şimdi başlıyor.\n\n2\n00:00:04,000 --> 00:00:06,000\nBizi burada asla bulamayacaklar.\n';
+  const ep3En = '1\n00:00:01,000 --> 00:00:03,000\nThird episode has only English subtitles for now.\n';
+
+  const seasonZip = buildTestZip([
+    { name: 'Show.S01E02.tr.srt', data: ep2Tr, method: 8 },
+    { name: 'Show.S01E03.en.srt', data: ep3En, method: 8 },
+    { name: 'Show.S01E01.tr.srt', data: ep1Tr, method: 8 },
+    { name: 'Show.S01E02.en.srt', data: ep2En, method: 8 },
+    { name: 'Show.S01E01.en.srt', data: ep1En, method: 8 }
+  ]);
+  c.seasonZipFile = {
+    name: 'Show.Season1.zip',
+    type: 'application/zip',
+    size: seasonZip.length,
+    arrayBuffer: async () => seasonZip.buffer.slice(seasonZip.byteOffset, seasonZip.byteOffset + seasonZip.byteLength)
+  };
+
+  await vm.runInContext('handleSubtitleFiles([seasonZipFile])', c);
+  assert.equal(vm.runInContext('fileName', c), 'Show.S01E01.en.srt');
+  assert.equal(vm.runInContext('state.turkishFileName', c), 'Show.S01E01.tr.srt');
+  assert.equal(vm.runInContext('state.turkishMatches[0]', c), 'Birinci bölümde burada ne yapıyorsun?');
+  assert.equal(vm.runInContext('sceneShelf.length', c), 3);
+
+  const ep2Shelf = vm.runInContext('sceneShelf.find(item => item.fileName === "Show.S01E02.en.srt")', c);
+  const ep3Shelf = vm.runInContext('sceneShelf.find(item => item.fileName === "Show.S01E03.en.srt")', c);
+  assert.ok(ep2Shelf && ep2Shelf.turkishRaw && ep2Shelf.turkishRaw.length === 2, '2. bölüm rafta TR eşleşmeli saklanmalı');
+  assert.equal(ep2Shelf.turkishFileName, 'Show.S01E02.tr.srt');
+  assert.ok(ep3Shelf && !ep3Shelf.turkishRaw, '3. bölüm rafta TR olmadan saklanmalı');
+  assert.match(vm.runInContext('$("upload-message").textContent', c), /1 TR eşleşmeli/);
+
+  // Raftan 2. bölüm açıldığında eşleşen Türkçe altyazı anında çevrimdışı gelir
+  vm.runInContext(`openShelfScene(${JSON.stringify(ep2Shelf.id)})`, c);
+  assert.equal(vm.runInContext('fileName', c), 'Show.S01E02.en.srt');
+  assert.equal(vm.runInContext('state.turkishMatches[0]', c), 'İkinci bölüm bir planla şimdi başlıyor.');
+
+  // Alt klasörlerde çakışan dosya adları (S01E01/English.srt vs S01E02/English.srt) üst klasör adıyla ayrıştırılır
+  const nestedZip = buildTestZip([
+    { name: 'Season1/S01E01/English.srt', data: ep1En, method: 8 },
+    { name: 'Season1/S01E01/Turkish.srt', data: ep1Tr, method: 8 },
+    { name: 'Season1/S01E02/English.srt', data: ep2En, method: 8 },
+    { name: 'Season1/S01E02/Turkish.srt', data: ep2Tr, method: 8 }
+  ]);
+  c.nestedZipFile = {
+    name: 'Nested.Season1.zip',
+    type: 'application/zip',
+    size: nestedZip.length,
+    arrayBuffer: async () => nestedZip.buffer.slice(nestedZip.byteOffset, nestedZip.byteOffset + nestedZip.byteLength)
+  };
+  await vm.runInContext('handleSubtitleFiles([nestedZipFile])', c);
+  assert.equal(vm.runInContext('fileName', c), 'S01E01/English.srt');
+  assert.equal(vm.runInContext('state.turkishFileName', c), 'S01E01/Turkish.srt');
+  const nestedEp2 = vm.runInContext('sceneShelf.find(item => item.fileName === "S01E02/English.srt")', c);
+  assert.ok(nestedEp2 && nestedEp2.turkishFileName === 'S01E02/Turkish.srt');
 });

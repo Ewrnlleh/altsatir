@@ -208,11 +208,23 @@ function persistVocabulary() {
     $('vocabulary-status').textContent = 'Kayıtlı kelime listesi doğrulanamadı. Mevcut kayıt korunuyor; değişiklikler yalnızca bu oturumda.';
     return false;
   }
+  vocabMutationVersion++;
+  const snapshot = vocabulary.slice(0, 2000);
+  const hasIdb = AltSatirDB.isAvailable();
+  if (hasIdb) {
+    if (!snapshot.length) AltSatirDB.del(StudyTools.vocabularyKey).catch(() => {});
+    else AltSatirDB.set(StudyTools.vocabularyKey, snapshot).catch(() => {});
+  }
   try {
-    localStorage.setItem(StudyTools.vocabularyKey, JSON.stringify(vocabulary));
+    localStorage.setItem(StudyTools.vocabularyKey, JSON.stringify(snapshot));
     $('vocabulary-status').textContent = 'Kelime listen bu tarayıcıda kaydedildi.';
     return true;
   } catch {
+    if (hasIdb) {
+      try { localStorage.removeItem(StudyTools.vocabularyKey); } catch { /* Ignore */ }
+      $('vocabulary-status').textContent = 'Kelime listen bu tarayıcıda kaydedildi.';
+      return true;
+    }
     $('vocabulary-status').textContent = 'Kayıt kullanılamıyor. Kelime listendeki değişiklikler yalnızca bu oturumda tutuluyor.';
     return false;
   }
@@ -1068,6 +1080,24 @@ function applyReadingSettings() {
   if (state.expandedIndex !== null) renderInlineTranslation(state.expandedIndex);
 }
 
+function persistReadingSettings() {
+  settingsMutationVersion++;
+  const hasIdb = AltSatirDB.isAvailable();
+  if (hasIdb) {
+    AltSatirDB.set(StudyTools.settingsKey, readingSettings).catch(() => {});
+  }
+  try {
+    localStorage.setItem(StudyTools.settingsKey, JSON.stringify(readingSettings));
+    return true;
+  } catch {
+    if (hasIdb) {
+      try { localStorage.removeItem(StudyTools.settingsKey); } catch { /* Ignore */ }
+      return true;
+    }
+    return false;
+  }
+}
+
 function saveReadingSettings() {
   const rawEmail = $('translation-email')?.value || '';
   const validEmail = StudyTools.validateEmail ? StudyTools.validateEmail(rawEmail) : '';
@@ -1083,12 +1113,11 @@ function saveReadingSettings() {
     translationEmail: validEmail
   };
   applyReadingSettings();
-  try {
-    localStorage.setItem(StudyTools.settingsKey, JSON.stringify(readingSettings));
+  if (persistReadingSettings()) {
     $('settings-status').textContent = rawEmail.trim() && !validEmail
       ? 'Geçersiz e-posta biçimi; kota e-postası kaydedilmedi.'
       : '';
-  } catch {
+  } else {
     $('settings-status').textContent = 'Ayarlar yalnızca bu oturumda uygulanıyor.';
   }
 }

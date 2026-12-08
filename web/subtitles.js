@@ -748,7 +748,7 @@ async function handleSubtitleFiles(fileList) {
 
   const loading = ++loadVersion;
   try {
-    const selectedFiles = subFiles.slice(0, StudyTools.maxShelfItems);
+    const selectedFiles = subFiles.slice(0, StudyTools.maxShelfItems * 2);
     for (const f of selectedFiles) {
       if (f.size > StudyTools.limits.fileBytes) throw new Error('Altyazı dosyası çok büyük. En fazla 2 MB destekleniyor.');
     }
@@ -762,37 +762,49 @@ async function handleSubtitleFiles(fileList) {
       if (!cues.length) throw new Error(`${f.name} dosyasında okunabilir satır bulunamadı.`);
       parsed.push({ name: f.name, cues, lang: StudyTools.detectSubtitleLanguage(cues, f.name) });
     }
-    const trFiles = parsed.filter(p => p.lang === 'tr');
-    const enFiles = parsed.filter(p => p.lang === 'en');
-    if (trFiles.length === parsed.length) {
+    if (parsed.every(p => p.lang === 'tr')) {
       throw new Error('Seçilen dosyaların tümü Türkçe görünüyor. Lütfen en az bir İngilizce altyazı seç.');
     }
-    if (!trFiles.length && enFiles.length >= 2) {
-      const [first, ...extras] = parsed;
-      await loadStudyDataset({
-        name: first.name,
-        enCues: first.cues,
-        trCues: null,
-        trName: '',
-        syntheticTime: false,
-        explicitTr: true
-      }, loading);
-      if (loading !== loadVersion) return;
+
+    const pairs = StudyTools.pairSubtitleFiles(parsed);
+    const [first, ...extras] = pairs;
+    await loadStudyDataset({
+      name: first.en.name,
+      enCues: first.en.cues,
+      trCues: first.tr ? first.tr.cues : null,
+      trName: first.tr ? first.tr.name : '',
+      syntheticTime: false,
+      explicitTr: true
+    }, loading);
+    if (loading !== loadVersion) return;
+    if (first.tr) clearPendingTurkish();
+    autoAlignTurkishIfNeeded();
+
+    if (extras.length) {
       const now = Date.now();
       for (let idx = 0; idx < extras.length; idx++) {
         const extra = extras[idx];
+        let trOffset = 0;
+        if (extra.tr && extra.en.cues.length >= 3 && extra.tr.cues.length >= 3) {
+          const groupedEn = StudyTools.groupCues(StudyTools.cleanCuesSdh(extra.en.cues, state.cleanSdh), state.combined);
+          const baseMatches = StudyTools.matchTurkishCues(groupedEn, extra.tr.cues, 0).filter(Boolean).length;
+          if (baseMatches < groupedEn.length * 0.35) {
+            const est = StudyTools.estimateTurkishOffset(groupedEn, extra.tr.cues);
+            if (Math.abs(est.offset) >= 0.5 && est.matchedCount > baseMatches + 1) trOffset = est.offset;
+          }
+        }
         upsertShelfSession({
-          id: StudyTools.sceneId(extra.name, extra.cues),
-          fileName: extra.name,
+          id: StudyTools.sceneId(extra.en.name, extra.en.cues),
+          fileName: extra.en.name,
           updatedAt: now - (idx + 1) * 1000,
           current: 0,
           currentSource: 0,
           visited: [],
-          cues: extra.cues,
-          rawCues: extra.cues,
-          turkishRaw: null,
-          turkishFileName: '',
-          turkishOffset: 0,
+          cues: extra.en.cues,
+          rawCues: extra.en.cues,
+          turkishRaw: extra.tr ? extra.tr.cues : null,
+          turkishFileName: extra.tr ? extra.tr.name : '',
+          turkishOffset: trOffset,
           syntheticTime: false,
           combined: state.combined,
           bookmarks: [],
@@ -800,33 +812,11 @@ async function handleSubtitleFiles(fileList) {
         });
       }
       saveSession();
-      const notice = `${first.name} açıldı; diğer ${extras.length} bölüm Sahne Kitaplığına eklendi.`;
+      const pairedTrExtras = extras.filter(item => item.tr).length;
+      const trNote = pairedTrExtras > 0 ? ` (${pairedTrExtras} TR eşleşmeli)` : '';
+      const notice = `${first.en.name} açıldı; diğer ${extras.length} bölüm${trNote} Sahne Kitaplığına eklendi.`;
       $('upload-message').textContent = notice;
       $('save-status').textContent = notice;
-      return;
-    }
-
-    const pair = parsed.slice(0, 2);
-    let en = pair[0];
-    let tr = pair[1];
-    if (pair[0].lang === 'tr' && pair[1].lang !== 'tr') {
-      en = pair[1];
-      tr = pair[0];
-    } else if (pair[1].lang === 'en' && pair[0].lang !== 'en') {
-      en = pair[1];
-      tr = pair[0];
-    }
-    await loadStudyDataset({
-      name: en.name,
-      enCues: en.cues,
-      trCues: tr.cues,
-      trName: tr.name,
-      syntheticTime: false,
-      explicitTr: true
-    }, loading);
-    if (loading === loadVersion) {
-      clearPendingTurkish();
-      autoAlignTurkishIfNeeded();
     }
   } catch (error) {
     if (loading !== loadVersion) return;

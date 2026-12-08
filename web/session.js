@@ -130,6 +130,8 @@ let programmaticSeekTimer = null;
 let renderedMediaCaptionKey = '';
 let nativeVideoTextTrack = null;
 let storageClearVersion = 0;
+let vocabMutationVersion = 0;
+let settingsMutationVersion = 0;
 
 const AltSatirDB = (() => {
   const DB_NAME = 'altsatir-db-v1';
@@ -358,47 +360,78 @@ async function hydrateFromIndexedDb() {
   if (!AltSatirDB.isAvailable()) return;
   const startLoad = loadVersion;
   const startClear = storageClearVersion;
-  const [idbTranslations, idbShelf, idbSession] = await Promise.all([
+  const startVocab = vocabMutationVersion;
+  const startSettings = settingsMutationVersion;
+  const [idbTranslations, idbShelf, idbSession, idbVocabulary, idbSettings] = await Promise.all([
     AltSatirDB.get(translationCacheKey),
     AltSatirDB.get(StudyTools.shelfKey),
-    AltSatirDB.get(StudyTools.sessionKey)
+    AltSatirDB.get(StudyTools.sessionKey),
+    AltSatirDB.get(StudyTools.vocabularyKey),
+    AltSatirDB.get(StudyTools.settingsKey)
   ]);
-  if (startLoad !== loadVersion || startClear !== storageClearVersion) return;
 
-  if (Array.isArray(idbTranslations)) {
-    for (const entry of idbTranslations.slice(-2000)) {
-      if (Array.isArray(entry) && typeof entry[0] === 'string' && entry[0].length > 0 && entry[0].length <= 1000 &&
-          typeof entry[1]?.text === 'string' && entry[1].text.length > 0 && entry[1].text.length <= 10000 &&
-          !translationCache.has(entry[0])) {
-        cacheTranslation(entry[0], { text: entry[1].text, source: entry[1].source === 'device' ? 'device' : 'online' });
+  if (startLoad === loadVersion && startClear === storageClearVersion) {
+    if (Array.isArray(idbTranslations)) {
+      for (const entry of idbTranslations.slice(-2000)) {
+        if (Array.isArray(entry) && typeof entry[0] === 'string' && entry[0].length > 0 && entry[0].length <= 1000 &&
+            typeof entry[1]?.text === 'string' && entry[1].text.length > 0 && entry[1].text.length <= 10000 &&
+            !translationCache.has(entry[0])) {
+          cacheTranslation(entry[0], { text: entry[1].text, source: entry[1].source === 'device' ? 'device' : 'online' });
+        }
+      }
+    }
+
+    if (Array.isArray(idbShelf) && idbShelf.length) {
+      const byId = new Map();
+      for (const item of sceneShelf) byId.set(item.id, item);
+      let mergedNew = false;
+      for (const raw of idbShelf) {
+        const valid = StudyTools.validateShelfEntry(raw);
+        if (!valid) continue;
+        const existing = byId.get(valid.id);
+        if (!existing || valid.updatedAt > existing.updatedAt) {
+          byId.set(valid.id, valid);
+          mergedNew = true;
+        }
+      }
+      if (mergedNew) {
+        sceneShelf = [...byId.values()].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, StudyTools.maxShelfItems);
+        if (typeof renderSceneShelf === 'function') renderSceneShelf();
+      }
+    }
+
+    if (!state.english?.length && idbSession && typeof finishRestoreSession === 'function') {
+      const valid = StudyTools.validateShelfEntry(idbSession);
+      if (valid && startLoad === loadVersion && startClear === storageClearVersion) {
+        finishRestoreSession(valid, null);
       }
     }
   }
 
-  if (Array.isArray(idbShelf) && idbShelf.length) {
-    const byId = new Map();
-    for (const item of sceneShelf) byId.set(item.id, item);
-    let mergedNew = false;
-    for (const raw of idbShelf) {
-      const valid = StudyTools.validateShelfEntry(raw);
+  let hadLocalVocab = false;
+  try { hadLocalVocab = localStorage.getItem(StudyTools.vocabularyKey) !== null; } catch { /* Ignore */ }
+  if (!vocabularyStorageProblem && startVocab === vocabMutationVersion && !hadLocalVocab && Array.isArray(idbVocabulary) && idbVocabulary.length) {
+    const clean = [];
+    for (const raw of idbVocabulary) {
+      if (clean.length >= 2000) break;
+      const valid = StudyTools.validateVocabularyEntry(raw);
       if (!valid) continue;
-      const existing = byId.get(valid.id);
-      if (!existing || valid.updatedAt > existing.updatedAt) {
-        byId.set(valid.id, valid);
-        mergedNew = true;
+      if (!clean.some(e => e.term.toLowerCase() === valid.term.toLowerCase() && e.sentence === valid.sentence)) {
+        clean.push(valid);
       }
     }
-    if (mergedNew) {
-      sceneShelf = [...byId.values()].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, StudyTools.maxShelfItems);
-      if (typeof renderSceneShelf === 'function') renderSceneShelf();
+    if (clean.length) {
+      vocabulary = clean;
+      if (typeof renderVocabulary === 'function') renderVocabulary();
+      if (state.english && typeof renderWordSelection === 'function') renderWordSelection();
     }
   }
 
-  if (!state.english?.length && idbSession && typeof finishRestoreSession === 'function') {
-    const valid = StudyTools.validateShelfEntry(idbSession);
-    if (valid && startLoad === loadVersion && startClear === storageClearVersion) {
-      finishRestoreSession(valid, null);
-    }
+  let hadLocalSettings = false;
+  try { hadLocalSettings = localStorage.getItem(StudyTools.settingsKey) !== null; } catch { /* Ignore */ }
+  if (startSettings === settingsMutationVersion && !hadLocalSettings && idbSettings && typeof idbSettings === 'object') {
+    readingSettings = StudyTools.sanitizeSettingsObject(idbSettings);
+    if (typeof applyReadingSettings === 'function') applyReadingSettings();
   }
 }
 

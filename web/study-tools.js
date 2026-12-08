@@ -814,6 +814,119 @@ globalThis.StudyTools = {
     if (enScore >= 4 && enScore > trScore && enScore > otherScore) return 'en';
     return 'unknown';
   },
+  pairSubtitleFiles(parsedFiles) {
+    if (!Array.isArray(parsedFiles) || !parsedFiles.length) return [];
+    const trPool = parsedFiles.filter(p => p.lang === 'tr');
+    const nonTrPool = parsedFiles.filter(p => p.lang !== 'tr');
+    const enOnly = parsedFiles.filter(p => p.lang === 'en');
+    if (!nonTrPool.length) return [];
+
+    if (parsedFiles.length === 2 && trPool.length === 0 && enOnly.length === 1) {
+      return [{ en: enOnly[0], tr: parsedFiles.find(p => p !== enOnly[0]) }];
+    }
+    if (!trPool.length) {
+      return nonTrPool.slice(0, this.maxShelfItems).map(en => ({ en, tr: null }));
+    }
+    if (parsedFiles.length === 2 && nonTrPool.length === 1 && trPool.length === 1) {
+      return [{ en: nonTrPool[0], tr: trPool[0] }];
+    }
+
+    const extractEpisodeCode = rawName => {
+      const s = String(rawName || '').toLowerCase();
+      let m = s.match(/(?:^|[^a-z0-9])s(\d{1,2})\s*[._\-\s]?\s*e(\d{1,3})(?:[^a-z0-9]|$)/i);
+      if (m) return { season: Number(m[1]), episode: Number(m[2]) };
+      m = s.match(/(?:^|[^a-z0-9])(\d{1,2})x(\d{2,3})(?:[^a-z0-9]|$)/i);
+      if (m) return { season: Number(m[1]), episode: Number(m[2]) };
+      m = s.match(/(?:^|[^a-z0-9])(?:ep(?:isode)?|b[öo]l[üu]m|e)[._\-\s]*(\d{1,3})(?:[^a-z0-9]|$)/i);
+      if (m) return { season: null, episode: Number(m[1]) };
+      return null;
+    };
+
+    const tagStop = new Set([
+      'en', 'eng', 'english', 'ingilizce',
+      'tr', 'tur', 'turkish', 'turkce', 'türkçe',
+      'sdh', 'cc', 'hi', 'forced', 'utf8', 'utf',
+      'sub', 'subs', 'subtitle', 'subtitles', 'altyazi', 'altyazı'
+    ]);
+
+    const normalizePairStem = rawName => {
+      const base = String(rawName || '')
+        .replace(/\.(srt|vtt|ass|ssa)$/i, '')
+        .toLocaleLowerCase('tr')
+        .replace(/[\\/._\-\[\]()]+/g, ' ');
+      return base.split(/\s+/).filter(t => t && !tagStop.has(t)).join(' ');
+    };
+
+    const sortedEn = nonTrPool.length >= 2
+      ? [...nonTrPool].sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true, sensitivity: 'base' }))
+      : [...nonTrPool];
+
+    const usedTr = new Set();
+    const pairs = [];
+    for (const en of sortedEn.slice(0, this.maxShelfItems)) {
+      const enEp = extractEpisodeCode(en.name);
+      const enStem = normalizePairStem(en.name);
+      const enTokens = enStem ? enStem.split(' ') : [];
+      const enNums = enTokens.filter(t => /^\d+$/.test(t));
+
+      let bestIdx = -1;
+      let bestScore = 0;
+
+      for (let i = 0; i < trPool.length; i++) {
+        if (usedTr.has(i)) continue;
+        const tr = trPool[i];
+        const trEp = extractEpisodeCode(tr.name);
+        const trStem = normalizePairStem(tr.name);
+        const trTokens = trStem ? trStem.split(' ') : [];
+        const trNums = trTokens.filter(t => /^\d+$/.test(t));
+
+        let score = 0;
+        if (enEp && trEp) {
+          if (enEp.episode !== trEp.episode) continue;
+          if (enEp.season !== null && trEp.season !== null && enEp.season !== trEp.season) continue;
+          score += 100;
+          if (enEp.season !== null && trEp.season !== null && enEp.season === trEp.season) score += 20;
+        } else if (enEp && !trEp && trNums.length) {
+          if (Number(trNums[trNums.length - 1]) !== enEp.episode) continue;
+          score += 50;
+        } else if (!enEp && trEp && enNums.length) {
+          if (Number(enNums[enNums.length - 1]) !== trEp.episode) continue;
+          score += 50;
+        } else if (enNums.length && trNums.length) {
+          if (enNums.join(',') !== trNums.join(',')) continue;
+          score += 50;
+        }
+
+        if (enStem && enStem === trStem) {
+          score += 120;
+        } else if (enTokens.length && trTokens.length) {
+          const trSet = new Set(trTokens);
+          let shared = 0;
+          for (const tok of enTokens) {
+            if (trSet.has(tok)) shared++;
+          }
+          if (shared > 0) score += shared * 10;
+        }
+
+        if (score > bestScore) {
+          bestScore = score;
+          bestIdx = i;
+        }
+      }
+
+      if (bestIdx < 0 && sortedEn.length === 1 && trPool.length > 0 && !usedTr.has(0)) {
+        bestIdx = 0;
+      }
+
+      if (bestIdx >= 0) {
+        usedTr.add(bestIdx);
+        pairs.push({ en, tr: trPool[bestIdx] });
+      } else {
+        pairs.push({ en, tr: null });
+      }
+    }
+    return pairs;
+  },
   stripSdh(text) {
     if (!text) return '';
     const cleaned = String(text)
