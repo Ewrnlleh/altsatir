@@ -7,7 +7,7 @@ Uygulama HTML, CSS ve JavaScript ile hazırlanmıştır. Derleme, hesap oluştur
 ## Özellikler
 
 - **Akıllı altyazı akışı ve üç hızlı başlangıç yolu:**
-  - İngilizce **SRT, VTT, ASS/SSA ve `.zip` arşiv** dosyalarını açmadan doğrudan seçerek veya sürükleyip bırakarak yükleme; **İngilizce + Türkçe iki dosyayı tek seferde** (veya `.zip` içinden) dillerini otomatik tanıyarak eşleştirme.
+  - İngilizce **SRT, VTT, ASS/SSA ve `.zip` arşiv** dosyalarını açmadan doğrudan seçerek veya sürükleyip bırakarak yükleme; **İngilizce + Türkçe iki dosyayı** veya **sezonluk çok bölümlü (EN + TR) `.zip` paketlerini** dillerini ve bölüm kodlarını otomatik tanıyarak eşleştirip ilk bölümü açarken diğerlerini Sahne Kitaplığına ekleme.
   - UTF-8, Windows-1254/ISO-8859-9 ve UTF-16 altyazıları otomatik çözümleme.
   - **Türkçe altyazı eşleştirme ve Oto-hizala:** Aynı bölümün Türkçe altyazısını ekleyip çevrimdışı, anında ve doğal insan çevirisiyle çalışma; `±0.5 sn` ince ayar ve tek tıkla **Oto-hizala** zaman kayması tahmini.
   - **SDH efekt temizleme:** `[sighs]`, `(DOOR SLAMS)`, `♪` müzik/efekt etiketleri seslendirmede otomatik ayıklanır; ayarlardan canlı **Efektleri temizle (SDH)** seçeneğiyle ekrandan da gizlenebilir.
@@ -88,7 +88,7 @@ Depoyu Vercel'e bağlarken **Root Directory** olarak proje kökünü (`.`) seçi
 - Altyazı ve yerel video/ses dosyaları yalnızca tarayıcıda okunur; uygulama dosyaları hiçbir sunucuya yüklemez.
 - Türkçe altyazı yüklendiğinde eşleştirilen satırlar tamamen çevrimdışı gösterilir; tek kelime tıklamaları önce yerleşik deyim, konuşma dili, bağlam ve **8.700+ kelimelik çevrimdışı çekirdek sözlükten** çözülür.
 - Çevrimdışı eşleşme yoksa önce tarayıcının `Translator` API'si kontrol edilir; kullanılamıyorsa seçili cümle veya kelime **MyMemory** hizmetine gönderilir (Ayarlar'da isteğe bağlı e-posta girilerek ücretsiz günlük kota 10× artırılabilir). Çevrimdışı veya kota dolumu durumunda yerleşik sözlükten cümledeki önemli kelime ve kalıpların anlam özeti yedek olarak gösterilir.
-- Son çalışma, Sahne Rafı (en fazla 10 bölüm), Türkçe eşleme, medya senkron ofseti, işaretler, çeviri önbelleği ve kelime listesi `IndexedDB` (`altsatir-db-v1`) ve `localStorage` içinde saklanır.
+- Son çalışma, Sahne Rafı (en fazla 10 bölüm), Türkçe eşleme, medya senkron ofseti, işaretler, çeviri önbelleği, kişisel kelime listesi ve okuma ayarları `IndexedDB` (`altsatir-db-v1`) ve `localStorage` içinde yedekli olarak saklanır (`localStorage` kotası dolduğunda `IndexedDB` ile kayıpsız devam eder).
 
 ## Proje yapısı
 
