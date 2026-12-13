@@ -2295,7 +2295,7 @@ test('Service Worker çevrimdışı navigate isteğinde index.html yedeğini ve 
     },
     caches: {
       async open() { return { async addAll() {}, async put() {} }; },
-      async keys() { return ['altsatir-shell-v9', 'altsatir-shell-v10', 'other-cache']; },
+      async keys() { return ['altsatir-shell-v10', 'altsatir-shell-v11', 'other-cache']; },
       async delete(key) { deletedCaches.push(key); return true; },
       async match(req) {
         const key = typeof req === 'string' ? req : req.url;
@@ -2310,7 +2310,7 @@ test('Service Worker çevrimdışı navigate isteğinde index.html yedeğini ve 
   let waitPromise = null;
   listeners.activate({ waitUntil(p) { waitPromise = p; } });
   await waitPromise;
-  assert.deepEqual(deletedCaches, ['altsatir-shell-v9']);
+  assert.deepEqual(deletedCaches, ['altsatir-shell-v10']);
 
   // 2) Önbellek boşken çevrimdışı navigate isteği undefined değil geçerli Response.error() döndürür
   let emptyRespPromise = null;
@@ -2582,4 +2582,273 @@ test('yazdırılabilir çalışma kâğıdı ve cihaz içi Shadowing telaffuz ka
   vm.runInContext('selectLine(1, false);', c);
   assert.equal(vm.runInContext('state.shadowAudioUrl', c), '');
   assert.deepEqual(revokedUrls, ['blob:shadow-rec-1']);
+});
+
+test('YouTube zamanlı transkript ve çift dilli (EN + TR) metin yapıştırma çevrimdışı çalışır', async () => {
+  const c = withDom(app());
+  const ytTwoLine = [
+    'Giriş',
+    '0:05',
+    'We should have told him earlier.',
+    '0:12',
+    'If I were you, I would stay quiet.',
+    '1:04:22',
+    "Let's get this fixed right away."
+  ].join('\n');
+  const ytParsed = c.StudyTools.parseYouTubeTranscript(ytTwoLine);
+  assert.equal(ytParsed.length, 3);
+  assert.equal(ytParsed[0].start, 5);
+  assert.equal(ytParsed[1].start, 12);
+  assert.equal(ytParsed[2].start, 3862);
+  assert.equal(ytParsed[0].text, 'We should have told him earlier.');
+
+  const ytInline = '0:02 Hello there.\n0:07 We need to leave now.';
+  const inlineParsed = c.StudyTools.parseYouTubeTranscript(ytInline);
+  assert.equal(inlineParsed.length, 2);
+  assert.equal(inlineParsed[0].start, 2);
+  assert.equal(inlineParsed[1].text, 'We need to leave now.');
+
+  // İki kutulu EN (YouTube transkripti) + TR yapıştırma
+  const trLines = [
+    'Ona daha önce söylemeliydik.',
+    'Senin yerinde olsam sessiz kalırdım.',
+    'Şunu hemen hallettirelim.'
+  ].join('\n');
+  c._yt = ytTwoLine;
+  c._tr = trLines;
+  await vm.runInContext('handlePastedText(_yt, "YouTube Sahne", _tr)', c);
+  assert.equal(vm.runInContext('state.syntheticTime', c), false);
+  assert.equal(vm.runInContext('state.english.length', c), 3);
+  assert.equal(vm.runInContext('state.turkishMatches[0]', c), 'Ona daha önce söylemeliydik.');
+  assert.equal(vm.runInContext('state.turkishMatches[2]', c), 'Şunu hemen hallettirelim.');
+
+  // Tek kutuda satır içi EN || TR ve EN \t TR ayrımı
+  const bilingual = 'We need a backup plan. || Bir yedek plana ihtiyacımız var.\nStay calm.\tSakin kal.';
+  c._bi = bilingual;
+  await vm.runInContext('handlePastedText(_bi, "Çift Dilli")', c);
+  assert.equal(vm.runInContext('state.english.length', c), 2);
+  assert.equal(vm.runInContext('state.english[0].text', c), 'We need a backup plan.');
+  assert.equal(vm.runInContext('state.turkishMatches[0]', c), 'Bir yedek plana ihtiyacımız var.');
+  assert.equal(vm.runInContext('state.turkishMatches[1]', c), 'Sakin kal.');
+});
+
+test('otomatik dilbilgisi kalıbı yakalayıcı cümleleri, popover etiketini ve bölüm özetini besler', async () => {
+  const c = withDom(app());
+  const samples = [
+    'We should have told him the truth.',
+    'If I were you, I would call the lawyer.',
+    'They have been waiting outside for hours.',
+    'The suspect is being watched right now.',
+    'We need to get it fixed before dawn.',
+    'No matter what happens, stay together.'
+  ];
+  for (const s of samples) {
+    const found = c.StudyTools.findGrammarMatches(s, []);
+    assert.ok(found.length >= 1, `Dilbilgisi kalıbı bulunmalı: ${s}`);
+    assert.equal(found[0].category, 'grammar');
+    assert.ok(found[0].title && found[0].meaning);
+  }
+
+  // Mevcut deyimlerle çakışmayı yinelenmeden yönetir
+  const usedToText = 'I used to live in Istanbul.';
+  const idioms = vm.runInContext(`findIdiomMatches(${JSON.stringify(usedToText)})`, c);
+  const overlapGrammar = c.StudyTools.findGrammarMatches(usedToText, idioms);
+  assert.equal(overlapGrammar.length, 0, 'idiom ile birebir çakışan kalıp tekrar eklenmemeli');
+
+  // Okuyucu + Popover + Bölüm Özeti entegrasyonu
+  c._gText = 'We should have told him earlier.\nIf I were you, I would stay quiet.';
+  await vm.runInContext('handlePastedText(_gText, "Dilbilgisi Sahnesi")', c);
+  assert.equal(vm.runInContext('state.english[0].grammar.length > 0', c), true);
+  assert.equal(vm.runInContext('hasPattern(state.english[0])', c), true);
+
+  vm.runInContext('const g = state.english[0].grammar[0]; selectIdiom(0, g.startOffset, g);', c);
+  assert.equal(vm.runInContext('$("popover-badge").textContent', c), 'Dilbilgisi yapısı');
+  assert.match(vm.runInContext('$("popover-expanded").textContent', c), /Kalıp:/);
+
+  vm.runInContext('openInsightsDrawer();', c);
+  const grammarList = vm.runInContext('episodeAnalysis.grammarPatterns', c);
+  assert.ok(grammarList.length >= 2, 'bölüm özetinde dilbilgisi kalıpları toplanmalı');
+});
+
+test('tek elle 4 şıklı mobil hızlı test SRS ile çalışır ve klavye 1-4 / Enter kısayollarını destekler', () => {
+  const c = withDom(app());
+  // Tek kelimeyle bile sözlükten 3 farklı çeldirici ile 4 şık üretir
+  const singleEntry = {
+    term: 'alibi',
+    meaning: 'suçsuzluk kanıtı',
+    sentence: 'We need to check your alibi.',
+    start: 1,
+    fileName: 'Test.srt',
+    reps: 0,
+    interval: 0,
+    ease: 2.5,
+    nextReview: 0
+  };
+  const deckOne = c.StudyTools.buildQuizDeck([singleEntry], [singleEntry], () => 0.25);
+  assert.equal(deckOne.length, 1);
+  assert.equal(deckOne[0].options.length, 4);
+  assert.equal(new Set(deckOne[0].options).size, 4);
+  assert.equal(deckOne[0].options[deckOne[0].correctIndex], 'suçsuzluk kanıtı');
+
+  // 2 kayıtlı kelimeyle sekme, SRS ve klavye akışı
+  vm.runInContext(`
+    vocabulary = [
+      { term: 'alibi', meaning: 'suçsuzluk kanıtı', sentence: 'Check your alibi.', start: 1, fileName: 'A.srt', reps: 0, interval: 0, ease: 2.5, nextReview: 0 },
+      { term: 'verdict', meaning: 'mahkeme kararı', sentence: 'The jury reached a verdict.', start: 5, fileName: 'A.srt', reps: 1, interval: 1, ease: 2.5, nextReview: 0 }
+    ];
+    openVocabularyDrawer();
+    switchVocabTab('quiz');
+  `, c);
+
+  assert.equal(vm.runInContext('vocabTab', c), 'quiz');
+  assert.equal(vm.runInContext('quizDeck.length', c), 2);
+
+  // İlk soruyu doğru şıkla (klavye tuşu 1..4) cevapla
+  const correctKey = String(vm.runInContext('quizDeck[0].correctIndex + 1', c));
+  const firstTerm = vm.runInContext('quizDeck[0].entry.term', c);
+  vm.runInContext(`document.listeners.keydown({ key: ${JSON.stringify(correctKey)}, target: { tagName: 'BODY' }, preventDefault() {} });`, c);
+  assert.equal(vm.runInContext('quizAnswered', c), true);
+  assert.equal(vm.runInContext('quizScore', c), 1);
+  const updatedFirst = vm.runInContext(`vocabulary.find(v => v.term === ${JSON.stringify(firstTerm)})`, c);
+  assert.ok(updatedFirst.reps >= 1 && updatedFirst.nextReview > 0, 'doğru cevap SRS ilerletmeli');
+
+  // Enter ile 2. soruya geç ve yanlış şıkkı seç
+  vm.runInContext(`document.listeners.keydown({ key: 'Enter', target: { tagName: 'BODY' }, preventDefault() {} });`, c);
+  assert.equal(vm.runInContext('quizIndex', c), 1);
+  assert.equal(vm.runInContext('quizAnswered', c), false);
+
+  const wrongIdx = vm.runInContext('(quizDeck[1].correctIndex + 1) % 4', c);
+  const secondTerm = vm.runInContext('quizDeck[1].entry.term', c);
+  vm.runInContext(`answerCurrentQuiz(${wrongIdx});`, c);
+  assert.equal(vm.runInContext('quizScore', c), 1);
+  const updatedSecond = vm.runInContext(`vocabulary.find(v => v.term === ${JSON.stringify(secondTerm)})`, c);
+  assert.equal(updatedSecond.reps, 0, 'yanlış cevap SRS tekrarını sıfırlamalı');
+});
+
+test('genişletilmiş hastane, hukuk/polisiye ve argo dizi sözlüğü ile deyimleri çevrimdışı çalışır', () => {
+  const c = withDom(app());
+  for (const word of ['autopsy', 'concussion', 'defibrillator', 'prosecutor', 'verdict', 'subpoena', 'alibi']) {
+    const entry = c.StudyTools.dictionaryLookup(word);
+    assert.ok(entry && entry.meaning, `Sözlükte bulunmalı: ${word}`);
+  }
+  const idiomChecks = [
+    ['He stayed under the radar for months.', 'under the radar'],
+    ['You are off the hook this time.', 'off the hook'],
+    ['Are you going to press charges?', 'press charges'],
+    ['She decided to plead guilty.', 'plead guilty']
+  ];
+  for (const [sentence, expected] of idiomChecks) {
+    const matches = vm.runInContext(`findIdiomMatches(${JSON.stringify(sentence)})`, c);
+    assert.ok(matches.some(m => m.canonical.includes(expected)), `Deyim eşleşmeli: ${expected}`);
+  }
+  for (const slang of ['lowkey', 'sketchy', 'legit', 'busted', 'ghosted', 'salty', 'shady', 'cringe', 'vibe']) {
+    const info = vm.runInContext(`spokenForms[${JSON.stringify(slang)}]`, c);
+    assert.ok(info && info.slang && info.meaning, `Argo kaydı bulunmalı: ${slang}`);
+  }
+});
+
+test('tarayıcı eklentisi çekirdeği, Manifest V3 ve aynı-kaynak postMessage web köprüsü güvenli çalışır', () => {
+  // 1) Eklenti çekirdek ayrıştırıcıları ve URL güvenliği
+  const core = require(path.join(__dirname, '..', 'extension', 'capture-core.js'));
+  const json3Cues = core.parseYouTubeJson3({
+    events: [
+      { tStartMs: 1200, dDurationMs: 2400, segs: [{ utf8: 'We should ' }, { utf8: 'have told him.' }] },
+      { tStartMs: 4000, dDurationMs: 2000, segs: [{ utf8: '\n  ' }] },
+      { tStartMs: 5000, dDurationMs: 2200, segs: [{ utf8: 'Stay sharp.' }] }
+    ]
+  });
+  assert.equal(json3Cues.length, 2);
+  assert.equal(json3Cues[0].text, 'We should have told him.');
+  assert.equal(json3Cues[0].start, 1.2);
+
+  const xmlCues = core.parseYouTubeXml(
+    '<transcript><text start="1.5" dur="2.0">Don&#39;t &amp; panic &lt;now&gt;</text><text start="4.0" dur="1.5">All good.</text></transcript>'
+  );
+  assert.equal(xmlCues.length, 2);
+  assert.equal(xmlCues[0].text, "Don't & panic");
+
+  const pXmlCues = core.parseYouTubeXml('<timedtext><body><p t="2500" d="1800">Line one</p></body></timedtext>');
+  assert.equal(pXmlCues.length, 1);
+  assert.equal(pXmlCues[0].start, 2.5);
+
+  const panelCues = core.parseTranscriptSegments([
+    { timeText: '0:02', text: 'First line' },
+    { timeText: '0:06', text: 'Second line' },
+    { timeText: '0:11', text: 'Third line' }
+  ]);
+  assert.equal(panelCues.length, 3);
+  assert.equal(panelCues[0].end, 6);
+
+  const sliced = core.sliceAroundTime(panelCues, 6.2, 0);
+  assert.equal(sliced.length, 1);
+  assert.equal(sliced[0].text, 'Second line');
+
+  const srt = core.cuesToSrt(panelCues);
+  assert.match(srt, /1\n00:00:02,000 --> 00:00:06,000\nFirst line/);
+
+  assert.equal(core.sanitizeTargetOrigin('https://altsatir.vercel.app/foo'), 'https://altsatir.vercel.app');
+  assert.equal(core.sanitizeTargetOrigin('http://127.0.0.1:8765/'), 'http://127.0.0.1:8765');
+  assert.equal(core.sanitizeTargetOrigin('https://evil.example'), 'https://altsatir.vercel.app');
+  assert.equal(core.sanitizeTargetOrigin('javascript:alert(1)'), 'https://altsatir.vercel.app');
+
+  // 2) Manifest V3 yapı kontrolü
+  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'extension', 'manifest.json'), 'utf8'));
+  assert.equal(manifest.manifest_version, 3);
+  assert.ok(!manifest.host_permissions.includes('<all_urls>'));
+  assert.equal(manifest.content_scripts[0].js[0], 'altsatir-bridge.js');
+
+  // 3) Web köprüsü doğrulaması ve origin koruması
+  const posted = [];
+  const winListeners = {};
+  const fakeWindow = {
+    addEventListener(type, fn) { winListeners[type] = fn; },
+    postMessage(msg, targetOrigin) { posted.push({ msg, targetOrigin }); }
+  };
+  const c = withDom(app({}, {
+    location: { origin: 'https://altsatir.vercel.app', protocol: 'https:', hostname: 'altsatir.vercel.app', search: '?ext=import' },
+    window: fakeWindow
+  }));
+  // ?ext=import açılışta altsatir-web-ready bildirimini gönderir
+  assert.ok(posted.some(p => p.msg?.type === 'altsatir-web-ready' && p.targetOrigin === 'https://altsatir.vercel.app'));
+
+  // Geçersiz yükleri reddet
+  assert.equal(c.StudyTools.validateExtensionPayload(null), null);
+  assert.equal(c.StudyTools.validateExtensionPayload({ enCues: [] }), null);
+  assert.equal(c.StudyTools.validateExtensionPayload({ enCues: [{ start: -5, end: 2, text: 'bad' }] }), null);
+
+  const validPayload = {
+    title: 'YouTube Demo',
+    enCues: [
+      { start: 1, end: 3, text: 'We should have left earlier.' },
+      { start: 4, end: 6, text: 'No matter what, keep moving.' }
+    ],
+    trCues: [
+      { start: 1, end: 3, text: 'Daha erken çıkmalıydık.' },
+      { start: 4, end: 6, text: 'Ne olursa olsun ilerlemeye devam et.' }
+    ]
+  };
+
+  // Farklı veya boş origin'den gelen mesajlar yok sayılır
+  winListeners.message({
+    origin: 'https://evil.example',
+    source: c.window,
+    data: { source: 'altsatir-extension', type: 'import-subtitles', payload: validPayload }
+  });
+  winListeners.message({
+    origin: '',
+    source: c.window,
+    data: { source: 'altsatir-extension', type: 'import-subtitles', payload: validPayload }
+  });
+  assert.equal(vm.runInContext('state.english', c), null);
+
+  // Aynı origin'den gelen geçerli mesaj sahneyi açar ve ack gönderir
+  winListeners.message({
+    origin: 'https://altsatir.vercel.app',
+    source: c.window,
+    data: { source: 'altsatir-extension', type: 'import-subtitles', payload: validPayload }
+  });
+  assert.equal(vm.runInContext('fileName', c), 'YouTube Demo');
+  assert.equal(vm.runInContext('state.english.length', c), 2);
+  assert.equal(vm.runInContext('state.turkishMatches[0]', c), 'Daha erken çıkmalıydık.');
+  assert.ok(posted.some(p => p.msg?.type === 'altsatir-import-ack' && p.targetOrigin === 'https://altsatir.vercel.app'));
 });

@@ -150,6 +150,143 @@ globalThis.StudyTools = {
     if (!this.validCues(cues)) throw new Error('Metin sınırı aşıldı veya içerik geçersiz.');
     return cues;
   },
+  parseYouTubeTranscript(content) {
+    if (typeof content !== 'string') return null;
+    if (content.length > this.limits.fileBytes) throw new Error('Metin çok büyük. En fazla 2 MB destekleniyor.');
+    const lines = content.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n').map(l => l.trim());
+    const parseSec = (h, m, s) => {
+      const hh = Number(h || 0);
+      const mm = Number(m);
+      const ss = Number(s);
+      if (mm > 59 || ss > 59) return null;
+      const total = hh * 3600 + mm * 60 + ss;
+      return Number.isFinite(total) && total <= this.limits.maxTime ? total : null;
+    };
+    const soloTimeRe = /^\[?(?:(\d{1,2}):)?(\d{1,2}):(\d{2})\]?$/;
+    const inlineTimeRe = /^\[?(?:(\d{1,2}):)?(\d{1,2}):(\d{2})\]?(?:\s*[-–—|:]\s*|\s+)(.+)$/;
+
+    const entries = [];
+    let pendingTime = null;
+    let pendingLines = [];
+    const flushPending = () => {
+      if (pendingTime === null) return;
+      const text = pendingLines.join(' ').replace(/\s+/g, ' ').trim();
+      if (text) entries.push({ start: pendingTime, text });
+      pendingTime = null;
+      pendingLines = [];
+    };
+
+    let nonEmptyLines = 0;
+    let timestampLines = 0;
+    for (const line of lines) {
+      if (!line) continue;
+      nonEmptyLines++;
+      const solo = line.match(soloTimeRe);
+      if (solo) {
+        const sec = parseSec(solo[1], solo[2], solo[3]);
+        if (sec !== null) {
+          flushPending();
+          pendingTime = sec;
+          timestampLines++;
+          continue;
+        }
+      }
+      const inline = line.match(inlineTimeRe);
+      if (inline) {
+        const sec = parseSec(inline[1], inline[2], inline[3]);
+        if (sec !== null) {
+          flushPending();
+          const text = inline[4].replace(/\s+/g, ' ').trim();
+          if (text) entries.push({ start: sec, text });
+          timestampLines++;
+          continue;
+        }
+      }
+      if (pendingTime !== null) pendingLines.push(line);
+    }
+    flushPending();
+
+    if (entries.length < 2 || timestampLines < 2) return null;
+    if (timestampLines < nonEmptyLines * 0.2) return null;
+
+    entries.sort((a, b) => a.start - b.start);
+    const merged = [];
+    for (const item of entries) {
+      if (item.text.length > this.limits.cueText) throw new Error('Satırlardan biri çok uzun (en fazla 1000 karakter).');
+      const prev = merged[merged.length - 1];
+      if (prev && prev.start === item.start && prev.text.length + item.text.length + 1 <= this.limits.cueText) {
+        prev.text += ` ${item.text}`;
+      } else {
+        merged.push({ start: item.start, text: item.text });
+      }
+    }
+    if (merged.length > this.limits.cues) throw new Error('Satır sınırı aşıldı: en fazla 6000 satır.');
+
+    const cues = merged.map((item, idx) => {
+      const nextStart = merged[idx + 1]?.start;
+      const est = Math.max(2.0, Math.min(7.5, item.text.length * 0.075 + 1.1));
+      let end = item.start + est;
+      if (Number.isFinite(nextStart) && nextStart > item.start + 0.25) {
+        end = Math.min(end, nextStart);
+      }
+      end = Math.min(this.limits.maxTime, Math.max(item.start + 0.25, Number(end.toFixed(3))));
+      return { start: item.start, end, text: item.text };
+    });
+    if (!this.validCues(cues)) throw new Error('Transkript sınırı aşıldı veya zamanlar geçersiz.');
+    return cues;
+  },
+  parseBilingualPlainText(content) {
+    if (typeof content !== 'string') return null;
+    if (content.length > this.limits.fileBytes) throw new Error('Metin çok büyük. En fazla 2 MB destekleniyor.');
+    const rawLines = content.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n').map(l => l.trim()).filter(Boolean);
+    if (!rawLines.length) return null;
+    const pairs = [];
+    for (const line of rawLines) {
+      let sep = null;
+      if (line.includes('\t')) sep = '\t';
+      else if (line.includes('||')) sep = '||';
+      if (!sep) continue;
+      const parts = sep === '\t' ? line.split('\t') : line.split('||');
+      const en = (parts[0] || '').replace(/\s+/g, ' ').trim();
+      const tr = parts.slice(1).join(' ').replace(/\s+/g, ' ').trim();
+      if (en && tr) pairs.push({ en, tr });
+    }
+    if (!pairs.length || pairs.length < rawLines.length * 0.6) return null;
+    if (pairs.length > this.limits.cues) throw new Error('Satır sınırı aşıldı: en fazla 6000 satır.');
+    const enCues = pairs.map((p, i) => ({ start: i * 4, end: i * 4 + 3.5, text: p.en }));
+    const trCues = pairs.map((p, i) => ({ start: i * 4, end: i * 4 + 3.5, text: p.tr }));
+    if (!this.validCues(enCues) || !this.validCues(trCues)) throw new Error('Metin sınırı aşıldı veya içerik geçersiz.');
+    return { enCues, trCues, syntheticTime: true };
+  },
+  alignPlainTurkishToEnglish(enCues, trRawText) {
+    if (!Array.isArray(enCues) || !enCues.length || typeof trRawText !== 'string' || !trRawText.trim()) return null;
+    const rawLines = trRawText.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+    const trTexts = (rawLines.length === 1 && enCues.length > 1)
+      ? this.parsePlainText(trRawText).map(c => c.text)
+      : rawLines;
+    if (!trTexts.length) return null;
+    if (trTexts.length > this.limits.cues) throw new Error('Türkçe metin satır sınırı aşıldı (en fazla 6000 satır).');
+    const aligned = [];
+    let lastStart = 0;
+    for (let i = 0; i < trTexts.length; i++) {
+      const text = trTexts[i];
+      if (text.length > this.limits.cueText) throw new Error('Türkçe satırlardan biri çok uzun (en fazla 1000 karakter).');
+      let start;
+      let end;
+      if (trTexts.length === enCues.length) {
+        start = enCues[i].start;
+        end = enCues[i].end;
+      } else {
+        const sIdx = Math.min(enCues.length - 1, Math.floor((i * enCues.length) / trTexts.length));
+        const eIdx = Math.min(enCues.length - 1, Math.max(sIdx, Math.floor(((i + 1) * enCues.length) / trTexts.length) - 1));
+        start = Math.max(lastStart, enCues[sIdx].start);
+        end = Math.max(start + 0.25, enCues[eIdx].end);
+      }
+      lastStart = start;
+      aligned.push({ start, end, text });
+    }
+    return this.validCues(aligned) ? aligned : null;
+  },
   matchTurkishCues(enCues, trCues, offsetSeconds = 0) {
     if (!Array.isArray(enCues) || !enCues.length) return [];
     if (!Array.isArray(trCues) || !trCues.length) return enCues.map(() => null);
@@ -606,6 +743,237 @@ globalThis.StudyTools = {
     }
     return results;
   },
+  findGrammarMatches(text, existingIdioms = []) {
+    if (!text || typeof text !== 'string') return [];
+    const wordRe = /[A-Za-z]+(?:['’-][A-Za-z]+)*/g;
+    const v3Suffix = "(?:[a-z]{2,}(?:ed|en)|been|done|gone|seen|told|said|made|taken|given|known|found|left|kept|felt|heard|held|sent|spent|built|bought|brought|caught|taught|thought|fought|lost|won|paid|sold|read|put|cut|hit|let|set|shut|run|come|become|begun|broken|chosen|driven|eaten|fallen|flown|forgotten|forgiven|frozen|grown|hidden|ridden|risen|shaken|shown|spoken|stolen|sworn|thrown|woken|worn|written|had|got|gotten|shot|killed|fired|arrested|fixed|checked|changed|cleaned|repaired|tested|followed|watched)";
+    const rules = [
+      {
+        id: 'past-modal-should',
+        title: 'Past Modal (should have + V3)',
+        meaning: 'yapmalıydı / yapmamalıydı (geçmişte gerçekleşmemiş eylem veya pişmanlık)',
+        regex: new RegExp(`\\b(?:should(?:n['’]t|\\s+not)?\\s+have|should['’]ve)\\s+(?:been\\s+)?${v3Suffix}\\b`, 'gi')
+      },
+      {
+        id: 'past-modal-could',
+        title: 'Past Modal (could have + V3)',
+        meaning: 'yapabilirdi / yapmış olamaz (geçmiş olasılık veya kaçırılan fırsat)',
+        regex: new RegExp(`\\b(?:could(?:n['’]t|\\s+not)?\\s+have|could['’]ve)\\s+(?:been\\s+)?${v3Suffix}\\b`, 'gi')
+      },
+      {
+        id: 'past-modal-would',
+        title: 'Past Modal (would have + V3)',
+        meaning: 'yapardı / yapmazdı (geçmişte gerçekleşmemiş koşul sonucu)',
+        regex: new RegExp(`\\b(?:would(?:n['’]t|\\s+not)?\\s+have|would['’]ve)\\s+(?:been\\s+)?${v3Suffix}\\b`, 'gi')
+      },
+      {
+        id: 'past-modal-must',
+        title: 'Past Modal (must have + V3)',
+        meaning: 'yapmış olmalı (geçmişe dair güçlü çıkarım)',
+        regex: new RegExp(`\\b(?:must(?:\\s+not)?\\s+have|must['’]ve)\\s+(?:been\\s+)?${v3Suffix}\\b`, 'gi')
+      },
+      {
+        id: 'past-modal-might',
+        title: 'Past Modal (might/may have + V3)',
+        meaning: 'yapmış olabilir (geçmişe dair ihtimal)',
+        regex: new RegExp(`\\b(?:might|may)(?:\\s+not)?\\s+have\\s+(?:been\\s+)?${v3Suffix}\\b`, 'gi')
+      },
+      {
+        id: 'be-get-used-to-ing',
+        title: 'be / get used to + V-ing',
+        meaning: 'bir şeye alışkın olmak / alışmak ("to" edat olduğu için fiil -ing alır)',
+        regex: /\b(?:am|is|are|was|were|be|been|being|get|gets|got|getting|['’]m|['’]re|['’]s)\s+(?:not\s+)?used\s+to\s+[a-z]{3,}ing\b/gi,
+        overrideShorterIdiom: true
+      },
+      {
+        id: 'second-conditional-were',
+        title: '2. Tip Koşul (If ... were)',
+        meaning: 'şimdiki zamanda hayali durum ("yerinde olsam / öyle olsaydı...")',
+        regex: /\bif\s+(?:i|he|she|it)\s+were(?:\s+you|\s+not|\s+[a-z]+)?\b/gi
+      },
+      {
+        id: 'third-conditional',
+        title: '3. Tip Koşul (If ... had + V3)',
+        meaning: 'geçmişin tersini varsayma ("yapmış olsaydı / bilseydim...")',
+        regex: new RegExp(`\\b(?:if\\s+(?:i|you|we|they|he|she|it)\\s+(?:had(?:n['’]t|\\s+not)?|['’]d(?:\\s+not)?)\\s+${v3Suffix}|had\\s+(?:i|you|we|they|he|she)\\s+(?:not\\s+)?(?:known|seen|been|told|stayed|left|heard))\\b`, 'gi')
+      },
+      {
+        id: 'wish-clause',
+        title: 'Keşke Kalıbı (Wish Clause)',
+        meaning: 'şimdiki veya geçmiş gerçeğin tersini dileme ("keşke bilseydim / olsaydı")',
+        regex: /\bwish(?:ed|es)?\s+(?:i|you|we|they|he|she|it)\s+(?:were|had(?:n['’]t)?|could(?:n['’]t)?|would(?:n['’]t)?|knew|didn['’]t)\b/gi
+      },
+      {
+        id: 'perfect-continuous',
+        title: 'Perfect Continuous (have/has/had been + V-ing)',
+        meaning: 'geçmişte başlayıp süregelen eylem ("...dır yapıyor / yapmaktaydı")',
+        regex: /\b(?:(?:have|has|had)(?:n['’]t|\s+not)?|(?:i|you|we|they)['’]ve|(?:he|she|it)['’]s|(?:i|you|we|they|he|she)['’]d)\s+been\s+[a-z]{3,}ing\b/gi
+      },
+      {
+        id: 'passive-continuous',
+        title: 'Edilgen Süreç (be + being + V3)',
+        meaning: 'o sırada bir işin yapılıyor / yapılıyordu olması ("izleniyor / takip ediliyordu")',
+        regex: new RegExp(`\\b(?:am|is|are|was|were)(?:n['’]t|\\s+not)?\\s+being\\s+${v3Suffix}\\b`, 'gi')
+      },
+      {
+        id: 'causative-have-get',
+        title: 'Ettirgen Yapı (have/get + nesne + V3)',
+        meaning: 'bir işi başkasına yaptırmak veya bir durumun başına gelmesi',
+        regex: /\b(?:get|gets|got|getting|have|has|had)\s+(?:it|this|that|them|him|her|me|us|my\s+[a-z]+|your\s+[a-z]+|the\s+[a-z]+)\s+(?:fixed|done|checked|changed|cleaned|repaired|tested|fired|arrested|killed|built|cut|painted|delivered|removed|replaced|stolen)\b/gi
+      },
+      {
+        id: 'its-time-past',
+        title: "It's (about/high) time + Past",
+        meaning: 'vakti çoktan geldi (geçmiş zaman fiiliyle şimdiki zaman vurgusu)',
+        regex: /\bit(?:['’]s|\s+is)\s+(?:(?:high|about)\s+)?time\s+(?:i|you|we|they|he|she)\s+(?:left|went|told|stopped|started|moved|had|got|did|knew|[a-z]{3,}ed)\b/gi
+      },
+      {
+        id: 'by-the-time',
+        title: 'Zaman Bağlacı (by the time)',
+        meaning: '"... olana kadar / olduğunda çoktan"',
+        regex: /\bby\s+the\s+time\b/gi
+      },
+      {
+        id: 'as-if-though',
+        title: 'Varsayım Bağlacı (as if / as though)',
+        meaning: '"sanki / -mış gibi"',
+        regex: /\bas\s+(?:if|though)\b/gi
+      },
+      {
+        id: 'no-matter',
+        title: 'Taviz Kalıbı (no matter + ...)',
+        meaning: '"ne / nasıl / kim / nerede olursa olsun"',
+        regex: /\bno\s+matter\s+(?:what|how|where|who|when|which)\b/gi
+      }
+    ];
+
+    const idioms = Array.isArray(existingIdioms) ? existingIdioms : [];
+    const results = [];
+    for (const rule of rules) {
+      rule.regex.lastIndex = 0;
+      let match;
+      while ((match = rule.regex.exec(text)) !== null) {
+        const start = match.index;
+        const end = start + match[0].length;
+        const spanText = text.slice(start, end);
+        const words = [...spanText.matchAll(wordRe)];
+        if (!words.length) continue;
+        const firstWordStart = start + words[0].index;
+        const lastWord = words[words.length - 1];
+        const lastWordStart = start + lastWord.index;
+        const lastWordEnd = lastWordStart + lastWord[0].length;
+
+        const overlapsIdiom = idioms.some(it =>
+          firstWordStart < it.end && lastWordEnd > it.startOffset &&
+          (!rule.overrideShorterIdiom || (lastWordEnd - firstWordStart) <= (it.end - it.startOffset))
+        );
+        if (overlapsIdiom) continue;
+        if (results.some(r => firstWordStart < r.end && lastWordEnd > r.startOffset)) continue;
+
+        results.push({
+          startOffset: firstWordStart,
+          endOffset: lastWordStart,
+          end: lastWordEnd,
+          canonical: rule.title,
+          title: rule.title,
+          meaning: rule.meaning,
+          category: 'grammar'
+        });
+      }
+    }
+    return results.sort((a, b) => a.startOffset - b.startOffset);
+  },
+  buildQuizDeck(scopedEntries, allEntries = [], randomFn = Math.random) {
+    if (!Array.isArray(scopedEntries) || !scopedEntries.length) return [];
+    const ordered = [
+      ...scopedEntries.filter(e => this.isDue(e)),
+      ...scopedEntries.filter(e => !this.isDue(e))
+    ];
+    const normMeaning = m => String(m || '').trim().toLowerCase();
+    const distractorPool = [];
+    const seenPool = new Set();
+    const pushMeaning = raw => {
+      const m = String(raw || '').trim();
+      const key = normMeaning(m);
+      if (!key || seenPool.has(key)) return;
+      seenPool.add(key);
+      distractorPool.push(m);
+    };
+
+    for (const entry of [...scopedEntries, ...(Array.isArray(allEntries) ? allEntries : [])]) {
+      pushMeaning(entry?.meaning);
+    }
+    for (const item of globalThis.SUBTITLE_IDIOMS || []) {
+      if (distractorPool.length >= 120) break;
+      pushMeaning(item?.[1]);
+    }
+    if (globalThis.CORE_DICTIONARY instanceof Map) {
+      for (const val of globalThis.CORE_DICTIONARY.values()) {
+        if (distractorPool.length >= 260) break;
+        pushMeaning(val?.meaning);
+      }
+    }
+
+    const shuffle = arr => {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(randomFn() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    };
+
+    return ordered.map(entry => {
+      const targetKey = normMeaning(entry.meaning);
+      const candidates = distractorPool.filter(m => normMeaning(m) !== targetKey);
+      const picked = shuffle(candidates).slice(0, 3);
+      while (picked.length < 3) {
+        const fallback = ['beklemek / durmak', 'çözmek / anlamak', 'ayrılmak / gitmek', 'kabul etmek'][picked.length];
+        if (normMeaning(fallback) !== targetKey && !picked.includes(fallback)) picked.push(fallback);
+        else picked.push(`diğer anlam ${picked.length + 1}`);
+      }
+      const options = shuffle([entry.meaning, ...picked]);
+      return {
+        entry,
+        options,
+        correctIndex: options.indexOf(entry.meaning)
+      };
+    });
+  },
+  validateExtensionPayload(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const normalizeCueList = list => {
+      if (!Array.isArray(list) || !list.length || list.length > this.limits.cues) return null;
+      const cleaned = [];
+      for (const item of list) {
+        if (!item || typeof item.text !== 'string') return null;
+        const text = item.text.replace(/\s+/g, ' ').trim();
+        const start = Number(item.start);
+        let end = Number(item.end);
+        if (!text || text.length > this.limits.cueText || !Number.isFinite(start) || start < 0) return null;
+        if (!Number.isFinite(end) || end <= start) end = start + 2.5;
+        if (end > this.limits.maxTime) return null;
+        cleaned.push({ start: Number(start.toFixed(3)), end: Number(end.toFixed(3)), text });
+      }
+      cleaned.sort((a, b) => a.start - b.start);
+      return this.validCues(cleaned) ? cleaned : null;
+    };
+
+    const enCues = normalizeCueList(raw.enCues);
+    if (!enCues) return null;
+    let trCues = null;
+    if (Array.isArray(raw.trCues) && raw.trCues.length) {
+      trCues = normalizeCueList(raw.trCues);
+    }
+    const rawTitle = typeof raw.title === 'string' ? raw.title.replace(/\s+/g, ' ').trim() : '';
+    const title = (rawTitle || 'Tarayıcıdan Aktarılan Sahne').slice(0, 200);
+    return {
+      title,
+      enCues,
+      trCues,
+      syntheticTime: Boolean(raw.syntheticTime)
+    };
+  },
   analyzeEpisode(cues, findMatchesFn) {
     const steps = this.analyzeEpisodeSteps(cues, findMatchesFn);
     let result;
@@ -620,6 +988,7 @@ globalThis.StudyTools = {
       durationSeconds: 0,
       wordsPerMinute: 0,
       expressions: [],
+      grammarPatterns: [],
       topWords: [],
       cefrCounts: { A1: 0, A2: 0, B1: 0, B2: 0, C1: 0 },
       cefrTotal: 0,
@@ -632,6 +1001,7 @@ globalThis.StudyTools = {
     const allTokens = new Set();
     const wordCounts = new Map();
     const expressionMap = new Map();
+    const grammarMap = new Map();
     const spokenForms = globalThis.SPOKEN_FORMS || {};
     const lookupCache = new Map();
     const seenLemmas = new Map();
@@ -713,25 +1083,43 @@ globalThis.StudyTools = {
         }
       }
 
-      if (typeof findMatchesFn === 'function') {
-        const matches = findMatchesFn(text, index) || [];
-        for (const m of matches) {
-          const rawPhrase = text.slice(m.startOffset, m.end);
-          const key = (m.canonical || rawPhrase).toLowerCase().replace(/’/g, "'");
-          const existing = expressionMap.get(key);
-          if (existing) {
-            existing.count++;
-            if (existing.indices.at(-1) !== index) existing.indices.push(index);
-          } else {
-            expressionMap.set(key, {
-              phrase: rawPhrase,
-              meaning: m.meaning,
-              category: m.category || 'idiom',
-              count: 1,
-              firstIndex: index,
-              indices: [index]
-            });
-          }
+      const idiomMatches = typeof findMatchesFn === 'function' ? (findMatchesFn(text, index) || []) : [];
+      for (const m of idiomMatches) {
+        const rawPhrase = text.slice(m.startOffset, m.end);
+        const key = (m.canonical || rawPhrase).toLowerCase().replace(/’/g, "'");
+        const existing = expressionMap.get(key);
+        if (existing) {
+          existing.count++;
+          if (existing.indices.at(-1) !== index) existing.indices.push(index);
+        } else {
+          expressionMap.set(key, {
+            phrase: rawPhrase,
+            meaning: m.meaning,
+            category: m.category || 'idiom',
+            count: 1,
+            firstIndex: index,
+            indices: [index]
+          });
+        }
+      }
+      const gMatches = Array.isArray(cue.grammar) ? cue.grammar : this.findGrammarMatches(text, idiomMatches);
+      for (const g of gMatches) {
+        const rawPhrase = text.slice(g.startOffset, g.end);
+        const key = (g.title || g.canonical || rawPhrase).toLowerCase();
+        const existing = grammarMap.get(key);
+        if (existing) {
+          existing.count++;
+          if (existing.indices.at(-1) !== index) existing.indices.push(index);
+        } else {
+          grammarMap.set(key, {
+            phrase: rawPhrase,
+            title: g.title || g.canonical,
+            meaning: g.meaning,
+            category: 'grammar',
+            count: 1,
+            firstIndex: index,
+            indices: [index]
+          });
         }
       }
       if (index % 100 === 99) yield;
@@ -740,6 +1128,7 @@ globalThis.StudyTools = {
     const durationSeconds = Math.max(0, cues[cues.length - 1].end - cues[0].start);
     const wordsPerMinute = durationSeconds >= 10 ? Math.round((wordCount / durationSeconds) * 60) : 0;
     const expressions = [...expressionMap.values()].sort((a, b) => b.count - a.count || a.firstIndex - b.firstIndex);
+    const grammarPatterns = [...grammarMap.values()].sort((a, b) => b.count - a.count || a.firstIndex - b.firstIndex);
     const topWords = [...wordCounts.values()]
       .filter(entry => entry.count >= 2)
       .sort((a, b) => b.count - a.count || a.firstIndex - b.firstIndex)
@@ -757,6 +1146,7 @@ globalThis.StudyTools = {
       durationSeconds,
       wordsPerMinute,
       expressions,
+      grammarPatterns,
       topWords,
       cefrCounts,
       cefrTotal,

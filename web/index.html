@@ -234,12 +234,20 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
               <input id="paste-title" type="text" maxlength="120" placeholder="Örn. Kahve molası" autocomplete="off" />
             </label>
             <label class="paste-body-label">
-              <span>İngilizce metin veya SRT/VTT/ASS içeriği</span>
-              <textarea id="paste-input" rows="7" placeholder="Metnini veya altyazı içeriğini buraya yapıştır..."></textarea>
+              <span>İngilizce metin, YouTube transkripti veya SRT/VTT/ASS</span>
+              <textarea id="paste-input" rows="7" placeholder="Metni, YouTube zamanlı transkriptini (0:12 ...), SRT/VTT içeriğini veya &quot;İngilizce || Türkçe&quot; satırlarını yapıştır..."></textarea>
             </label>
+            <details class="optional-upload" id="paste-tr-details">
+              <summary>Türkçe çeviri veya transkript ekle <span>İsteğe bağlı</span></summary>
+              <p class="optional-help">Karşılıklı Türkçe metni, YouTube Türkçe transkriptini veya Türkçe SRT/VTT içeriğini yapıştırarak çevrimdışı çalışabilirsin.</p>
+              <label class="paste-body-label">
+                <span class="visually-hidden">Türkçe metin veya altyazı içeriği</span>
+                <textarea id="paste-tr-input" rows="5" placeholder="Türkçe satırları veya Türkçe altyazı/transkript içeriğini buraya yapıştır..."></textarea>
+              </label>
+            </details>
           </div>
           <div class="upload-actions">
-            <span id="paste-message" role="status">Düz metin veya altyazı kullanabilirsin.</span>
+            <span id="paste-message" role="status">Düz metin, YouTube transkripti, SRT/VTT veya EN || TR kullanabilirsin.</span>
             <button class="primary-button" id="paste-start" type="button">Çalışmaya başla →</button>
           </div>
         </div>
@@ -560,6 +568,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
       <button class="drawer-tab" id="vocab-tab-cards" type="button" role="tab" aria-selected="false" aria-controls="flashcard-view" tabindex="-1">Kartlar <span class="badge" id="due-count">0</span></button>
       <button class="drawer-tab" id="vocab-tab-cloze" type="button" role="tab" aria-selected="false" aria-controls="cloze-view" tabindex="-1">Boşluk</button>
       <button class="drawer-tab" id="vocab-tab-dictation" type="button" role="tab" aria-selected="false" aria-controls="dictation-view" tabindex="-1">Dinle ve Yaz</button>
+      <button class="drawer-tab" id="vocab-tab-quiz" type="button" role="tab" aria-selected="false" aria-controls="quiz-view" tabindex="-1">Test</button>
     </div>
 
     <div class="drawer-body">
@@ -600,6 +609,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
       <section id="flashcard-view" class="practice-view hidden" role="tabpanel" aria-labelledby="vocab-tab-cards"></section>
       <section id="cloze-view" class="practice-view hidden" role="tabpanel" aria-labelledby="vocab-tab-cloze"></section>
       <section id="dictation-view" class="practice-view hidden" role="tabpanel" aria-labelledby="vocab-tab-dictation"></section>
+      <section id="quiz-view" class="practice-view hidden" role="tabpanel" aria-labelledby="vocab-tab-quiz"></section>
     </div>
   </aside>
 
@@ -625,6 +635,10 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
       <section class="insights-section">
         <h3>Tespit Edilen Deyimler, Fiil Kalıpları ve Konuşma Dili</h3>
         <div id="insights-expressions"></div>
+      </section>
+      <section class="insights-section hidden" id="insights-grammar-section">
+        <h3>Yakalanan Dilbilgisi Yapıları</h3>
+        <div id="insights-grammar"></div>
       </section>
       <section class="insights-section">
         <h3>Bölümde En Sık Geçen Kelimeler</h3>

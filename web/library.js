@@ -875,6 +875,121 @@ function renderDictationView() {
   input.focus?.();
 }
 
+function buildQuizDeckView() {
+  const scoped = getScopedVocabulary();
+  quizDeck = StudyTools.buildQuizDeck ? StudyTools.buildQuizDeck(scoped, vocabulary) : [];
+  quizIndex = 0;
+  quizScore = 0;
+  quizAnswered = false;
+  quizSelectedOption = -1;
+  renderQuizView();
+}
+
+function answerCurrentQuiz(optionIndex) {
+  if (quizAnswered || quizIndex >= quizDeck.length) return;
+  const q = quizDeck[quizIndex];
+  if (optionIndex < 0 || optionIndex >= q.options.length) return;
+  quizAnswered = true;
+  quizSelectedOption = optionIndex;
+  const correct = optionIndex === q.correctIndex;
+  if (correct) quizScore++;
+  const idx = vocabulary.indexOf(q.entry);
+  if (idx >= 0) {
+    const updated = StudyTools.reviewVocabularyItem(q.entry, correct ? 'good' : 'again');
+    vocabulary[idx] = updated;
+    q.entry = updated;
+    persistVocabulary();
+    updateVocabBadges();
+  }
+  renderQuizView();
+}
+
+function renderQuizView() {
+  const container = $('quiz-view');
+  if (!container) return;
+  const scopeBar = buildPracticeScopeBar(buildQuizDeckView);
+  if (!quizDeck.length) {
+    const empty = el('div', 'practice-empty');
+    const msg = vocabulary.length && vocabSourceFilter
+      ? 'Seçili bölümde henüz kayıtlı kelime yok. Kapsamı tüm bölümlere alabilirsin.'
+      : 'Hızlı 4 şıklı test için önce en az bir kelime kaydet.';
+    empty.append(character('empty'), el('p', 'vocabulary-empty', msg));
+    container.replaceChildren(...(scopeBar ? [scopeBar, empty] : [empty]));
+    return;
+  }
+  if (quizIndex >= quizDeck.length) {
+    const done = el('div', 'quiz-card');
+    const pct = Math.round((quizScore / quizDeck.length) * 100);
+    done.append(
+      character('happy'),
+      el('h3', 'flashcard-term', 'Test tamamlandı!'),
+      el('p', 'flashcard-context', `${quizDeck.length} soruda ${quizScore} doğru (%${pct}).`)
+    );
+    const restart = el('button', 'primary-button', 'Yeniden çöz');
+    restart.type = 'button';
+    restart.addEventListener('click', buildQuizDeckView);
+    done.append(restart);
+    container.replaceChildren(...(scopeBar ? [scopeBar, done] : [done]));
+    return;
+  }
+
+  const q = quizDeck[quizIndex];
+  const progress = el('div', 'practice-progress');
+  progress.append(
+    el('span', '', `Soru ${quizIndex + 1} / ${quizDeck.length}`),
+    el('span', '', `Doğru: ${quizScore}`)
+  );
+
+  const card = el('div', 'quiz-card');
+  card.append(el('p', 'flashcard-term', q.entry.term));
+
+  const audioRow = el('div', 'vocab-entry-controls');
+  const listenBtn = el('button', '', '▶ Kelime');
+  listenBtn.type = 'button';
+  listenBtn.addEventListener('click', () => speakText(q.entry.term, listenBtn));
+  const sentenceBtn = el('button', '', '▶ Cümle');
+  sentenceBtn.type = 'button';
+  sentenceBtn.addEventListener('click', () => speakText(q.entry.sentence, sentenceBtn));
+  audioRow.append(listenBtn, sentenceBtn);
+  card.append(audioRow);
+
+  card.append(buildHighlightedSentence('p', 'flashcard-context', q.entry.sentence, q.entry.term));
+
+  const optionsGrid = el('div', 'quiz-options');
+  q.options.forEach((optText, optIdx) => {
+    let cls = 'quiz-option';
+    if (quizAnswered) {
+      if (optIdx === q.correctIndex) cls += ' is-correct';
+      else if (optIdx === quizSelectedOption) cls += ' is-wrong';
+    }
+    const btn = el('button', cls);
+    btn.type = 'button';
+    btn.disabled = quizAnswered;
+    btn.append(el('span', 'quiz-key', String(optIdx + 1)), makeText(optText));
+    btn.addEventListener('click', () => answerCurrentQuiz(optIdx));
+    optionsGrid.append(btn);
+  });
+  card.append(optionsGrid);
+
+  if (quizAnswered) {
+    const isOk = quizSelectedOption === q.correctIndex;
+    const fb = el('p', `cloze-feedback ${isOk ? 'is-ok' : 'is-miss'}`, isOk
+      ? '✓ Doğru!'
+      : `Doğru anlam: ${q.options[q.correctIndex]}`);
+    const nextBtn = el('button', 'primary-button', quizIndex + 1 < quizDeck.length ? 'Sonraki soru →' : 'Sonucu gör →');
+    nextBtn.type = 'button';
+    nextBtn.addEventListener('click', () => {
+      quizIndex++;
+      quizAnswered = false;
+      quizSelectedOption = -1;
+      renderQuizView();
+    });
+    card.append(fb, nextBtn);
+  }
+
+  container.replaceChildren(...(scopeBar ? [scopeBar, progress, card] : [progress, card]));
+}
+
 function downloadTextFile(filename, content, mimeType) {
   const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
@@ -1190,6 +1305,32 @@ function renderInsightsDrawer() {
     expList.replaceChildren(...nodes);
   }
 
+  const grammarSec = $('insights-grammar-section');
+  const grammarList = $('insights-grammar');
+  const gItems = episodeAnalysis.grammarPatterns || [];
+  if (grammarSec && grammarList) {
+    grammarSec.classList.toggle('hidden', !gItems.length);
+    if (gItems.length) {
+      grammarList.replaceChildren(...gItems.map(g => {
+        const item = el('div', 'insight-item');
+        const main = el('div', 'insight-item-main');
+        const titleRow = el('div', 'insight-title-row');
+        titleRow.append(el('strong', '', `${g.phrase} (${g.count}×)`), el('span', 'badge is-grammar', g.title));
+        main.append(titleRow, el('p', '', g.meaning));
+        const actions = el('div', 'insight-item-actions');
+        const jumpLabel = state.syntheticTime ? `#${g.firstIndex + 1}` : fmt(state.english[g.firstIndex]?.start || 0);
+        const goBtn = el('button', '', `${jumpLabel} ↗`);
+        goBtn.type = 'button';
+        goBtn.addEventListener('click', () => { closeDrawers(); selectLine(g.firstIndex, true); });
+        actions.append(goBtn);
+        item.append(main, actions);
+        return item;
+      }));
+    } else {
+      grammarList.replaceChildren();
+    }
+  }
+
   const wordGrid = $('insights-words');
   const visibleTopWords = episodeAnalysis.topWords.filter(item => !knownWords.has(item.word));
   hiddenInEpisode += episodeAnalysis.topWords.length - visibleTopWords.length;
@@ -1295,24 +1436,29 @@ function switchVocabTab(tab) {
   $('vocab-tab-cards').classList.toggle('is-active', tab === 'cards');
   $('vocab-tab-cloze').classList.toggle('is-active', tab === 'cloze');
   $('vocab-tab-dictation').classList.toggle('is-active', tab === 'dictation');
+  $('vocab-tab-quiz')?.classList.toggle('is-active', tab === 'quiz');
   $('vocab-tab-list').setAttribute('aria-selected', String(tab === 'list'));
   $('vocab-tab-cards').setAttribute('aria-selected', String(tab === 'cards'));
   $('vocab-tab-cloze').setAttribute('aria-selected', String(tab === 'cloze'));
   $('vocab-tab-dictation').setAttribute('aria-selected', String(tab === 'dictation'));
+  $('vocab-tab-quiz')?.setAttribute('aria-selected', String(tab === 'quiz'));
   $('vocab-tab-list').tabIndex = tab === 'list' ? 0 : -1;
   $('vocab-tab-cards').tabIndex = tab === 'cards' ? 0 : -1;
   $('vocab-tab-cloze').tabIndex = tab === 'cloze' ? 0 : -1;
   $('vocab-tab-dictation').tabIndex = tab === 'dictation' ? 0 : -1;
+  if ($('vocab-tab-quiz')) $('vocab-tab-quiz').tabIndex = tab === 'quiz' ? 0 : -1;
 
   $('vocab-list-view').classList.toggle('hidden', tab !== 'list');
   $('flashcard-view').classList.toggle('hidden', tab !== 'cards');
   $('cloze-view').classList.toggle('hidden', tab !== 'cloze');
   $('dictation-view').classList.toggle('hidden', tab !== 'dictation');
+  $('quiz-view')?.classList.toggle('hidden', tab !== 'quiz');
 
   if (tab === 'list') renderVocabulary();
   if (tab === 'cards') buildFlashcardDeck();
   if (tab === 'cloze') buildClozeDeck();
   if (tab === 'dictation') buildDictationDeck();
+  if (tab === 'quiz') buildQuizDeckView();
 }
 
 function applyReadingSettings() {

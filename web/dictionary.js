@@ -1124,7 +1124,36 @@ globalThis.CORE_DICTIONARY_RAW = {
     'hydrogen:hidrojen', 'hygiene:hijyen', 'hymn:ilahi', 'hype:abartılı tanıtım',
     'hyphen:kısa çizgi', 'hypnosis:hipnoz', 'hypothesis:hipotez, varsayım', 'hysteria:histeri',
     'lately:son zamanlarda', 'shortly:kısa süre içinde, birazdan', 'nearly:neredeyse', 'highly:oldukça, son derece',
-    'closely:yakından, dikkatle', 'deeply:derinden', 'freely:özgürce', 'fairly:oldukça, adilce', 'wed:evlenmek'
+    'closely:yakından, dikkatle', 'deeply:derinden', 'freely:özgürce', 'fairly:oldukça, adilce', 'wed:evlenmek',
+    // TV, Medical, Legal & Everyday Drama (B1)
+    'ambulance:ambulans', 'arrest:tutuklamak, tutuklama', 'attorney:avukat, vekil', 'bandage:bandaj, sargı',
+    'bleed:kanamak', 'bruise:morluk, çürük', 'cellmate:hücre arkadaşı', 'clinic:klinik',
+    'coma:koma', 'confession:itiraf', 'corridor:koridor', 'courtroom:mahkeme salonu',
+    'crash:çarpışma, kaza', 'crime:suç', 'criminal:suçlu', 'crisis:kriz, bunalım',
+    'cure:tedavi, çare', 'deadline:son teslim tarihi', 'diagnosis:teşhis, tanı', 'disease:hastalık',
+    'dizzy:başı dönen', 'dose:doz', 'emergency:acil durum', 'escape:kaçmak, firar',
+    'examine:muayene etmek, incelemek', 'fever:ateş (hastalık)', 'fingerprint:parmak izi', 'flashback:geriye dönüş sahnesi',
+    'flu:grip', 'guilty:suçlu, vicdan azabı duyan', 'handcuffs:kelepçe', 'heal:iyileşmek',
+    'heartbeat:kalp atışı', 'illegal:yasa dışı', 'infection:enfeksiyon', 'inject:enjekte etmek',
+    'inmate:mahkûm, tutuklu', 'inspect:incelemek, denetlemek', 'insurance:sigorta', 'investigate:soruşturmak, araştırmak',
+    'investigation:soruşturma', 'jail:hapishane, nezarethane', 'judge:hâkim, yargılamak', 'jury:jüri',
+    'justice:adalet', 'kidnap:kaçırmak (insan)', 'lab:laboratuvar', 'lawsuit:dava',
+    'lawyer:avukat', 'license:ehliyet, ruhsat', 'lockdown:kapanma, karantina kilidi', 'medical:tıbbi',
+    'medicine:ilaç, tıp', 'morgue:morg', 'motive:güdü, sebep', 'murder:cinayet',
+    'nurse:hemşire', 'operate:ameliyat etmek, işletmek', 'operation:ameliyat, operasyon', 'overdose:aşırı doz',
+    'painkiller:ağrı kesici', 'panic:panik', 'patient:hasta, sabırlı', 'patrol:devriye',
+    'penalty:ceza', 'pharmacy:eczane', 'pill:hap', 'poison:zehir',
+    'prescription:reçete', 'prison:cezaevi, hapishane', 'proof:kanıt, ispat', 'pulse:nabız',
+    'punish:cezalandırmak', 'recover:iyileşmek, toparlanmak', 'rescue:kurtarmak', 'revenge:intikam',
+    'robbery:soygun', 'scar:yara izi', 'sentence:hapis cezası, cümle', 'sheriff:şerif',
+    'shift:vardiya', 'siren:siren', 'sniper:keskin nişancı', 'squad:ekip, tim',
+    'stab:bıçaklamak', 'statement:ifade, beyan', 'stitch:dikiş', 'suspect:şüpheli, şüphelenmek',
+    'swallow:yutmak', 'symptom:belirti, semptom', 'target:hedef', 'testify:tanıklık etmek',
+    'theft:hırsızlık', 'therapy:terapi', 'threat:tehdit', 'threaten:tehdit etmek',
+    'trace:iz sürmek, iz', 'trap:tuzak', 'treat:tedavi etmek, davranmak', 'treatment:tedavi',
+    'trial:duruşma, yargılama', 'trigger:tetik, tetiklemek', 'undercover:gizli görevde', 'urgent:acil',
+    'vaccine:aşı', 'victim:kurban, mağdur', 'virus:virüs', 'ward:hastane koğuşu',
+    'weapon:silah', 'witness:tanık, şahit olmak', 'wound:yara, yaralamak', 'x-ray:röntgen'
   ].join('|'),
 
   B2: [
@@ -1630,7 +1659,28 @@ globalThis.CORE_DICTIONARY_RAW = {
     'husbandry:tarım, tutumluluk', 'hussy:edepsiz', 'hutch:kafes, dolap', 'hydra:çok başlı canavar',
     'hydraulic:hidrolik', 'hyena:sırtlan', 'hymen:zar', 'hyperbole:abartı',
     'hypertension:yüksek tansiyon', 'hypochondriac:hastalık hastası', 'hypocrisy:ikiyüzlülük', 'hypocrite:ikiyüzlü',
-    'hypothermia:hipotermi', 'hypothetical:varsayımsal', 'hysterical:histerik, çok komik'
+    'hypothermia:hipotermi', 'hypothetical:varsayımsal', 'hysterical:histerik, çok komik',
+    // Medical, Legal, Crime & Drama Terms (B2)
+    'autopsy:otopsi', 'bail:kefalet', 'ballistics:balistik', 'biopsy:biyopsi',
+    'blackmail:şantaj', 'blackout:elektrik kesintisi, baygınlık', 'bribe:rüşvet, rüşvet vermek', 'burglary:hırsızlık, haneye tecavüz',
+    'cartel:kartel', 'cliffhanger:merak uyandıran bölüm sonu', 'concussion:beyin sarsıntısı', 'contagious:bulaşıcı',
+    'contraband:kaçak mal', 'convict:mahkûm etmek, hükümlü', 'coroner:adli tabip', 'coverup:örtbas etme',
+    'custody:gözaltı, velayet', 'defendant:sanık, davalı', 'defibrillator:kalp elektroşok cihazı', 'detain:gözaltına almak, alıkoymak',
+    'dosage:dozaj', 'embezzle:zimmetine para geçirmek', 'extortion:haraç, şantajla zorlama', 'felony:ağır suç',
+    'forensic:adli tıp, adli', 'forgery:sahtecilik', 'fracture:kırık (kemik)', 'fugitive:kaçak, firari',
+    'getaway:kaçış, kaçış aracı', 'heist:büyük soygun', 'hemorrhage:şiddetli kanama', 'homicide:cinayet masası, adam öldürme',
+    'informant:muhbir, bilgi sızdıran', 'intensive:yoğun (bakım)', 'interrogate:sorgulamak', 'interrogation:sorgu',
+    'intravenous:damar içi (serum)', 'jurisdiction:yetki alanı, yargı yetkisi', 'larceny:hırsızlık suçu', 'manslaughter:kasıtsız adam öldürme',
+    'misdemeanor:kabahat, hafif suç', 'narcotics:narkotik, uyuşturucu', 'negligence:ihmal, özensizlik', 'outbreak:salgın',
+    'paramedic:acil tıp teknisyeni', 'parole:şartlı tahliye', 'pathologist:patolog', 'plaintiff:davacı',
+    'plea:savunma, suç kabul pazarlığı', 'precinct:karakol, polis bölgesi', 'probation:denetimli serbestlik', 'prosecutor:savcı',
+    'quarantine:karantina', 'ransom:fidye', 'relapse:hastalığın nüksetmesi', 'remission:hastalığın gerilemesi',
+    'retaliate:misilleme yapmak', 'sabotage:sabotaj, baltalamak', 'sedative:sakinleştirici ilaç', 'seizure:nöbet, el koyma',
+    'smuggle:kaçakçılık yapmak', 'snitch:ispiyoncu, ispiyonlamak', 'stabilize:durumunu sabitlemek', 'stakeout:gözetleme, pusu',
+    'stash:zula, gizli saklamak', 'stethoscope:stetoskop', 'surgeon:cerrah', 'surveillance:gözetim, izleme',
+    'syringe:şırınga', 'testimony:tanık ifadesi', 'toxic:zehirli, yıpratıcı', 'trafficking:kaçakçılık, yasa dışı ticaret',
+    'transplant:organ nakli', 'trauma:travma', 'treason:vatana ihanet', 'triage:acil öncelik sıralaması',
+    'verdict:mahkeme kararı, hüküm', 'vitals:yaşam bulguları', 'warrant:arama/tutuklama emri', 'wiretap:telefon dinleme'
   ].join('|'),
 
   C1: [
@@ -2221,7 +2271,18 @@ globalThis.CORE_DICTIONARY_RAW = {
     'dweller:sakin, oturan', 'dwelling:konut, mesken', 'dyad:ikili', 'dyed-in-the-wool:kemikleşmiş, koyu',
     'dyestuff:boya maddesi', 'dynamics:dinamikler', 'dynamism:dinamizm', 'dynamite:dinamit',
     'dynamo:dinamo, enerjik kişi', 'dynastic:hanedan', 'dysentery:dizanteri', 'dyslexia:disleksi',
-    'dyspepsia:hazımsızlık', 'dysphoria:huzursuzluk', 'dystopia:distopya', 'dystrophy:distrofi'
+    'dyspepsia:hazımsızlık', 'dysphoria:huzursuzluk', 'dystopia:distopya', 'dystrophy:distrofi',
+    // Advanced Legal, Medical & Screenplay Vocabulary (C1)
+    'acquittal:beraat', 'arraignment:mahkemede suçlama okunması', 'clemency:af, merhamet', 'coercion:zorlama, baskı',
+    'collusion:gizli anlaşma, danışıklı dövüş', 'complicit:suça ortak', 'corroborate:doğrulamak, kanıtla desteklemek', 'culpable:kusurlu, suçlu',
+    'deposition:yeminli ifade tutanağı', 'docket:duruşma çizelgesi', 'duress:baskı, tehdit altında olma', 'espionage:casusluk',
+    'exculpatory:aklayıcı (kanıt)', 'exonerate:aklamak, suçsuzluğunu kanıtlamak', 'extradition:suçlunun iadesi', 'indict:hakkında iddianame düzenlemek',
+    'indictment:iddianame', 'injunction:ihtiyati tedbir, mahkeme yasağı', 'insurgency:ayaklanma', 'laceration:derin kesik, yırtılma',
+    'litigation:dava süreci', 'malpractice:tıbbi/mesleki hata', 'mitigate:hafifletmek', 'obstruction:engelleme (adaleti)',
+    'perjury:yalan yere yemin/tanıklık', 'plausible:makul, inandırıcı', 'precedent:emsal karar', 'premeditated:tasarlanmış, kasten',
+    'prognosis:hastalığın gidişat tahmini', 'recidivism:suçun tekrarlanması', 'redacted:sansürlenmiş, karartılmış', 'resuscitate:hayata döndürmek, kalp masajı yapmak',
+    'sepsis:kan zehirlenmesi', 'statute:yasa, kanun hükmü', 'subpoena:mahkeme celbi', 'tampering:delil karartma, kurcalama',
+    'tourniquet:turnike', 'ultrasound:ultrason', 'unanimous:oy birliğiyle', 'vindicate:haklı çıkarmak, aklamak'
   ].join('|')
 };
 

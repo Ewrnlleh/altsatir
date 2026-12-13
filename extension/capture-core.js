@@ -1,0 +1,221 @@
+(() => {
+  const DEFAULT_ORIGIN = 'https://altsatir.vercel.app';
+  const MAX_CUES = 10000;
+  const MAX_CUE_TEXT = 2000;
+
+  function decodeHtmlEntities(input) {
+    if (typeof input !== 'string') return '';
+    return input
+      .replace(/&#x([0-9a-f]+);/gi, (_, hex) => {
+        const cp = parseInt(hex, 16);
+        return Number.isFinite(cp) && cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : '';
+      })
+      .replace(/&#(\d+);/g, (_, dec) => {
+        const cp = parseInt(dec, 10);
+        return Number.isFinite(cp) && cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : '';
+      })
+      .replace(/&quot;/g, '"')
+      .replace(/&apos;/g, "'")
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&nbsp;/g, ' ')
+      .replace(/&amp;/g, '&');
+  }
+
+  function cleanCueText(raw) {
+    return decodeHtmlEntities(String(raw || ''))
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, MAX_CUE_TEXT);
+  }
+
+  function parseTimestampToSeconds(raw) {
+    const text = String(raw || '').trim();
+    const match = text.match(/^(?:(\d{1,2}):)?(\d{1,2}):(\d{2})(?:[.,](\d{1,3}))?$/);
+    if (!match) return NaN;
+    const hours = match[1] ? Number(match[1]) : 0;
+    const mins = Number(match[2]);
+    const secs = Number(match[3]);
+    const ms = match[4] ? Number(match[4].padEnd(3, '0')) : 0;
+    if (mins >= 60 && match[1]) return NaN;
+    if (secs >= 60) return NaN;
+    return Number((hours * 3600 + mins * 60 + secs + ms / 1000).toFixed(3));
+  }
+
+  function finalizeCues(list) {
+    if (!Array.isArray(list) || !list.length) return [];
+    const sorted = list
+      .filter(c => c && typeof c.text === 'string' && c.text.trim() && Number.isFinite(c.start) && c.start >= 0)
+      .map(c => ({
+        start: Number(c.start.toFixed(3)),
+        end: Number((Number.isFinite(c.end) && c.end > c.start ? c.end : c.start + 2.5).toFixed(3)),
+        text: c.text.trim().slice(0, MAX_CUE_TEXT)
+      }))
+      .sort((a, b) => a.start - b.start)
+      .slice(0, MAX_CUES);
+
+    const merged = [];
+    for (const cue of sorted) {
+      const prev = merged[merged.length - 1];
+      if (prev && Math.abs(prev.start - cue.start) < 0.05 && prev.text === cue.text) {
+        prev.end = Math.max(prev.end, cue.end);
+        continue;
+      }
+      if (prev && prev.end > cue.start && cue.start - prev.start >= 0.2) {
+        prev.end = Number(cue.start.toFixed(3));
+      }
+      merged.push(cue);
+    }
+    return merged;
+  }
+
+  function parseYouTubeJson3(data) {
+    if (!data || !Array.isArray(data.events)) return [];
+    const raw = [];
+    for (const ev of data.events) {
+      if (!ev || !Array.isArray(ev.segs) || !Number.isFinite(Number(ev.tStartMs))) continue;
+      const joined = ev.segs.map(seg => (seg && typeof seg.utf8 === 'string' ? seg.utf8 : '')).join('');
+      const text = cleanCueText(joined);
+      if (!text) continue;
+      const start = Math.max(0, Number(ev.tStartMs) / 1000);
+      const durMs = Number(ev.dDurationMs);
+      const end = Number.isFinite(durMs) && durMs > 100 ? start + durMs / 1000 : start + 2.5;
+      raw.push({ start, end, text });
+    }
+    return finalizeCues(raw);
+  }
+
+  function parseYouTubeXml(xml) {
+    if (typeof xml !== 'string' || !xml.trim()) return [];
+    const raw = [];
+    const textTagRe = /<text\b([^>]*)>([\s\S]*?)<\/text>/gi;
+    let m;
+    while ((m = textTagRe.exec(xml)) !== null) {
+      const attrs = m[1];
+      const startMatch = attrs.match(/\bstart="([^"]+)"/i);
+      const durMatch = attrs.match(/\bdur="([^"]+)"/i);
+      const start = Number(startMatch?.[1]);
+      const dur = Number(durMatch?.[1]);
+      const text = cleanCueText(m[2]);
+      if (!text || !Number.isFinite(start) || start < 0) continue;
+      const end = Number.isFinite(dur) && dur > 0.1 ? start + dur : start + 2.5;
+      raw.push({ start, end, text });
+    }
+    if (raw.length) return finalizeCues(raw);
+
+    const pTagRe = /<p\b([^>]*)>([\s\S]*?)<\/p>/gi;
+    while ((m = pTagRe.exec(xml)) !== null) {
+      const attrs = m[1];
+      const tMatch = attrs.match(/\bt="(\d+)"/i);
+      const dMatch = attrs.match(/\bd="(\d+)"/i);
+      const tMs = Number(tMatch?.[1]);
+      const dMs = Number(dMatch?.[1]);
+      const text = cleanCueText(m[2]);
+      if (!text || !Number.isFinite(tMs) || tMs < 0) continue;
+      const start = tMs / 1000;
+      const end = Number.isFinite(dMs) && dMs > 100 ? start + dMs / 1000 : start + 2.5;
+      raw.push({ start, end, text });
+    }
+    return finalizeCues(raw);
+  }
+
+  function parseTranscriptSegments(items) {
+    if (!Array.isArray(items) || !items.length) return [];
+    const parsed = [];
+    for (const item of items) {
+      if (!item) continue;
+      const start = typeof item.start === 'number' && Number.isFinite(item.start)
+        ? item.start
+        : parseTimestampToSeconds(item.timeText);
+      const text = cleanCueText(item.text);
+      if (!text || !Number.isFinite(start) || start < 0) continue;
+      parsed.push({ start, text });
+    }
+    parsed.sort((a, b) => a.start - b.start);
+    const cues = parsed.map((entry, idx) => {
+      const next = parsed[idx + 1];
+      const end = next && next.start > entry.start
+        ? Math.min(next.start, entry.start + 6)
+        : entry.start + 3;
+      return {
+        start: Number(entry.start.toFixed(3)),
+        end: Number(Math.max(entry.start + 0.5, end).toFixed(3)),
+        text: entry.text
+      };
+    });
+    return finalizeCues(cues);
+  }
+
+  function sliceAroundTime(cues, currentTime, radiusCount = 3) {
+    if (!Array.isArray(cues) || !cues.length) return [];
+    const t = Number.isFinite(Number(currentTime)) ? Number(currentTime) : 0;
+    const radius = Math.max(0, Math.min(20, Math.floor(Number(radiusCount) || 0)));
+    let activeIdx = cues.findIndex(c => t >= c.start && t <= c.end);
+    if (activeIdx < 0) {
+      activeIdx = 0;
+      for (let i = 0; i < cues.length; i++) {
+        if (cues[i].start <= t) activeIdx = i;
+        else break;
+      }
+    }
+    const from = Math.max(0, activeIdx - radius);
+    const to = Math.min(cues.length, activeIdx + radius + 1);
+    return cues.slice(from, to);
+  }
+
+  function formatSrtTime(seconds) {
+    const safe = Math.max(0, Number(seconds) || 0);
+    const totalMs = Math.round(safe * 1000);
+    const ms = totalMs % 1000;
+    const totalSecs = Math.floor(totalMs / 1000);
+    const s = totalSecs % 60;
+    const totalMins = Math.floor(totalSecs / 60);
+    const m = totalMins % 60;
+    const h = Math.floor(totalMins / 60);
+    const pad = (n, len = 2) => String(n).padStart(len, '0');
+    return `${pad(h)}:${pad(m)}:${pad(s)},${pad(ms, 3)}`;
+  }
+
+  function cuesToSrt(cues) {
+    if (!Array.isArray(cues) || !cues.length) return '';
+    return cues
+      .map((cue, idx) => `${idx + 1}\n${formatSrtTime(cue.start)} --> ${formatSrtTime(cue.end)}\n${cue.text}`)
+      .join('\n\n') + '\n';
+  }
+
+  function sanitizeTargetOrigin(rawUrl) {
+    try {
+      const parsed = new URL(String(rawUrl || '').trim());
+      if (parsed.protocol === 'https:' && parsed.hostname === 'altsatir.vercel.app') {
+        return parsed.origin;
+      }
+      if (parsed.protocol === 'http:' && (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')) {
+        return parsed.origin;
+      }
+    } catch {
+      // fall back to default
+    }
+    return DEFAULT_ORIGIN;
+  }
+
+  const api = {
+    DEFAULT_ORIGIN,
+    decodeHtmlEntities,
+    cleanCueText,
+    parseTimestampToSeconds,
+    parseYouTubeJson3,
+    parseYouTubeXml,
+    parseTranscriptSegments,
+    sliceAroundTime,
+    formatSrtTime,
+    cuesToSrt,
+    sanitizeTargetOrigin
+  };
+
+  globalThis.AltSatirCaptureCore = api;
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = api;
+  }
+})();

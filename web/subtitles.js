@@ -12,7 +12,8 @@ const separablePhrasals = new Set([
   'take off', 'take over', 'turn down', 'turn up', 'wake up', 'wear out', 'bring up', 'hang up',
   'kick out', 'knock out', 'back up', 'blow up', 'cheer up', 'fill out', 'give away', 'give up',
   'hold back', 'lay off', 'line up', 'make out', 'pay back', 'pull over', 'put on', 'sign up',
-  'think over', 'throw away', 'try on', 'turn around', 'talk through'
+  'think over', 'throw away', 'try on', 'turn around', 'talk through',
+  'rule out', 'cover up', 'tip off', 'turn in', 'patch up', 'rat out', 'lock down', 'track down'
 ]);
 
 const idiomsByFirstWord = new Map();
@@ -205,10 +206,11 @@ function parseSubtitles(content) {
 function rebuildEnglishCues(combine) {
   state.combined = combine;
   const sourceCues = StudyTools.cleanCuesSdh(state.rawCues, state.cleanSdh);
-  state.english = StudyTools.groupCues(sourceCues, combine).map(cue => ({
-    ...cue,
-    idioms: findIdiomMatches(cue.text)
-  }));
+  state.english = StudyTools.groupCues(sourceCues, combine).map(cue => {
+    const idioms = findIdiomMatches(cue.text);
+    const grammar = StudyTools.findGrammarMatches ? StudyTools.findGrammarMatches(cue.text, idioms) : [];
+    return { ...cue, idioms, grammar };
+  });
   syncTurkishMatches();
   episodeAnalysis = StudyTools.analyzeEpisode(state.english, (_text, index) => state.english[index].idioms);
   updateInsightsBadge();
@@ -221,7 +223,9 @@ async function prepareEnglishCues(rawCues, combine, cancelled) {
   for (let start = 0; start < grouped.length; start += 75) {
     if (cancelled()) return null;
     for (const cue of grouped.slice(start, start + 75)) {
-      english.push({ ...cue, idioms: findIdiomMatches(cue.text) });
+      const idioms = findIdiomMatches(cue.text);
+      const grammar = StudyTools.findGrammarMatches ? StudyTools.findGrammarMatches(cue.text, idioms) : [];
+      english.push({ ...cue, idioms, grammar });
     }
     await yieldToBrowser();
   }
@@ -964,10 +968,11 @@ function clearPendingTurkish() {
   $('clear-turkish').classList.add('hidden');
 }
 
-async function handlePastedText(rawText, rawTitle = '') {
+async function handlePastedText(rawText, rawTitle = '', rawTrText = '') {
   const text = (rawText || '').trim();
+  const trText = (rawTrText || '').trim();
   if (!text) {
-    $('paste-message').textContent = 'Lütfen önce İngilizce altyazı veya metin yapıştır.';
+    $('paste-message').textContent = 'Lütfen önce İngilizce altyazı, YouTube transkripti veya metin yapıştır.';
     return;
   }
   const loading = ++loadVersion;
@@ -975,19 +980,62 @@ async function handlePastedText(rawText, rawTitle = '') {
     showLoading('Metin hazırlanıyor…');
     await new Promise(resolve => setTimeout(resolve, 0));
     if (loading !== loadVersion) return;
-    const isSubtitle = text.includes('-->') || /^\s*\[Script Info\]/im.test(text) || /^\s*Dialogue:\s*\d+,/im.test(text);
-    const cues = isSubtitle ? parseSubtitles(text) : StudyTools.parsePlainText(text);
-    if (!cues.length) throw new Error('Yapıştırılan metinde okunabilir cümle bulunamadı.');
-    const title = rawTitle.trim() || (isSubtitle ? 'Yapıştırılan Altyazı' : 'Yapıştırılan Metin');
+    const isSubtitleLike = str => str.includes('-->') || /^\s*\[Script Info\]/im.test(str) || /^\s*Dialogue:\s*\d+,/im.test(str);
+    let enCues = null;
+    let trCues = null;
+    let syntheticTime = false;
+    let defaultTitle = 'Yapıştırılan Metin';
+
+    if (isSubtitleLike(text)) {
+      enCues = parseSubtitles(text);
+      syntheticTime = false;
+      defaultTitle = 'Yapıştırılan Altyazı';
+    } else {
+      const ytEn = StudyTools.parseYouTubeTranscript?.(text);
+      if (ytEn?.length) {
+        enCues = ytEn;
+        syntheticTime = false;
+        defaultTitle = 'YouTube Transkripti';
+      } else if (!trText) {
+        const bilingual = StudyTools.parseBilingualPlainText?.(text);
+        if (bilingual?.enCues?.length) {
+          enCues = bilingual.enCues;
+          trCues = bilingual.trCues;
+          syntheticTime = true;
+          defaultTitle = 'Çift Dilli Metin';
+        }
+      }
+      if (!enCues) {
+        enCues = StudyTools.parsePlainText(text);
+        syntheticTime = true;
+      }
+    }
+
+    if (!enCues?.length) throw new Error('Yapıştırılan metinde okunabilir cümle bulunamadı.');
+
+    if (trText) {
+      if (isSubtitleLike(trText)) {
+        trCues = parseSubtitles(trText);
+      } else {
+        const ytTr = !syntheticTime ? StudyTools.parseYouTubeTranscript?.(trText) : null;
+        trCues = ytTr?.length ? ytTr : StudyTools.alignPlainTurkishToEnglish(enCues, trText);
+      }
+      if (!trCues?.length) throw new Error('Türkçe metinde okunabilir satır bulunamadı.');
+    }
+
+    const title = rawTitle.trim() || defaultTitle;
     if (state.mediaUrl) detachMediaFile({ silent: true });
     await loadStudyDataset({
       name: title,
-      enCues: cues,
-      trCues: null,
-      trName: '',
-      syntheticTime: !isSubtitle,
+      enCues,
+      trCues: trCues || null,
+      trName: trCues ? `${title} (TR)` : '',
+      syntheticTime,
       explicitTr: true
     }, loading);
+    if (loading === loadVersion && !syntheticTime && trCues) {
+      autoAlignTurkishIfNeeded();
+    }
   } catch (error) {
     if (loading !== loadVersion) return;
     hideLoading();

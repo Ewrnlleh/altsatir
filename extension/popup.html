@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AltSatır Köprüsü</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <main class="popup">
+    <header class="popup-head">
+      <img class="popup-icon" src="icons/icon-192.png" alt="" width="34" height="34" />
+      <div class="popup-head-copy">
+        <h1>AltSatır Köprüsü</h1>
+        <p>Tek tıkla çevrimdışı çalışma ekranına aktar</p>
+      </div>
+    </header>
+
+    <section class="status-card" aria-live="polite">
+      <div class="status-top">
+        <strong id="video-title">Sekme taranıyor…</strong>
+        <span class="badge hidden" id="source-badge"></span>
+      </div>
+      <p class="status-meta" id="cue-summary">Video ve altyazı izleri kontrol ediliyor.</p>
+      <p class="preview-box hidden" id="active-preview"></p>
+    </section>
+
+    <div class="actions">
+      <button class="btn-primary" id="send-full" type="button" disabled>🚀 Tüm Bölümü AltSatır'da Aç</button>
+      <button class="btn-secondary" id="send-clip" type="button" disabled>📌 Aktif Kesiti Gönder (±3 satır)</button>
+      <div class="action-row">
+        <button class="btn-mini" id="copy-srt" type="button" disabled>📋 .srt Kopyala</button>
+        <button class="btn-mini" id="download-srt" type="button" disabled>⬇ .srt İndir</button>
+        <button class="btn-mini" id="rescan" type="button">↻ Yenile</button>
+      </div>
+    </div>
+
+    <p class="feedback hidden" id="feedback" role="status"></p>
+
+    <details class="settings">
+      <summary>Hedef AltSatır adresi</summary>
+      <label class="field-label" for="target-origin">Adres (canlı site veya localhost)</label>
+      <div class="origin-row">
+        <input id="target-origin" type="url" value="https://altsatir.vercel.app" placeholder="https://altsatir.vercel.app" />
+        <button class="btn-mini" id="save-origin" type="button">Kaydet</button>
+      </div>
+      <p class="hint">Güvenlik gereği yalnızca <code>altsatir.vercel.app</code>, <code>localhost</code> ve <code>127.0.0.1</code> adreslerine gönderim yapılır.</p>
+    </details>
+  </main>
+
+  <script src="capture-core.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,44 @@
+{
+  "manifest_version": 3,
+  "name": "AltSatır — Dizi & Video Altyazı Köprüsü",
+  "short_name": "AltSatır",
+  "version": "1.0.0",
+  "description": "YouTube ve HTML5 video altyazılarını tek tıkla çevrimdışı AltSatır çalışma ekranına aktarır.",
+  "icons": {
+    "192": "icons/icon-192.png",
+    "512": "icons/icon-512.png"
+  },
+  "permissions": [
+    "activeTab",
+    "storage",
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://www.youtube.com/*",
+    "https://m.youtube.com/*",
+    "https://altsatir.vercel.app/*",
+    "http://127.0.0.1/*",
+    "http://localhost/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "AltSatır'a Altyazı Gönder",
+    "default_icon": {
+      "192": "icons/icon-192.png",
+      "512": "icons/icon-512.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://altsatir.vercel.app/*",
+        "http://127.0.0.1/*",
+        "http://localhost/*"
+      ],
+      "js": [
+        "altsatir-bridge.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

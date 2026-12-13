@@ -1,7 +1,7 @@
 function isBookmarked(cue) { return cue.sourceIndices?.some(index => state.bookmarks.has(index)); }
 
 function hasPattern(cue) {
-  if (cue.idioms?.length) return true;
+  if (cue.idioms?.length || cue.grammar?.length) return true;
   for (const match of cue.text.matchAll(wordPattern)) {
     if (spokenForms[normalizeWord(match[0])]?.slang) return true;
   }
@@ -425,8 +425,15 @@ function updateWordSelection() {
 
   let meaning = '';
   if (selected.idiom) {
-    const labels = { idiom: 'Deyim adayı', phrasal: 'Fiil kalıbı', expression: 'Konuşma kalıbı' };
+    const labels = { idiom: 'Deyim adayı', phrasal: 'Fiil kalıbı', expression: 'Konuşma kalıbı', grammar: 'Dilbilgisi yapısı' };
     badge.textContent = labels[selected.idiom.category] || 'Kalıp';
+    if (selected.idiom.category === 'grammar') {
+      badge.classList.add('is-grammar');
+      if (selected.idiom.title) {
+        expandedEl.textContent = `Kalıp: ${selected.idiom.title}`;
+        expandedEl.classList.remove('hidden');
+      }
+    }
     badge.classList.remove('hidden');
     meaning = selected.idiom.meaning;
   } else if (spoken) {
@@ -542,7 +549,9 @@ function selectIdiom(index, offset, idiom, fromMediaOverlay = false) {
 }
 
 function findExactIdiom(index, startOffset, endOffset) {
-  return (state.english?.[index]?.idioms || []).find(item => item.startOffset === startOffset && item.endOffset === endOffset) || null;
+  return (state.english?.[index]?.idioms || []).find(item => item.startOffset === startOffset && item.endOffset === endOffset)
+    || (state.english?.[index]?.grammar || []).find(item => item.startOffset === startOffset && item.endOffset === endOffset)
+    || null;
 }
 
 function selectWord(index, offset, text, translationDelay = 0, extend = false, fromMediaOverlay = false) {
@@ -664,6 +673,20 @@ function buildRowPatterns(cue, index) {
     chip.addEventListener('click', event => {
       event.stopPropagation();
       selectIdiom(index, idiom.startOffset, idiom);
+    });
+    box.append(chip);
+  }
+  for (const g of cue.grammar || []) {
+    const label = cue.text.slice(g.startOffset, g.end);
+    const key = `g:${g.title.toLowerCase()}:${label.toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const chip = el('button', 'pattern-chip is-grammar');
+    chip.type = 'button';
+    chip.append(el('strong', '', label), document.createTextNode(` (${g.title}) — ${g.meaning}`));
+    chip.addEventListener('click', event => {
+      event.stopPropagation();
+      selectIdiom(index, g.startOffset, g);
     });
     box.append(chip);
   }

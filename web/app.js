@@ -53,7 +53,7 @@ for (const tabId of ['tab-upload', 'tab-paste', 'tab-sample']) {
     $(tabs[next]).focus();
   });
 }
-$('paste-start').addEventListener('click', () => handlePastedText($('paste-input').value, $('paste-title').value));
+$('paste-start').addEventListener('click', () => handlePastedText($('paste-input').value, $('paste-title').value, $('paste-tr-input')?.value || ''));
 $('load-sample').addEventListener('click', () => loadSampleSubtitle($('sample-with-tr').checked, selectedSampleId));
 
 $('start-button').addEventListener('click', resumeStudyWithPending);
@@ -335,7 +335,8 @@ const drawerTabEntries = [
   ['vocab-tab-list', 'list'],
   ['vocab-tab-cards', 'cards'],
   ['vocab-tab-cloze', 'cloze'],
-  ['vocab-tab-dictation', 'dictation']
+  ['vocab-tab-dictation', 'dictation'],
+  ['vocab-tab-quiz', 'quiz']
 ];
 for (let i = 0; i < drawerTabEntries.length; i++) {
   const [btnId, tabName] = drawerTabEntries[i];
@@ -594,6 +595,21 @@ document.addEventListener('keydown', event => {
         return;
       }
     }
+    if (!inEditable && !hasModifier && activeOverlay === 'vocabulary-panel' && vocabTab === 'quiz' && quizIndex < quizDeck.length) {
+      if (!quizAnswered && ['1', '2', '3', '4'].includes(event.key)) {
+        event.preventDefault();
+        answerCurrentQuiz(Number(event.key) - 1);
+        return;
+      }
+      if (quizAnswered && (event.key === 'Enter' || event.code === 'Space') && activeTag !== 'BUTTON') {
+        event.preventDefault();
+        quizIndex++;
+        quizAnswered = false;
+        quizSelectedOption = -1;
+        renderQuizView();
+        return;
+      }
+    }
     return;
   }
 
@@ -790,6 +806,31 @@ if (typeof initSwipeNavigation === 'function') initSwipeNavigation();
   });
   closeHint?.addEventListener('click', () => hintBar?.classList.add('hidden'));
 })();
+
+window.addEventListener('message', event => {
+  const expectedOrigin = typeof location !== 'undefined' ? location.origin : '';
+  if (expectedOrigin && event.origin !== expectedOrigin) return;
+  if (event.source && event.source !== window) return;
+  const data = event.data;
+  if (!data || data.source !== 'altsatir-extension' || data.type !== 'import-subtitles') return;
+  const valid = StudyTools.validateExtensionPayload?.(data.payload);
+  if (!valid) return;
+  if (state.mediaUrl) detachMediaFile({ silent: true });
+  loadStudyDataset({
+    name: valid.title,
+    enCues: valid.enCues,
+    trCues: valid.trCues,
+    trName: valid.trCues ? `${valid.title} (TR)` : '',
+    syntheticTime: valid.syntheticTime,
+    explicitTr: true
+  });
+  if (!valid.syntheticTime && valid.trCues) autoAlignTurkishIfNeeded();
+  window.postMessage?.({ source: 'altsatir-web', type: 'altsatir-import-ack' }, expectedOrigin || '*');
+});
+
+if (typeof location !== 'undefined' && typeof window.postMessage === 'function' && location.search?.includes('ext=import')) {
+  window.postMessage({ source: 'altsatir-web', type: 'altsatir-web-ready' }, location.origin || '*');
+}
 
 if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && typeof location !== 'undefined' &&
     (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {

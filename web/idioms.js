@@ -239,7 +239,45 @@ globalThis.SUBTITLE_IDIOMS = [
   ['be about to', 'yapmak üzere olmak', 'expression'],
   ['had better', 'yapsa iyi olur', 'expression'],
   ['would rather', 'tercih etmek', 'expression'],
-  ['used to', 'eskiden yapardı / alışkın', 'expression']
+  ['used to', 'eskiden yapardı / alışkın', 'expression'],
+
+  // Crime, medical, courtroom & modern drama expressions
+  ['under the radar', 'dikkat çekmeden / gözden uzak', 'idiom'],
+  ['off the hook', 'paçayı kurtarmış / sorumsuz kalmak', 'idiom'],
+  ['pull strings', 'torpil yapmak / nüfuzunu kullanmak', 'idiom'],
+  ['take the fall', 'suçu üstlenmek / günah keçisi olmak', 'idiom'],
+  ['on thin ice', 'tehlikeli sularda / bıçak sırtında', 'idiom'],
+  ['jump to conclusions', 'hemen sonuca varmak / peşin hüküm vermek', 'idiom'],
+  ['connect the dots', 'parçaları birleştirmek', 'idiom'],
+  ['cross the line', 'çizgiyi aşmak / ileri gitmek', 'idiom'],
+  ['blow your cover', 'kimliğini açığa çıkarmak', 'idiom'],
+  ['keep a low profile', 'göze batmamak / ortalarda görünmemek', 'idiom'],
+  ['behind bars', 'demir parmaklıklar ardında / hapiste', 'idiom'],
+  ['catch red-handed', 'suçüstü yakalamak', 'idiom'],
+  ['plead guilty', 'suçunu kabul etmek', 'expression'],
+  ['press charges', 'şikâyetçi olmak / dava açmak', 'expression'],
+  ['dead end', 'çıkmaz sokak / sonuçsuz iz', 'expression'],
+  ['false alarm', 'yanlış alarm', 'expression'],
+  ['out of line', 'haddini aşan / yakışıksız', 'expression'],
+  ['for real', 'cidden / gerçekten mi', 'expression'],
+  ['my bad', 'benim hatam / kusura bakma', 'expression'],
+  ['big time', 'fena halde / büyük ölçüde', 'expression'],
+  ['no hard feelings', 'kırgınlık olmasın / gücenmece yok', 'expression'],
+  ['touch and go', 'kritik / ucu ucuna belirsiz', 'idiom'],
+  ['pull through', 'ağır durumu atlatmak / iyileşmek', 'phrasal'],
+  ['pass away', 'vefat etmek / hayatını kaybetmek', 'phrasal'],
+  ['black out', 'bilincini kaybetmek / bayılmak', 'phrasal'],
+  ['rule out', 'olasılık dışı bırakmak / elemek', 'phrasal'],
+  ['cover up', 'örtbas etmek / gizlemek', 'phrasal'],
+  ['tip off', 'ihbar etmek / önceden haber uçurmak', 'phrasal'],
+  ['turn in', 'teslim etmek / polise ihbar etmek', 'phrasal'],
+  ['patch up', 'yarasını sarmak / arayı düzeltmek', 'phrasal'],
+  ['rat out', 'ispiyonlamak / ele vermek', 'phrasal'],
+  ['lock down', 'kapatmak / giriş çıkışı kilitlemek', 'phrasal'],
+  ['zone out', 'dalıp gitmek / odaklanamamak', 'phrasal'],
+  ['storm out', 'öfkeyle çıkıp gitmek', 'phrasal'],
+  ['track down', 'izini sürüp bulmak', 'phrasal'],
+  ['break down', 'çökmek / bozulmak / parçalara ayırmak', 'phrasal']
 ];
 
 globalThis.VERB_FORMS = [
@@ -330,7 +368,22 @@ globalThis.VERB_FORMS = [
   ['think', 'thinks', 'thought', 'thinking'],
   ['try', 'tries', 'tried', 'trying'],
   ['change', 'changes', 'changed', 'changing'],
-  ['talk', 'talks', 'talked', 'talking']
+  ['talk', 'talks', 'talked', 'talking'],
+  ['rule', 'rules', 'ruled', 'ruling'],
+  ['cover', 'covers', 'covered', 'covering'],
+  ['tip', 'tips', 'tipped', 'tipping'],
+  ['patch', 'patches', 'patched', 'patching'],
+  ['rat', 'rats', 'ratted', 'ratting'],
+  ['lock', 'locks', 'locked', 'locking'],
+  ['zone', 'zones', 'zoned', 'zoning'],
+  ['storm', 'storms', 'stormed', 'storming'],
+  ['track', 'tracks', 'tracked', 'tracking'],
+  ['cross', 'crosses', 'crossed', 'crossing'],
+  ['connect', 'connects', 'connected', 'connecting'],
+  ['jump', 'jumps', 'jumped', 'jumping'],
+  ['plead', 'pleads', 'pleaded', 'pled', 'pleading'],
+  ['press', 'presses', 'pressed', 'pressing'],
+  ['black', 'blacks', 'blacked', 'blacking']
 ];
 
 globalThis.SPOKEN_FORMS = {
@@ -354,6 +407,15 @@ globalThis.SPOKEN_FORMS = {
   tryna: { expanded: 'trying to', meaning: 'çalışıyor / deniyor', note: 'Günlük konuşmada "trying to" kısaltması', slang: true },
   betcha: { expanded: 'bet you', meaning: 'iddiasına girerim / eminim', note: 'Günlük konuşmada "bet you" kısaltması', slang: true },
   "'cause": { expanded: 'because', meaning: 'çünkü', note: 'Günlük konuşmada "because" kısaltması', slang: true },
+  lowkey: { expanded: 'low-key', meaning: 'çaktırmadan / hafiften / gizlice', note: 'Modern gençlik/dizi konuşma dili', slang: true },
+  sketchy: { expanded: 'suspicious / unreliable', meaning: 'şüpheli / tekinsiz / güvenilmez', note: 'Günlük konuşma dili ve polisiye argo', slang: true },
+  legit: { expanded: 'legitimate', meaning: 'gerçek / sağlam / hakikaten', note: 'Günlük konuşmada "legitimate" kısaltması', slang: true },
+  busted: { expanded: 'caught', meaning: 'yakalandın / foyası ortaya çıktı', note: 'Suçüstü yakalanma argosu', slang: true },
+  ghosted: { expanded: 'ignored completely', meaning: 'birden iletişimi kesti / görüldü attı', note: 'Modern ilişki/dizi argosu ("ghost")', slang: true },
+  salty: { expanded: 'upset / bitter', meaning: 'bozulmuş / içerlemiş / sinirli', note: 'Günlük konuşma dili', slang: true },
+  shady: { expanded: 'suspicious / dishonest', meaning: 'şaibeli / karanlık / güvenilmez', note: 'Polisiye ve gençlik dizisi argosu', slang: true },
+  cringe: { expanded: 'awkward / embarrassing', meaning: 'utandırıcı / tuhaf / başkasının yerine utanma', note: 'Modern konuşma dili', slang: true },
+  vibe: { expanded: 'atmosphere / feeling', meaning: 'enerji / hava / his', note: 'Günlük konuşma dili ("good vibes")', slang: true },
 
   // Standard contractions (offline explanation on click without cluttering line)
   "i'd": { expanded: 'I would / I had', meaning: 'ben ... isterdim / yapardım / yapmıştım', note: 'Standart kısaltma: bağlama göre "would" veya "had"', slang: false },

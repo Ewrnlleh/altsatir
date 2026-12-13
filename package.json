@@ -13,7 +13,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "check": "node -e \"const cp=require('node:child_process');for(const f of ['dictionary','idioms','study-tools','subtitle-codec','media-subtitles','session','subtitles','reader','library','app','sw'])cp.execFileSync(process.execPath,['--check','web/'+f+'.js'],{stdio:'inherit'});\"",
+    "check": "node -e \"const cp=require('node:child_process');const files=['web/dictionary.js','web/idioms.js','web/study-tools.js','web/subtitle-codec.js','web/media-subtitles.js','web/session.js','web/subtitles.js','web/reader.js','web/library.js','web/app.js','web/sw.js','extension/capture-core.js','extension/page-extractor.js','extension/altsatir-bridge.js','extension/popup.js'];for(const f of files)cp.execFileSync(process.execPath,['--check',f],{stdio:'inherit'});\"",
     "test": "node --test"
   }
 }
