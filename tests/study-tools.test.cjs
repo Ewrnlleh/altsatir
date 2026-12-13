@@ -2295,7 +2295,7 @@ test('Service Worker çevrimdışı navigate isteğinde index.html yedeğini ve 
     },
     caches: {
       async open() { return { async addAll() {}, async put() {} }; },
-      async keys() { return ['altsatir-shell-v10', 'altsatir-shell-v11', 'other-cache']; },
+      async keys() { return ['altsatir-shell-v11', 'altsatir-shell-v12', 'other-cache']; },
       async delete(key) { deletedCaches.push(key); return true; },
       async match(req) {
         const key = typeof req === 'string' ? req : req.url;
@@ -2310,7 +2310,7 @@ test('Service Worker çevrimdışı navigate isteğinde index.html yedeğini ve 
   let waitPromise = null;
   listeners.activate({ waitUntil(p) { waitPromise = p; } });
   await waitPromise;
-  assert.deepEqual(deletedCaches, ['altsatir-shell-v10']);
+  assert.deepEqual(deletedCaches, ['altsatir-shell-v11']);
 
   // 2) Önbellek boşken çevrimdışı navigate isteği undefined değil geçerli Response.error() döndürür
   let emptyRespPromise = null;

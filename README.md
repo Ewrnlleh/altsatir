@@ -17,7 +17,7 @@ Uygulama HTML, CSS ve JavaScript ile hazırlanmıştır. Derleme, hesap oluştur
   - Son çalışılan **10 bölüme kadar** ilerleme yüzdesi, işaretlenen satırlar, konum, medya senkronu ve Türkçe altyazı eşlemesiyle tarayıcıda (`IndexedDB` + `localStorage` önbelleğiyle 5 MB sınırına takılmadan) saklama; bölümler arası kayıpsız geçiş, tekli veya toplu raf temizleme.
 - **Tam Çevrimdışı Deneyim (Çekirdek Sözlük + PWA):**
   - `web/dictionary.js` içinde **8.850+ kelimelik** (hastane/tıp, hukuk/polisiye ve drama terimleriyle genişletilmiş) CEFR seviyeli (`A1–C1`) çevrimdışı EN→TR çekirdek sözlük ve düzensiz/ekli çekim çözümleyici (`knives → knife`, `whispering → whisper`). Tek kelime tıklandığında internet gerekmeden anında (`0 ms`) anlam açılır.
-  - `web/manifest.webmanifest`, `web/sw.js` (App Shell Service Worker `v11`), üst çubuktaki **📲 Kur** (PWA kurulum düğmesi + iOS Safari rehberi) ve `web/icons/` altındaki iOS/Android PNG uygulama ikonlarıyla (`180×180`, `192×192`, `512×512`, `maskable`) telefona ve masaüstüne kurulabilir çevrimdışı PWA desteği; ayrıca `web/robots.txt`, `web/sitemap.xml`, `web/404.html` ve `WebApplication` JSON-LD yapısal verisi.
+  - `web/manifest.webmanifest`, `web/sw.js` (App Shell Service Worker `v12`), üst çubuktaki **📲 Kur** (PWA kurulum düğmesi + iOS Safari rehberi) ve `web/icons/` altındaki iOS/Android PNG uygulama ikonlarıyla (`180×180`, `192×192`, `512×512`, `maskable`) telefona ve masaüstüne kurulabilir çevrimdışı PWA desteği; ayrıca `web/robots.txt`, `web/sitemap.xml`, `web/404.html` ve `WebApplication` JSON-LD yapısal verisi.
 - **Yerel Video/Ses Senkronu ve Gömülü Altyazı Okuma (Shadowing Modu):**
   - Cihazdaki `.mp4`, `.webm`, `.mkv`, `.mov`, `.mp3`, `.m4a`, `.wav` dosyasını sunucuya yüklemeden (`URL.createObjectURL`) sahneye bağlama; `.mkv`/`.webm` (`SRT`, `ASS/SSA`, `WebVTT`) ve `.mp4`/`.mov` (`tx3g`/`mov_text`, `wvtt`, `stpp`) videolarının içine gömülü İngilizce (ve varsa Türkçe) altyazı kanallarını tarayıcıda parça parça (`Blob.slice`) otomatik ayıklama; birden fazla gömülü kanalda **EN / TR kanal seçici**, tarayıcı desteklemezse **Dolby AC3/DTS sessiz ses uyarısı**, harici `.srt` ile video arasında **`±0.5 sn` medya senkron kaydırma** ve Türkçe altyazı yoksa İngilizce altyazının otomatik Türkçe çevirisi.
   - **Büyüt (`⤢`) ve Altyazılı Tam Ekran (`⛶` / `F`):** Video büyütüldüğünde veya tam ekrana alındığında aktif İngilizce altyazı (tıklanabilir kelimeler ve anında sözlük kartıyla) ile Türkçe altyazı veya otomatik çeviri videonun hemen altında canlı görünür; yerel `<video>` tam ekranında `VTTCue` yedeği devreye girer. Repliğe tıklayınca videoyu o ana sarma, zaman çubuğu sarıldığında altyazıyı takip etme, **▶ Repliği oynat (`P`)**, **↻ Döngü (`L`)**, **⏸ Sonda dur** ve **⇄ Takip**.
@@ -125,7 +125,7 @@ altsatir/
     ├── sitemap.xml          # Site haritası
     ├── styles.css           # Açık / Sepya / Koyu tema tokenları, yazdırma (@media print) ve mobil tasarım
     ├── manifest.webmanifest # Kurulabilir PWA manifesti
-    ├── sw.js                # Çevrimdışı App Shell Service Worker (v11)
+    ├── sw.js                # Çevrimdışı App Shell Service Worker (v12)
     ├── dictionary.js        # 8.850+ kelimelik CEFR çevrimdışı EN->TR sözlük ve düzensiz kökler
     ├── idioms.js            # 260+ deyim, fiil kalıbı, argo/konuşma kısaltmaları ve 4 hazır sahne (A2–C1)
     ├── study-tools.js       # Sözlük/kök bulucu, dilbilgisi yakalayıcı, 4 şıklı test, YouTube/çift dilli ayrıştırıcı, CEFR, SDH ve SRS

@@ -750,31 +750,31 @@ globalThis.StudyTools = {
     const rules = [
       {
         id: 'past-modal-should',
-        title: 'Past Modal (should have + V3)',
+        title: 'should have + V3',
         meaning: 'yapmalıydı / yapmamalıydı (geçmişte gerçekleşmemiş eylem veya pişmanlık)',
         regex: new RegExp(`\\b(?:should(?:n['’]t|\\s+not)?\\s+have|should['’]ve)\\s+(?:been\\s+)?${v3Suffix}\\b`, 'gi')
       },
       {
         id: 'past-modal-could',
-        title: 'Past Modal (could have + V3)',
+        title: 'could have + V3',
         meaning: 'yapabilirdi / yapmış olamaz (geçmiş olasılık veya kaçırılan fırsat)',
         regex: new RegExp(`\\b(?:could(?:n['’]t|\\s+not)?\\s+have|could['’]ve)\\s+(?:been\\s+)?${v3Suffix}\\b`, 'gi')
       },
       {
         id: 'past-modal-would',
-        title: 'Past Modal (would have + V3)',
+        title: 'would have + V3',
         meaning: 'yapardı / yapmazdı (geçmişte gerçekleşmemiş koşul sonucu)',
         regex: new RegExp(`\\b(?:would(?:n['’]t|\\s+not)?\\s+have|would['’]ve)\\s+(?:been\\s+)?${v3Suffix}\\b`, 'gi')
       },
       {
         id: 'past-modal-must',
-        title: 'Past Modal (must have + V3)',
+        title: 'must have + V3',
         meaning: 'yapmış olmalı (geçmişe dair güçlü çıkarım)',
         regex: new RegExp(`\\b(?:must(?:\\s+not)?\\s+have|must['’]ve)\\s+(?:been\\s+)?${v3Suffix}\\b`, 'gi')
       },
       {
         id: 'past-modal-might',
-        title: 'Past Modal (might/may have + V3)',
+        title: 'might / may have + V3',
         meaning: 'yapmış olabilir (geçmişe dair ihtimal)',
         regex: new RegExp(`\\b(?:might|may)(?:\\s+not)?\\s+have\\s+(?:been\\s+)?${v3Suffix}\\b`, 'gi')
       },
@@ -787,61 +787,61 @@ globalThis.StudyTools = {
       },
       {
         id: 'second-conditional-were',
-        title: '2. Tip Koşul (If ... were)',
+        title: 'If ... were · 2. Tip Koşul',
         meaning: 'şimdiki zamanda hayali durum ("yerinde olsam / öyle olsaydı...")',
         regex: /\bif\s+(?:i|he|she|it)\s+were(?:\s+you|\s+not|\s+[a-z]+)?\b/gi
       },
       {
         id: 'third-conditional',
-        title: '3. Tip Koşul (If ... had + V3)',
+        title: 'If ... had + V3 · 3. Tip Koşul',
         meaning: 'geçmişin tersini varsayma ("yapmış olsaydı / bilseydim...")',
         regex: new RegExp(`\\b(?:if\\s+(?:i|you|we|they|he|she|it)\\s+(?:had(?:n['’]t|\\s+not)?|['’]d(?:\\s+not)?)\\s+${v3Suffix}|had\\s+(?:i|you|we|they|he|she)\\s+(?:not\\s+)?(?:known|seen|been|told|stayed|left|heard))\\b`, 'gi')
       },
       {
         id: 'wish-clause',
-        title: 'Keşke Kalıbı (Wish Clause)',
+        title: 'wish + Past · Keşke Kalıbı',
         meaning: 'şimdiki veya geçmiş gerçeğin tersini dileme ("keşke bilseydim / olsaydı")',
         regex: /\bwish(?:ed|es)?\s+(?:i|you|we|they|he|she|it)\s+(?:were|had(?:n['’]t)?|could(?:n['’]t)?|would(?:n['’]t)?|knew|didn['’]t)\b/gi
       },
       {
         id: 'perfect-continuous',
-        title: 'Perfect Continuous (have/has/had been + V-ing)',
+        title: 'have / has been + V-ing',
         meaning: 'geçmişte başlayıp süregelen eylem ("...dır yapıyor / yapmaktaydı")',
         regex: /\b(?:(?:have|has|had)(?:n['’]t|\s+not)?|(?:i|you|we|they)['’]ve|(?:he|she|it)['’]s|(?:i|you|we|they|he|she)['’]d)\s+been\s+[a-z]{3,}ing\b/gi
       },
       {
         id: 'passive-continuous',
-        title: 'Edilgen Süreç (be + being + V3)',
+        title: 'be + being + V3 · Edilgen',
         meaning: 'o sırada bir işin yapılıyor / yapılıyordu olması ("izleniyor / takip ediliyordu")',
         regex: new RegExp(`\\b(?:am|is|are|was|were)(?:n['’]t|\\s+not)?\\s+being\\s+${v3Suffix}\\b`, 'gi')
       },
       {
         id: 'causative-have-get',
-        title: 'Ettirgen Yapı (have/get + nesne + V3)',
+        title: 'have / get + nesne + V3 · Ettirgen',
         meaning: 'bir işi başkasına yaptırmak veya bir durumun başına gelmesi',
         regex: /\b(?:get|gets|got|getting|have|has|had)\s+(?:it|this|that|them|him|her|me|us|my\s+[a-z]+|your\s+[a-z]+|the\s+[a-z]+)\s+(?:fixed|done|checked|changed|cleaned|repaired|tested|fired|arrested|killed|built|cut|painted|delivered|removed|replaced|stolen)\b/gi
       },
       {
         id: 'its-time-past',
-        title: "It's (about/high) time + Past",
+        title: "It's time + Past",
         meaning: 'vakti çoktan geldi (geçmiş zaman fiiliyle şimdiki zaman vurgusu)',
         regex: /\bit(?:['’]s|\s+is)\s+(?:(?:high|about)\s+)?time\s+(?:i|you|we|they|he|she)\s+(?:left|went|told|stopped|started|moved|had|got|did|knew|[a-z]{3,}ed)\b/gi
       },
       {
         id: 'by-the-time',
-        title: 'Zaman Bağlacı (by the time)',
+        title: 'by the time',
         meaning: '"... olana kadar / olduğunda çoktan"',
         regex: /\bby\s+the\s+time\b/gi
       },
       {
         id: 'as-if-though',
-        title: 'Varsayım Bağlacı (as if / as though)',
+        title: 'as if / as though',
         meaning: '"sanki / -mış gibi"',
         regex: /\bas\s+(?:if|though)\b/gi
       },
       {
         id: 'no-matter',
-        title: 'Taviz Kalıbı (no matter + ...)',
+        title: 'no matter ...',
         meaning: '"ne / nasıl / kim / nerede olursa olsun"',
         regex: /\bno\s+matter\s+(?:what|how|where|who|when|which)\b/gi
       }

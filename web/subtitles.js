@@ -995,7 +995,7 @@ async function handlePastedText(rawText, rawTitle = '', rawTrText = '') {
       if (ytEn?.length) {
         enCues = ytEn;
         syntheticTime = false;
-        defaultTitle = 'YouTube Transkripti';
+        defaultTitle = 'Zamanlı Transkript';
       } else if (!trText) {
         const bilingual = StudyTools.parseBilingualPlainText?.(text);
         if (bilingual?.enCues?.length) {

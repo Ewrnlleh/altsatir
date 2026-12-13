@@ -198,6 +198,10 @@ $('toggle-settings').addEventListener('click', () => {
   $('toggle-settings').setAttribute('aria-expanded', String(!open));
   $('study-menu').open = false;
 });
+$('close-settings')?.addEventListener('click', () => {
+  $('settings-panel').classList.add('hidden');
+  $('toggle-settings').setAttribute('aria-expanded', 'false');
+});
 
 function setLineListVisible(visible) {
   $('study').classList.toggle('show-lines', visible);
@@ -291,13 +295,15 @@ $('toggle-study-tools').addEventListener('click', () => {
   $('study-menu').open = false;
 });
 
-$('quick-theme-toggle').addEventListener('click', () => {
+const cycleTheme = () => {
   const order = ['light', 'sepia', 'dark'];
   const currentTheme = document.documentElement.dataset.theme || readingSettings.theme;
   const next = order[(order.indexOf(currentTheme) + 1) % order.length];
   $('reading-theme').value = next;
   saveReadingSettings();
-});
+};
+$('quick-theme-toggle').addEventListener('click', cycleTheme);
+$('study-theme-toggle')?.addEventListener('click', cycleTheme);
 
 $('popover-close').addEventListener('click', () => {
   state.selectedWord = null;

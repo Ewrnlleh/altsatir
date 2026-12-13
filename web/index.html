@@ -76,7 +76,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
       <path d="M21 25h20M21 33h14" stroke="#D64D3E" stroke-width="3.5" stroke-linecap="round"/>
     </symbol>
     <symbol id="satir-empty" viewBox="0 0 96 76"><use href="#satir-body"/><circle cx="57" cy="31" r="2.5" fill="#304842"/><circle cx="73" cy="31" r="2.5" fill="#304842"/><path d="M61 42h8" stroke="#304842" stroke-width="2.5" stroke-linecap="round"/></symbol>
-    <symbol id="satir-thinking" viewBox="0 0 96 76"><use href="#satir-body"/><circle cx="58" cy="30" r="2.5" fill="#304842"/><circle cx="74" cy="30" r="2.5" fill="#304842"/><path d="M61 43q4-3 8 0" stroke="#304842" stroke-width="2.5" fill="none" stroke-linecap="round"/></symbol>
+    <symbol id="satir-thinking" viewBox="0 0 96 76"><use href="#satir-body"/><circle cx="57" cy="30" r="2.5" fill="#304842"/><circle cx="73" cy="30" r="2.5" fill="#304842"/><path d="M60 41q5 4.2 10 0" stroke="#304842" stroke-width="2.5" fill="none" stroke-linecap="round"/></symbol>
     <symbol id="satir-happy" viewBox="0 0 96 76"><use href="#satir-body"/><path d="M54 31q3-4 6 0m10 0q3-4 6 0M59 41q7 8 14 0" stroke="#304842" stroke-width="2.5" fill="none" stroke-linecap="round"/></symbol>
     <symbol id="satir-error" viewBox="0 0 96 76"><use href="#satir-body"/><path d="M54 29l6 3m10 0 6-3M60 45q6-7 12 0" stroke="#304842" stroke-width="2.5" fill="none" stroke-linecap="round"/><circle cx="57" cy="34" r="2" fill="#304842"/><circle cx="73" cy="34" r="2" fill="#304842"/></symbol>
   </svg>
@@ -293,29 +293,32 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
               <p id="study-meta" class="study-meta"></p>
             </div>
           </div>
-          <details class="study-menu" id="study-menu">
-          <summary>Araçlar</summary>
-          <div class="study-header-actions">
-            <button class="tool-chip" id="open-insights" type="button">Hazırlan <span class="badge" id="insights-count">0</span></button>
-            <button class="tool-chip" id="open-practice" type="button">Tekrar et</button>
-            <button class="tool-chip" id="open-dictation" type="button">🎧 Dinle ve Yaz</button>
-            <button class="tool-chip" id="open-shadow-recorder" type="button">🎙 Telaffuz kaydı</button>
-            <button class="tool-chip" id="open-media-picker" type="button">🎬 Video / Ses bağla</button>
-            <input id="study-media-file" class="visually-hidden" type="file" accept="video/*,audio/*,.mkv,.mp4,.webm,.mp3,.m4a,.wav,.ogg" />
-            <button class="tool-chip" id="toggle-line-list" type="button" aria-pressed="false">Cümle listesi</button>
-            <button class="tool-chip" id="toggle-study-tools" type="button" aria-expanded="false" aria-controls="study-controls">Ara ve filtrele</button>
-            <button class="tool-chip" id="prev-button" type="button">← Önceki cümle</button>
-            <button class="tool-chip" id="current-bookmark" type="button">Cümleyi işaretle</button>
-            <button class="tool-chip" id="current-phrase" type="button">İfade seç</button>
-            <button class="tool-chip" id="current-slow" type="button">Yavaş dinle</button>
-            <button class="tool-chip" id="open-vocab" type="button">
-              <span>Kelime listem</span>
-              <span class="badge" id="study-vocab-count">0</span>
-            </button>
-            <button class="tool-chip" id="toggle-settings" type="button" aria-expanded="false" aria-controls="settings-panel">Ayarlar</button>
-            <button class="tool-chip icon-only" id="open-shortcuts" type="button" aria-label="Klavye kısayolları" title="Klavye kısayolları (?)">?</button>
+          <div class="study-top-actions">
+            <button class="tool-chip study-theme-btn" id="study-theme-toggle" type="button" aria-label="Temayı değiştir" title="Temayı değiştir (Açık / Sepya / Koyu)">☀ Açık</button>
+            <details class="study-menu" id="study-menu">
+            <summary>Araçlar</summary>
+            <div class="study-header-actions">
+              <button class="tool-chip" id="open-insights" type="button">Hazırlan <span class="badge" id="insights-count">0</span></button>
+              <button class="tool-chip" id="open-vocab" type="button">
+                <span>Kelime listem</span>
+                <span class="badge" id="study-vocab-count">0</span>
+              </button>
+              <button class="tool-chip" id="open-practice" type="button">Kartlarla tekrar</button>
+              <button class="tool-chip" id="open-dictation" type="button">🎧 Dikte</button>
+              <button class="tool-chip" id="open-shadow-recorder" type="button">🎙 Telaffuz</button>
+              <button class="tool-chip" id="open-media-picker" type="button">🎬 Medya bağla</button>
+              <input id="study-media-file" class="visually-hidden" type="file" accept="video/*,audio/*,.mkv,.mp4,.webm,.mp3,.m4a,.wav,.ogg" />
+              <button class="tool-chip" id="toggle-line-list" type="button" aria-pressed="false">Cümle listesi</button>
+              <button class="tool-chip" id="toggle-study-tools" type="button" aria-expanded="false" aria-controls="study-controls">Ara ve filtrele</button>
+              <button class="tool-chip" id="prev-button" type="button">← Önceki cümle</button>
+              <button class="tool-chip" id="current-bookmark" type="button">Cümleyi işaretle</button>
+              <button class="tool-chip" id="current-phrase" type="button">İfade seç</button>
+              <button class="tool-chip" id="current-slow" type="button">0,7× Yavaş dinle</button>
+              <button class="tool-chip" id="toggle-settings" type="button" aria-expanded="false" aria-controls="settings-panel">⚙ Ayarlar</button>
+              <button class="tool-chip" id="open-shortcuts" type="button" aria-label="Klavye kısayolları" title="Klavye kısayolları (?)">? Kısayollar</button>
+            </div>
+            </details>
           </div>
-          </details>
         </header>
 
         <div class="study-progress">
@@ -335,7 +338,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
         <p class="study-hint" id="study-hint"><svg class="character" viewBox="0 0 96 76" aria-hidden="true"><use href="#satir-thinking"></use></svg><span>Bir kelimeye dokun, kaydet ve tekrar et.</span></p>
 
         <details class="study-controls hidden" id="study-controls">
-          <summary>Arama ve çalışma araçları</summary>
+          <summary>Arama ve filtreleme</summary>
           <div class="study-tools-content">
           <div class="browse-tools">
             <label class="search-field">
@@ -353,7 +356,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
             </div>
           </div>
           <details class="extra-controls">
-            <summary id="extra-controls-summary">Diğer araçlar</summary>
+            <summary id="extra-controls-summary">Dakikaya git ve kelime gezintisi</summary>
             <div class="extra-controls-content">
               <form class="jump-form" id="jump-form">
                 <label for="jump-time" class="visually-hidden">Dakikaya git</label>
@@ -372,6 +375,10 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
         </details>
 
         <section class="settings-panel hidden" id="settings-panel" aria-label="Okuma ve ses ayarları">
+          <div class="settings-head">
+            <strong>Okuma ve ses ayarları</strong>
+            <button class="mini-action" id="close-settings" type="button">Kapat ×</button>
+          </div>
         <details class="tr-sync-bar hidden" id="tr-sync-bar">
           <summary class="tr-sync-info">
             <span class="tr-badge">TR Altyazı</span>
@@ -427,7 +434,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
             </label>
             <label>
               <span>Çeviri kotası e-postası (isteğe bağlı)</span>
-              <input id="translation-email" type="email" maxlength="120" placeholder="ornek@eposta.com (MyMemory 10× kota)" autocomplete="email" />
+              <input id="translation-email" type="email" maxlength="120" placeholder="ornek@eposta.com (10× kota)" autocomplete="email" />
             </label>
             <div class="settings-checks">
               <label class="combine-option">
@@ -567,7 +574,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
       <button class="drawer-tab is-active" id="vocab-tab-list" type="button" role="tab" aria-selected="true" aria-controls="vocab-list-view" tabindex="0">Listem</button>
       <button class="drawer-tab" id="vocab-tab-cards" type="button" role="tab" aria-selected="false" aria-controls="flashcard-view" tabindex="-1">Kartlar <span class="badge" id="due-count">0</span></button>
       <button class="drawer-tab" id="vocab-tab-cloze" type="button" role="tab" aria-selected="false" aria-controls="cloze-view" tabindex="-1">Boşluk</button>
-      <button class="drawer-tab" id="vocab-tab-dictation" type="button" role="tab" aria-selected="false" aria-controls="dictation-view" tabindex="-1">Dinle ve Yaz</button>
+      <button class="drawer-tab" id="vocab-tab-dictation" type="button" role="tab" aria-selected="false" aria-controls="dictation-view" tabindex="-1">Dikte</button>
       <button class="drawer-tab" id="vocab-tab-quiz" type="button" role="tab" aria-selected="false" aria-controls="quiz-view" tabindex="-1">Test</button>
     </div>
 
@@ -590,16 +597,19 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
               <button id="vocab-filter-due" type="button" aria-pressed="false">Tekrar zamanı</button>
               <button id="vocab-filter-learned" type="button" aria-pressed="false">Öğrenildi</button>
             </div>
-            <div class="vocab-io-actions">
-              <button class="mini-action" id="export-tsv" type="button" title="Anki için TSV indir">Anki TSV</button>
-              <button class="mini-action" id="export-json" type="button" title="Yalnızca kelime listesini JSON olarak indir">Kelime JSON</button>
-              <button class="mini-action" id="export-full-backup" type="button" title="Kelimeler, Sahne Kitaplığı, kaldığın çalışma ve okuma ayarlarını tek dosyada indir">Tam yedek</button>
-              <button class="mini-action" id="print-vocab" type="button" title="Kelime listesini yazdır veya PDF olarak kaydet">🖨 Yazdır</button>
-              <label class="mini-action file-label" title="Tam yedek veya kelime JSON dosyası yükle">
-                <span>İçe aktar</span>
-                <input id="import-json-input" type="file" accept=".json,application/json" />
-              </label>
-            </div>
+            <details class="vocab-io-details">
+              <summary>Yedekle, dışa / içe aktar veya yazdır</summary>
+              <div class="vocab-io-actions">
+                <button class="mini-action" id="export-tsv" type="button" title="Anki için TSV indir">Anki TSV</button>
+                <button class="mini-action" id="export-json" type="button" title="Yalnızca kelime listesini JSON olarak indir">Kelime JSON</button>
+                <button class="mini-action" id="export-full-backup" type="button" title="Kelimeler, Sahne Kitaplığı, kaldığın çalışma ve okuma ayarlarını tek dosyada indir">Tam yedek</button>
+                <button class="mini-action" id="print-vocab" type="button" title="Kelime listesini yazdır veya PDF olarak kaydet">🖨 Yazdır</button>
+                <label class="mini-action file-label" title="Tam yedek veya kelime JSON dosyası yükle">
+                  <span>İçe aktar</span>
+                  <input id="import-json-input" type="file" accept=".json,application/json" />
+                </label>
+              </div>
+            </details>
           </div>
         </div>
         <p id="vocabulary-status" role="status"></p>
@@ -664,7 +674,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
       <div><kbd>P</kbd> / <kbd>L</kbd></div><div>Yerel medyada repliği oynat / A-B döngüsüne al</div>
       <div><kbd>F</kbd></div><div>Videoyu altyazılı tam ekran aç / kapat</div>
       <div><kbd>T</kbd> / <kbd>Enter</kbd></div><div>Kendini dene modunda çeviriyi aç / gizle</div>
-      <div><kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd></div><div>Kart tekrarında Tekrar sor / İyi / Kolay seç</div>
+      <div><kbd>1</kbd>–<kbd>4</kbd></div><div>Kartlarda SRS puanı (1–3), Test sekmesinde şık seçimi (1–4)</div>
       <div><kbd>B</kbd></div><div>Aktif cümleyi "Sonra bak" olarak işaretle</div>
       <div><kbd>S</kbd></div><div>Seçili kelime veya ifadeyi listeye kaydet</div>
       <div><kbd>/</kbd></div><div>Altyazı aramaya odaklan</div>

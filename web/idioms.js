@@ -485,7 +485,7 @@ globalThis.SAMPLE_SCENES = [
     id: 'coffee',
     title: 'Kahve molası',
     level: 'A2–B1',
-    genre: 'Günlük & Ofis',
+    genre: 'Günlük',
     description: 'Kısa bir toplantı öncesi günlük ifadeler ve fiil kalıpları.',
     fileName: 'Ornek-Sahne-Kahve-Dukkani.srt',
     trFileName: 'Ornek-Sahne-Kahve-Dukkani.tr.srt',

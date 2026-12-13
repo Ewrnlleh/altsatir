@@ -383,7 +383,7 @@ function renderVocabulary() {
 
     const more = document.createElement('details');
     more.className = 'vocab-more';
-    more.append(el('summary', '', 'Diğer işlemler'));
+    more.append(el('summary', '', '⋯ İşlemler'));
     const moreActions = el('div', 'vocab-more-actions');
     moreActions.append(listenSentence, editBtn, removeBtn);
     more.append(moreActions);
@@ -533,10 +533,10 @@ function renderFlashcardView() {
   card.append(el('p', 'flashcard-term', cardData.term));
 
   const audioRow = el('div', 'vocab-entry-controls');
-  const listenBtn = el('button', '', '▶ Kelimeyi dinle');
+  const listenBtn = el('button', '', '▶ Kelime');
   listenBtn.type = 'button';
   listenBtn.addEventListener('click', () => speakText(cardData.term, listenBtn));
-  const sentenceBtn = el('button', '', '▶ Cümleyi dinle');
+  const sentenceBtn = el('button', '', '▶ Cümle');
   sentenceBtn.type = 'button';
   sentenceBtn.addEventListener('click', () => speakText(cardData.sentence, sentenceBtn));
   audioRow.append(listenBtn, sentenceBtn);
@@ -607,7 +607,7 @@ function renderClozeView() {
   const inputRow = el('form', 'cloze-input-row');
   const input = document.createElement('input');
   input.type = 'text';
-  input.placeholder = 'Eksik kelime veya ifadeyi yaz...';
+  input.placeholder = 'Eksik ifadeyi yaz...';
   input.autocomplete = 'off';
   input.setAttribute('aria-label', 'Eksik kelime veya ifade');
   const checkBtn = el('button', 'primary-button', 'Kontrol et');
@@ -806,7 +806,7 @@ function renderDictationView() {
   const form = el('form', 'cloze-input-row');
   const input = document.createElement('input');
   input.type = 'text';
-  input.placeholder = 'Duyduğun İngilizce cümleyi yaz...';
+  input.placeholder = 'Duyduğun cümleyi yaz...';
   input.autocomplete = 'off';
   input.setAttribute('aria-label', 'Duyduğun cümle');
   const checkBtn = el('button', 'primary-button', 'Kontrol et');
@@ -1221,7 +1221,7 @@ function renderInsightsDrawer() {
         const cue = state.english[adv.firstIndex];
         const termToSave = adv.surface || adv.word;
         const exists = cue && vocabulary.some(v => v.term.toLowerCase() === termToSave.toLowerCase() && v.sentence === cue.text);
-        if (exists) { saveBtn.textContent = '✓'; saveBtn.disabled = true; }
+        if (exists) { saveBtn.textContent = '✓ Kayıtlı'; saveBtn.disabled = true; }
         saveBtn.addEventListener('click', () => {
           if (!cue || vocabulary.length >= 2000) return;
           vocabulary.push({
@@ -1239,7 +1239,7 @@ function renderInsightsDrawer() {
           });
           persistVocabulary();
           renderVocabulary();
-          saveBtn.textContent = '✓';
+          saveBtn.textContent = '✓ Kayıtlı';
           saveBtn.disabled = true;
         });
         const knownBtn = el('button', 'known-word-btn', '✓ Biliyorum');
@@ -1277,7 +1277,7 @@ function renderInsightsDrawer() {
       saveBtn.type = 'button';
       const cue = state.english[exp.firstIndex];
       const exists = cue && vocabulary.some(v => v.term.toLowerCase() === exp.phrase.toLowerCase() && v.sentence === cue.text);
-      if (exists) { saveBtn.textContent = '✓'; saveBtn.disabled = true; }
+      if (exists) { saveBtn.textContent = '✓ Kayıtlı'; saveBtn.disabled = true; }
       saveBtn.addEventListener('click', () => {
         if (!cue || vocabulary.length >= 2000) return;
         vocabulary.push({
@@ -1295,7 +1295,7 @@ function renderInsightsDrawer() {
         });
         persistVocabulary();
         renderVocabulary();
-        saveBtn.textContent = '✓';
+        saveBtn.textContent = '✓ Kayıtlı';
         saveBtn.disabled = true;
       });
       actions.append(goBtn, saveBtn);
@@ -1332,41 +1332,45 @@ function renderInsightsDrawer() {
   }
 
   const wordGrid = $('insights-words');
+  const wordSection = wordGrid?.parentElement;
   const visibleTopWords = episodeAnalysis.topWords.filter(item => !knownWords.has(item.word));
   hiddenInEpisode += episodeAnalysis.topWords.length - visibleTopWords.length;
-  if (!visibleTopWords.length) {
-    const emptyMsg = episodeAnalysis.topWords.length
-      ? 'Sık geçen tüm kelimeleri biliyorum olarak işaretledin.'
-      : 'Tekrarlayan kelime analizi için yeterli satır yok.';
-    wordGrid.replaceChildren(el('p', 'vocabulary-empty', emptyMsg));
+  if (!episodeAnalysis.topWords.length) {
+    wordGrid.replaceChildren();
+    wordSection?.classList?.add?.('hidden');
   } else {
-    wordGrid.replaceChildren(...visibleTopWords.map(item => {
-      const pair = el('span', 'word-freq-pair');
-      const btn = el('button', 'word-freq-chip', `${item.word} (${item.count})`);
-      btn.type = 'button';
-      btn.addEventListener('click', () => {
-        closeDrawers();
-        state.onlyBookmarks = false;
-        state.onlyIdioms = false;
-        $('subtitle-search').value = item.word;
-        $('study-controls').classList.remove('hidden');
-        $('study-controls').open = true;
-        $('toggle-study-tools').setAttribute('aria-expanded', 'true');
-        setLineListVisible(true);
-        syncStudyOptions();
-        renderTranscript();
-        const visible = visibleIndices();
-        if (visible.length) selectLine(visible[0], true);
-        updateProgress();
-      });
-      const dismissBtn = el('button', 'word-known-mini', '✓');
-      dismissBtn.type = 'button';
-      dismissBtn.title = 'Biliyorum (özetten gizle)';
-      dismissBtn.setAttribute('aria-label', `${item.word} kelimesini biliyorum olarak gizle`);
-      dismissBtn.addEventListener('click', () => markWordKnown(item.word));
-      pair.append(btn, dismissBtn);
-      return pair;
-    }));
+    wordSection?.classList?.remove?.('hidden');
+    if (!visibleTopWords.length) {
+      wordGrid.replaceChildren(el('p', 'vocabulary-empty', 'Sık geçen tüm kelimeleri biliyorum olarak işaretledin.'));
+    } else {
+      wordGrid.replaceChildren(...visibleTopWords.map(item => {
+        const pair = el('span', 'word-freq-pair');
+        const btn = el('button', 'word-freq-chip', `${item.word} (${item.count})`);
+        btn.type = 'button';
+        btn.addEventListener('click', () => {
+          closeDrawers();
+          state.onlyBookmarks = false;
+          state.onlyIdioms = false;
+          $('subtitle-search').value = item.word;
+          $('study-controls').classList.remove('hidden');
+          $('study-controls').open = true;
+          $('toggle-study-tools').setAttribute('aria-expanded', 'true');
+          setLineListVisible(true);
+          syncStudyOptions();
+          renderTranscript();
+          const visible = visibleIndices();
+          if (visible.length) selectLine(visible[0], true);
+          updateProgress();
+        });
+        const dismissBtn = el('button', 'word-known-mini', '✓');
+        dismissBtn.type = 'button';
+        dismissBtn.title = 'Biliyorum (özetten gizle)';
+        dismissBtn.setAttribute('aria-label', `${item.word} kelimesini biliyorum olarak gizle`);
+        dismissBtn.addEventListener('click', () => markWordKnown(item.word));
+        pair.append(btn, dismissBtn);
+        return pair;
+      }));
+    }
   }
 
   const knownBar = $('insights-known-bar');
@@ -1387,6 +1391,7 @@ function renderInsightsDrawer() {
 
 function closeDrawers(restoreFocus = true) {
   activeOverlay = null;
+  document.body?.classList?.remove?.('has-overlay');
   $('drawer-backdrop').classList.add('hidden');
   $('vocabulary-panel').classList.add('hidden');
   $('insights-drawer').classList.add('hidden');
@@ -1402,6 +1407,7 @@ function openVocabularyDrawer(tab = vocabTab) {
   $('study-menu').open = false;
   drawerOpener = document.activeElement;
   activeOverlay = 'vocabulary-panel';
+  document.body?.classList?.add?.('has-overlay');
   $('drawer-backdrop').classList.remove('hidden');
   $('vocabulary-panel').classList.remove('hidden');
   switchVocabTab(tab);
@@ -1415,6 +1421,7 @@ function openInsightsDrawer() {
   drawerOpener = document.activeElement;
   activeOverlay = 'insights-drawer';
   renderInsightsDrawer();
+  document.body?.classList?.add?.('has-overlay');
   $('drawer-backdrop').classList.remove('hidden');
   $('insights-drawer').classList.remove('hidden');
   $('close-insights-drawer').focus?.();
@@ -1425,6 +1432,7 @@ function openShortcutsModal() {
   $('study-menu').open = false;
   drawerOpener = document.activeElement;
   activeOverlay = 'shortcuts-modal';
+  document.body?.classList?.add?.('has-overlay');
   $('drawer-backdrop').classList.remove('hidden');
   $('shortcuts-modal').classList.remove('hidden');
   $('close-shortcuts-modal').focus?.();
@@ -1469,8 +1477,17 @@ function applyReadingSettings() {
   document.documentElement.style.setProperty('--reading-leading', String(readingSettings.lineHeight));
 
   const themeColors = { light: '#f7f3e9', sepia: '#eee5d2', dark: '#142329' };
+  const themeLabels = { light: '☀ Açık', sepia: '📜 Sepya', dark: '☾ Koyu' };
+  const themeNames = { light: 'Açık', sepia: 'Sepya', dark: 'Koyu' };
   const metaTheme = document.querySelector?.('meta[name="theme-color"]');
   if (metaTheme) metaTheme.setAttribute('content', themeColors[resolvedTheme] || '#f7f3e9');
+  for (const btnId of ['quick-theme-toggle', 'study-theme-toggle']) {
+    const btn = $(btnId);
+    if (btn) {
+      btn.textContent = themeLabels[resolvedTheme] || '☀ Açık';
+      btn.setAttribute('aria-label', `Temayı değiştir (şu an: ${themeNames[resolvedTheme] || 'Açık'})`);
+    }
+  }
 
   $('reading-theme').value = readingSettings.theme;
   $('reading-size').value = readingSettings.fontSize;

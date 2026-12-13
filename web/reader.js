@@ -43,7 +43,6 @@ function updateProgress() {
   const atEnd = visible.length > 0 && state.current === state.english.length - 1 && visible.includes(state.current);
   $('next-button').classList.toggle('hidden', atEnd);
   $('finish-practice').classList.toggle('hidden', !atEnd);
-  $('quick-review').classList.toggle('hidden', atEnd);
   $('scene-complete').classList.toggle('hidden', !atEnd);
   $('study-hint').classList.toggle('hidden', state.visited.size > 1 || atEnd);
 }
@@ -69,7 +68,7 @@ function syncStudyOptions() {
   $('quick-autospeak').setAttribute('aria-pressed', String(state.autoSpeak));
   $('quick-media').setAttribute('aria-pressed', String(Boolean(state.mediaUrl) && !state.syntheticTime && !state.mediaCollapsed));
   const activeTools = [state.recallMode && 'Kendini dene', state.autoSpeak && 'Oto-oku'].filter(Boolean);
-  $('extra-controls-summary').textContent = activeTools.length ? `Diğer araçlar · ${activeTools.join(', ')} açık` : 'Diğer araçlar';
+  $('extra-controls-summary').textContent = activeTools.length ? `Dakikaya git ve kelime gezintisi · ${activeTools.join(', ')} açık` : 'Dakikaya git ve kelime gezintisi';
 }
 
 function setFilter(mode) {
@@ -683,7 +682,7 @@ function buildRowPatterns(cue, index) {
     seen.add(key);
     const chip = el('button', 'pattern-chip is-grammar');
     chip.type = 'button';
-    chip.append(el('strong', '', label), document.createTextNode(` (${g.title}) — ${g.meaning}`));
+    chip.append(el('strong', '', label), document.createTextNode(` · ${g.title} — ${g.meaning}`));
     chip.addEventListener('click', event => {
       event.stopPropagation();
       selectIdiom(index, g.startOffset, g);
@@ -782,7 +781,7 @@ function renderTranscript() {
     bookmark.addEventListener('click', event => { event.stopPropagation(); toggleBookmark(index); });
 
     const actionMenu = el('details', 'line-tools');
-    actionMenu.append(el('summary', '', 'Cümle araçları'), listen, slowListen, bookmark, phrase);
+    actionMenu.append(el('summary', '', 'Satır işlemleri'), listen, slowListen, bookmark, phrase);
     actions.append(actionMenu);
 
     const translationWrap = el('div', 'inline-translation-wrap hidden');
