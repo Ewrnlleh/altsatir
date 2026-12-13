@@ -313,6 +313,7 @@ function finishStudyDataset({ name, enCues, trCues, trName, syntheticTime, expli
   if (state.mediaUrl && state.mediaBoundSceneId && state.mediaBoundSceneId !== incomingId && !sameMediaStem(state.mediaName, name)) {
     detachMediaFile({ silent: true });
   }
+  if (typeof clearShadowRecording === 'function') clearShadowRecording(false);
   state.rawCues = enCues;
   state.turkishRaw = trCues;
   state.turkishFileName = trName;
@@ -994,8 +995,11 @@ async function handlePastedText(rawText, rawTitle = '') {
   }
 }
 
-function loadSampleSubtitle(withTurkish = true) {
-  const sample = globalThis.SAMPLE_SUBTITLE;
+function loadSampleSubtitle(withTurkish = true, sceneId = '') {
+  const scenes = Array.isArray(globalThis.SAMPLE_SCENES) && globalThis.SAMPLE_SCENES.length
+    ? globalThis.SAMPLE_SCENES
+    : (globalThis.SAMPLE_SUBTITLE ? [globalThis.SAMPLE_SUBTITLE] : []);
+  const sample = (sceneId && scenes.find(s => s.id === sceneId)) || scenes[0];
   if (!sample) return;
   if (state.mediaUrl) detachMediaFile({ silent: true });
   loadStudyDataset({

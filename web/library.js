@@ -887,6 +887,144 @@ function downloadTextFile(filename, content, mimeType) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function persistKnownWords() {
+  knownWordsMutationVersion++;
+  const snapshot = StudyTools.sanitizeKnownWords([...knownWords]);
+  knownWords = new Set(snapshot);
+  const hasIdb = AltSatirDB.isAvailable();
+  if (hasIdb) {
+    if (!snapshot.length) AltSatirDB.del(StudyTools.knownWordsKey).catch(() => {});
+    else AltSatirDB.set(StudyTools.knownWordsKey, snapshot).catch(() => {});
+  }
+  try {
+    if (!snapshot.length) localStorage.removeItem(StudyTools.knownWordsKey);
+    else localStorage.setItem(StudyTools.knownWordsKey, JSON.stringify(snapshot));
+    return true;
+  } catch {
+    if (hasIdb) {
+      try { localStorage.removeItem(StudyTools.knownWordsKey); } catch { /* Ignore */ }
+      return true;
+    }
+    return false;
+  }
+}
+
+function markWordKnown(word) {
+  const clean = StudyTools.sanitizeKnownWords([word])[0];
+  if (!clean) return;
+  knownWords.add(clean);
+  persistKnownWords();
+  if (episodeAnalysis) renderInsightsDrawer();
+}
+
+function resetKnownWords() {
+  knownWords.clear();
+  persistKnownWords();
+  if (episodeAnalysis) renderInsightsDrawer();
+}
+
+function renderSampleScenes() {
+  const grid = $('sample-scene-grid');
+  const scenes = Array.isArray(globalThis.SAMPLE_SCENES) ? globalThis.SAMPLE_SCENES : [];
+  if (!grid || !scenes.length) return;
+  if (!scenes.some(s => s.id === selectedSampleId)) selectedSampleId = scenes[0].id;
+  const cards = scenes.map(scene => {
+    const selected = scene.id === selectedSampleId;
+    const card = el('button', `sample-scene-card${selected ? ' is-selected' : ''}`);
+    card.type = 'button';
+    card.setAttribute('role', 'radio');
+    card.setAttribute('aria-checked', String(selected));
+    card.dataset.sceneId = scene.id;
+    const meta = el('div', 'sample-scene-meta');
+    meta.append(el('span', 'badge', scene.level), el('span', 'sample-scene-genre', `${scene.genre} · ${scene.trCues.length} cümle`));
+    card.append(meta, el('strong', '', scene.title), el('span', 'sample-scene-desc', scene.description));
+    card.addEventListener('click', () => {
+      selectedSampleId = scene.id;
+      renderSampleScenes();
+    });
+    card.addEventListener('dblclick', () => {
+      selectedSampleId = scene.id;
+      loadSampleSubtitle($('sample-with-tr').checked, selectedSampleId);
+    });
+    return card;
+  });
+  grid.replaceChildren(...cards);
+}
+
+function printEpisodeSummary() {
+  if (!episodeAnalysis || !state.english?.length) return;
+  const sheet = $('print-sheet');
+  if (!sheet) return;
+  const nodes = [];
+  const head = el('header', 'print-header');
+  head.append(
+    el('h1', '', `AltSatır — Bölüm Çalışma Özeti: ${fileName || 'Sahne'}`),
+    el('p', '', `${episodeAnalysis.cueCount} cümle · ${episodeAnalysis.uniqueWords} benzersiz kelime${episodeAnalysis.cefrTotal ? ` · %${episodeAnalysis.basicRatio} A1–B1 / %${100 - episodeAnalysis.basicRatio} B2–C1` : ''}`)
+  );
+  nodes.push(head);
+
+  const visibleAdvanced = (episodeAnalysis.advancedWords || []).filter(item => !knownWords.has(item.word));
+  if (visibleAdvanced.length) {
+    const sec = el('section', 'print-section');
+    sec.append(el('h2', '', 'Öne Çıkan İleri Seviye Kelimeler (B2–C1)'));
+    const list = el('ul', 'print-list');
+    for (const item of visibleAdvanced.slice(0, 30)) {
+      const li = el('li', 'print-row');
+      li.append(el('strong', '', `${item.word} [${item.level}] (${item.count}×)`), makeText(` — ${item.meaning}`));
+      list.append(li);
+    }
+    sec.append(list);
+    nodes.push(sec);
+  }
+
+  if (episodeAnalysis.expressions.length) {
+    const sec = el('section', 'print-section');
+    sec.append(el('h2', '', 'Deyimler, Fiil Kalıpları ve Konuşma Dili'));
+    const list = el('ul', 'print-list');
+    for (const exp of episodeAnalysis.expressions.slice(0, 40)) {
+      const li = el('li', 'print-row');
+      li.append(el('strong', '', `${exp.phrase} (${exp.count}×)`), makeText(` — ${exp.meaning}`));
+      list.append(li);
+    }
+    sec.append(list);
+    nodes.push(sec);
+  }
+
+  sheet.replaceChildren(...nodes);
+  window.print?.();
+}
+
+function printVocabularySheet() {
+  const scoped = getScopedVocabulary();
+  if (!scoped.length) {
+    $('vocabulary-status').textContent = vocabulary.length ? 'Seçili kapsamda yazdırılacak kelime yok.' : 'Yazdırmak için önce listene kelime ekle.';
+    return;
+  }
+  const sheet = $('print-sheet');
+  if (!sheet) return;
+  const scopeLabel = vocabSourceFilter === '__current__' && fileName
+    ? `Bölüm: ${fileName}`
+    : (vocabSourceFilter || 'Tüm bölümler');
+  const head = el('header', 'print-header');
+  head.append(
+    el('h1', '', 'AltSatır — Kişisel Kelime Çalışma Kâğıdı'),
+    el('p', '', `${scopeLabel} · ${scoped.length} kayıt`)
+  );
+  const list = el('div', 'print-vocab-grid');
+  for (const entry of scoped) {
+    const card = el('article', 'print-row print-vocab-item');
+    card.append(
+      el('strong', '', entry.term),
+      makeText(` — ${entry.meaning}`),
+      el('p', 'print-sentence', entry.sentence)
+    );
+    if (entry.note) card.append(el('p', 'print-note', `Not: ${entry.note}`));
+    list.append(card);
+  }
+  sheet.replaceChildren(head, list);
+  window.print?.();
+}
+
 function renderInsightsDrawer() {
   if (!episodeAnalysis) return;
   const stats = $('insights-stats');
@@ -905,6 +1043,101 @@ function renderInsightsDrawer() {
     thirdStat,
     statCard('Yakalanan kalıp', episodeAnalysis.expressions.length)
   );
+
+  const cefrBox = $('insights-cefr');
+  if (cefrBox) {
+    const total = episodeAnalysis.cefrTotal || 0;
+    const counts = episodeAnalysis.cefrCounts || { A1: 0, A2: 0, B1: 0, B2: 0, C1: 0 };
+    if (total > 0) {
+      const a12 = counts.A1 + counts.A2;
+      const b1 = counts.B1;
+      const b2c1 = counts.B2 + counts.C1;
+      const basicPct = episodeAnalysis.basicRatio;
+      const advPct = Math.max(0, 100 - basicPct);
+      const summary = el('p', 'cefr-summary', `Seviye profili: %${basicPct} Temel–Orta (A1–B1) · %${advPct} İleri (B2–C1)`);
+      const bar = el('div', 'cefr-bar');
+      bar.setAttribute('aria-hidden', 'true');
+      if (a12 > 0) { const s = el('span', 'cefr-seg is-a'); s.style.width = `${(a12 / total) * 100}%`; bar.append(s); }
+      if (b1 > 0) { const s = el('span', 'cefr-seg is-b1'); s.style.width = `${(b1 / total) * 100}%`; bar.append(s); }
+      if (b2c1 > 0) { const s = el('span', 'cefr-seg is-adv'); s.style.width = `${(b2c1 / total) * 100}%`; bar.append(s); }
+      const pills = el('div', 'cefr-pills');
+      for (const lvl of ['A1', 'A2', 'B1', 'B2', 'C1']) {
+        if (counts[lvl] > 0) pills.append(el('span', `badge cefr-pill is-${lvl.toLowerCase()}`, `${lvl}: ${counts[lvl]}`));
+      }
+      cefrBox.replaceChildren(summary, bar, pills);
+      cefrBox.classList.remove('hidden');
+    } else {
+      cefrBox.replaceChildren();
+      cefrBox.classList.add('hidden');
+    }
+  }
+
+  let hiddenInEpisode = 0;
+  const advList = $('insights-advanced');
+  if (advList) {
+    const allAdv = episodeAnalysis.advancedWords || [];
+    const visibleAdv = allAdv.filter(item => !knownWords.has(item.word));
+    hiddenInEpisode += allAdv.length - visibleAdv.length;
+    if (!visibleAdv.length) {
+      const msg = allAdv.length
+        ? 'Bu bölümdeki tüm B2–C1 kelimeleri biliyorum olarak işaretledin.'
+        : 'Bu bölümde B2–C1 seviyesinde sözlük eşleşmesi bulunamadı.';
+      advList.replaceChildren(el('p', 'vocabulary-empty', msg));
+    } else {
+      const advNodes = visibleAdv.map(adv => {
+        const item = el('div', 'insight-item');
+        const main = el('div', 'insight-item-main');
+        const titleRow = el('div', 'insight-title-row');
+        titleRow.append(
+          el('strong', '', `${adv.word} (${adv.count}×)`),
+          el('span', `badge cefr-pill is-${adv.level.toLowerCase()}`, adv.level)
+        );
+        main.append(titleRow, el('p', '', adv.meaning));
+        const actions = el('div', 'insight-item-actions');
+        const jumpLabel = state.syntheticTime ? `#${adv.firstIndex + 1}` : fmt(state.english[adv.firstIndex]?.start || 0);
+        const goBtn = el('button', '', `${jumpLabel} ↗`);
+        goBtn.type = 'button';
+        goBtn.addEventListener('click', () => {
+          closeDrawers();
+          selectLine(adv.firstIndex, true);
+        });
+        const saveBtn = el('button', '', '+ Kaydet');
+        saveBtn.type = 'button';
+        const cue = state.english[adv.firstIndex];
+        const termToSave = adv.surface || adv.word;
+        const exists = cue && vocabulary.some(v => v.term.toLowerCase() === termToSave.toLowerCase() && v.sentence === cue.text);
+        if (exists) { saveBtn.textContent = '✓'; saveBtn.disabled = true; }
+        saveBtn.addEventListener('click', () => {
+          if (!cue || vocabulary.length >= 2000) return;
+          vocabulary.push({
+            term: termToSave,
+            meaning: adv.meaning,
+            sentence: cue.text,
+            start: cue.start,
+            fileName,
+            addedAt: Date.now(),
+            reps: 0,
+            interval: 0,
+            ease: 2.5,
+            nextReview: Date.now(),
+            category: adv.level
+          });
+          persistVocabulary();
+          renderVocabulary();
+          saveBtn.textContent = '✓';
+          saveBtn.disabled = true;
+        });
+        const knownBtn = el('button', 'known-word-btn', '✓ Biliyorum');
+        knownBtn.type = 'button';
+        knownBtn.setAttribute('aria-label', `${adv.word} kelimesini biliyorum olarak gizle`);
+        knownBtn.addEventListener('click', () => markWordKnown(adv.word));
+        actions.append(goBtn, saveBtn, knownBtn);
+        item.append(main, actions);
+        return item;
+      });
+      advList.replaceChildren(...advNodes);
+    }
+  }
 
   const expList = $('insights-expressions');
   if (!episodeAnalysis.expressions.length) {
@@ -958,10 +1191,16 @@ function renderInsightsDrawer() {
   }
 
   const wordGrid = $('insights-words');
-  if (!episodeAnalysis.topWords.length) {
-    wordGrid.replaceChildren(el('p', 'vocabulary-empty', 'Tekrarlayan kelime analizi için yeterli satır yok.'));
+  const visibleTopWords = episodeAnalysis.topWords.filter(item => !knownWords.has(item.word));
+  hiddenInEpisode += episodeAnalysis.topWords.length - visibleTopWords.length;
+  if (!visibleTopWords.length) {
+    const emptyMsg = episodeAnalysis.topWords.length
+      ? 'Sık geçen tüm kelimeleri biliyorum olarak işaretledin.'
+      : 'Tekrarlayan kelime analizi için yeterli satır yok.';
+    wordGrid.replaceChildren(el('p', 'vocabulary-empty', emptyMsg));
   } else {
-    wordGrid.replaceChildren(...episodeAnalysis.topWords.map(item => {
+    wordGrid.replaceChildren(...visibleTopWords.map(item => {
+      const pair = el('span', 'word-freq-pair');
       const btn = el('button', 'word-freq-chip', `${item.word} (${item.count})`);
       btn.type = 'button';
       btn.addEventListener('click', () => {
@@ -979,8 +1218,29 @@ function renderInsightsDrawer() {
         if (visible.length) selectLine(visible[0], true);
         updateProgress();
       });
-      return btn;
+      const dismissBtn = el('button', 'word-known-mini', '✓');
+      dismissBtn.type = 'button';
+      dismissBtn.title = 'Biliyorum (özetten gizle)';
+      dismissBtn.setAttribute('aria-label', `${item.word} kelimesini biliyorum olarak gizle`);
+      dismissBtn.addEventListener('click', () => markWordKnown(item.word));
+      pair.append(btn, dismissBtn);
+      return pair;
     }));
+  }
+
+  const knownBar = $('insights-known-bar');
+  if (knownBar) {
+    if (knownWords.size > 0) {
+      const label = el('span', '', `Bildiğin ${knownWords.size} kelime özetlerden gizleniyor${hiddenInEpisode ? ` (bu bölümde ${hiddenInEpisode})` : ''}.`);
+      const resetBtn = el('button', 'text-link', 'Tümünü geri göster');
+      resetBtn.type = 'button';
+      resetBtn.addEventListener('click', resetKnownWords);
+      knownBar.replaceChildren(label, resetBtn);
+      knownBar.classList.remove('hidden');
+    } else {
+      knownBar.replaceChildren();
+      knownBar.classList.add('hidden');
+    }
   }
 }
 

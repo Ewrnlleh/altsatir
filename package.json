@@ -1,0 +1,19 @@
+{
+  "name": "altsatir",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Dizi ve film altyazılarıyla çevrimdışı İngilizce öğrenme uygulaması",
+  "license": "MIT",
+  "homepage": "https://altsatir.vercel.app",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Ewrnlleh/altsatir.git"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "check": "node -e \"const cp=require('node:child_process');for(const f of ['dictionary','idioms','study-tools','subtitle-codec','media-subtitles','session','subtitles','reader','library','app','sw'])cp.execFileSync(process.execPath,['--check','web/'+f+'.js'],{stdio:'inherit'});\"",
+    "test": "node --test"
+  }
+}

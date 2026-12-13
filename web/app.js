@@ -54,7 +54,7 @@ for (const tabId of ['tab-upload', 'tab-paste', 'tab-sample']) {
   });
 }
 $('paste-start').addEventListener('click', () => handlePastedText($('paste-input').value, $('paste-title').value));
-$('load-sample').addEventListener('click', () => loadSampleSubtitle($('sample-with-tr').checked));
+$('load-sample').addEventListener('click', () => loadSampleSubtitle($('sample-with-tr').checked, selectedSampleId));
 
 $('start-button').addEventListener('click', resumeStudyWithPending);
 $('resume-button').addEventListener('click', resumeStudyWithPending);
@@ -155,6 +155,7 @@ $('jump-form').addEventListener('submit', event => {
 
 $('new-files').addEventListener('click', () => {
   stopSpeech();
+  if (typeof clearShadowRecording === 'function') clearShadowRecording(false);
   closeDrawers();
   state.studying = false;
   document.body.classList.remove('studying');
@@ -217,6 +218,15 @@ $('open-media-picker').addEventListener('click', () => {
   $('study-menu').open = false;
   $('study-media-file').click?.();
 });
+$('open-shadow-recorder')?.addEventListener('click', () => {
+  $('study-menu').open = false;
+  toggleShadowBar(true);
+});
+$('quick-shadow')?.addEventListener('click', () => toggleShadowBar());
+$('shadow-record-btn')?.addEventListener('click', toggleShadowRecording);
+$('shadow-play-btn')?.addEventListener('click', playShadowRecording);
+$('shadow-compare-btn')?.addEventListener('click', compareShadowRecording);
+$('shadow-close-btn')?.addEventListener('click', () => toggleShadowBar(false));
 $('quick-media').addEventListener('click', () => {
   if (state.mediaUrl && !state.syntheticTime) {
     state.mediaCollapsed = !state.mediaCollapsed;
@@ -313,6 +323,8 @@ $('quick-dictation').addEventListener('click', () => openVocabularyDrawer('dicta
 $('quick-review').addEventListener('click', () => openVocabularyDrawer('cards'));
 $('finish-practice').addEventListener('click', () => openVocabularyDrawer('cards'));
 $('open-insights').addEventListener('click', openInsightsDrawer);
+$('print-insights')?.addEventListener('click', printEpisodeSummary);
+$('print-vocab')?.addEventListener('click', printVocabularySheet);
 $('open-shortcuts').addEventListener('click', openShortcutsModal);
 $('close-vocab-drawer').addEventListener('click', closeDrawers);
 $('close-insights-drawer').addEventListener('click', closeDrawers);
@@ -377,12 +389,13 @@ $('export-full-backup')?.addEventListener('click', () => {
   const activeSession = state.english?.length ? buildCurrentSessionPayload() : null;
   const defaults = StudyTools.sanitizeSettingsObject({});
   const hasCustomSettings = Object.keys(defaults).some(k => readingSettings[k] !== defaults[k]);
-  if (!vocabulary.length && !sceneShelf.length && !activeSession && !hasCustomSettings) {
+  if (!vocabulary.length && !sceneShelf.length && !activeSession && !hasCustomSettings && !knownWords.size) {
     $('vocabulary-status').textContent = 'Tam yedek için önce bir sahne aç, kelime kaydet veya ayarlarını düzenle.';
     return;
   }
   const bundle = StudyTools.buildFullBackup({
     vocabulary,
+    knownWords: [...knownWords],
     shelf: sceneShelf,
     session: activeSession,
     settings: readingSettings,
@@ -428,6 +441,11 @@ $('import-json-input').addEventListener('change', async event => {
       readingSettings = backup.settings;
       applyReadingSettings();
       persistReadingSettings();
+    }
+
+    if (backup.knownWords?.length) {
+      for (const word of backup.knownWords) knownWords.add(word);
+      persistKnownWords();
     }
 
     const incomingScenes = [];
@@ -497,6 +515,7 @@ $('forget-session').addEventListener('click', () => {
   episodeAnalysis = null;
   $('transcript').replaceChildren();
   stopSpeech();
+  if (typeof clearShadowRecording === 'function') clearShadowRecording(false);
   state.studying = false;
   if (state.mediaUrl) detachMediaFile({ silent: true });
   clearPendingTurkish();
@@ -718,18 +737,59 @@ try {
     vocabulary = entries.map(entry => StudyTools.validateVocabularyEntry(entry));
   }
   readingSettings = StudyTools.readSettings(localStorage);
+  knownWords = new Set(StudyTools.readKnownWords(localStorage));
 } catch {
   vocabularyStorageProblem = true;
   $('vocabulary-status').textContent = 'Kayıtlı kelime listesi okunamadı. Mevcut kayıt korunuyor; değişiklikler yalnızca bu oturumda.';
 }
 
 renderVocabulary();
+renderSampleScenes();
 applyReadingSettings();
 restoreTranslationCache();
 restoreShelf();
 restoreSession();
 hydrateFromIndexedDb();
 if (typeof initSwipeNavigation === 'function') initSwipeNavigation();
+
+(() => {
+  const installBtn = $('install-pwa-button');
+  const hintBar = $('pwa-install-hint');
+  const closeHint = $('close-pwa-hint');
+  const isStandalone = Boolean(window.matchMedia?.('(display-mode: standalone)').matches || globalThis.navigator?.standalone === true);
+  const ua = globalThis.navigator?.userAgent || '';
+  const isIos = /\b(iPad|iPhone|iPod)\b/i.test(ua) || (globalThis.navigator?.platform === 'MacIntel' && (globalThis.navigator?.maxTouchPoints || 0) > 1);
+
+  if (installBtn && isIos && !isStandalone) {
+    installBtn.classList.remove('hidden');
+  }
+  window.addEventListener('beforeinstallprompt', event => {
+    event.preventDefault?.();
+    deferredInstallPrompt = event;
+    if (installBtn && !isStandalone) installBtn.classList.remove('hidden');
+  });
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    installBtn?.classList.add('hidden');
+    hintBar?.classList.add('hidden');
+  });
+  installBtn?.addEventListener('click', async () => {
+    if (deferredInstallPrompt && typeof deferredInstallPrompt.prompt === 'function') {
+      const promptEvent = deferredInstallPrompt;
+      deferredInstallPrompt = null;
+      await promptEvent.prompt();
+      const choice = await promptEvent.userChoice?.catch?.(() => null);
+      if (choice?.outcome === 'accepted') {
+        installBtn.classList.add('hidden');
+      } else {
+        deferredInstallPrompt = promptEvent;
+      }
+      return;
+    }
+    if (hintBar) hintBar.classList.toggle('hidden');
+  });
+  closeHint?.addEventListener('click', () => hintBar?.classList.add('hidden'));
+})();
 
 if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && typeof location !== 'undefined' &&
     (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {

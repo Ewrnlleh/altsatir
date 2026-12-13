@@ -309,6 +309,7 @@ function updateSelectedLine(index, scroll = true, fromUserNav = false) {
     clearTimeout(wordTranslationTimer);
     state.selectedWord = null;
     state.phraseMode = false;
+    if (state.shadowRecording || state.shadowAudioUrl) clearShadowRecording(state.shadowBarOpen);
     renderWordSelection();
   }
   const previousExpanded = state.expandedIndex;
@@ -1455,4 +1456,207 @@ function bindSwipeSurface(surface, requireCurrentEntry = false) {
 function initSwipeNavigation() {
   bindSwipeSurface($('transcript'), true);
   bindSwipeSurface($('media-caption-box'), false);
+}
+
+function syncShadowBar() {
+  const bar = $('shadow-bar');
+  const chip = $('quick-shadow');
+  const open = Boolean(state.shadowBarOpen && state.english?.length);
+  if (bar) bar.classList.toggle('hidden', !open);
+  if (chip) chip.setAttribute('aria-pressed', String(open));
+  const recBtn = $('shadow-record-btn');
+  if (recBtn) {
+    recBtn.textContent = state.shadowRecording ? '⏹ Durdur' : '🎙 Kaydet';
+    recBtn.setAttribute('aria-pressed', String(state.shadowRecording));
+  }
+  const hasClip = Boolean(state.shadowAudioUrl) && !state.shadowRecording;
+  if ($('shadow-play-btn')) $('shadow-play-btn').disabled = !hasClip;
+  if ($('shadow-compare-btn')) $('shadow-compare-btn').disabled = !hasClip;
+}
+
+function stopShadowStream() {
+  if (shadowMediaRecorder && shadowMediaRecorder.state && shadowMediaRecorder.state !== 'inactive') {
+    try { shadowMediaRecorder.stop(); } catch { /* Ignore */ }
+  }
+  if (shadowMediaStream) {
+    shadowMediaStream.getTracks?.().forEach(track => track.stop?.());
+    shadowMediaStream = null;
+  }
+  shadowMediaRecorder = null;
+  state.shadowRecording = false;
+}
+
+function clearShadowRecording(keepBarOpen = true) {
+  shadowCompareSession++;
+  if (shadowAudioPlayer) {
+    shadowAudioPlayer.pause?.();
+    shadowAudioPlayer = null;
+  }
+  stopShadowStream();
+  if (state.shadowAudioUrl) {
+    URL.revokeObjectURL?.(state.shadowAudioUrl);
+    state.shadowAudioUrl = '';
+  }
+  state.shadowCueIndex = -1;
+  if (!keepBarOpen) state.shadowBarOpen = false;
+  if ($('shadow-status')) {
+    $('shadow-status').textContent = 'Repliği dinle, ardından kendi sesinle tekrar edip karşılaştır (yalnızca bu cihazda bellekte tutulur).';
+  }
+  syncShadowBar();
+}
+
+function toggleShadowBar(force) {
+  const next = force === undefined ? !state.shadowBarOpen : Boolean(force);
+  state.shadowBarOpen = next;
+  if (!next) {
+    shadowCompareSession++;
+    if (shadowAudioPlayer) { shadowAudioPlayer.pause?.(); shadowAudioPlayer = null; }
+    stopShadowStream();
+  }
+  syncShadowBar();
+}
+
+async function toggleShadowRecording() {
+  if (!state.english?.length) return;
+  if (state.shadowRecording && shadowMediaRecorder) {
+    try { shadowMediaRecorder.stop(); } catch { stopShadowStream(); syncShadowBar(); }
+    return;
+  }
+  if (!globalThis.navigator?.mediaDevices?.getUserMedia || typeof globalThis.MediaRecorder !== 'function') {
+    if ($('shadow-status')) $('shadow-status').textContent = 'Bu tarayıcı mikrofonla ses kaydını desteklemiyor.';
+    return;
+  }
+  stopSpeech();
+  const media = $('study-media');
+  if (media && media.paused === false) media.pause?.();
+  if (shadowAudioPlayer) { shadowAudioPlayer.pause?.(); shadowAudioPlayer = null; }
+  if (state.shadowAudioUrl) {
+    URL.revokeObjectURL?.(state.shadowAudioUrl);
+    state.shadowAudioUrl = '';
+  }
+  const cueIdx = state.current;
+  try {
+    const stream = await globalThis.navigator.mediaDevices.getUserMedia({ audio: true });
+    shadowMediaStream = stream;
+    const chunks = [];
+    const recorder = new globalThis.MediaRecorder(stream);
+    shadowMediaRecorder = recorder;
+    recorder.ondataavailable = event => {
+      if (event?.data && event.data.size > 0) chunks.push(event.data);
+    };
+    recorder.onstop = () => {
+      stream.getTracks?.().forEach(track => track.stop?.());
+      if (shadowMediaStream === stream) shadowMediaStream = null;
+      if (shadowMediaRecorder === recorder) shadowMediaRecorder = null;
+      state.shadowRecording = false;
+      if (chunks.length && state.current === cueIdx) {
+        const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+        state.shadowAudioUrl = URL.createObjectURL ? URL.createObjectURL(blob) : 'blob:shadow-clip';
+        state.shadowCueIndex = cueIdx;
+        if ($('shadow-status')) $('shadow-status').textContent = 'Kaydın hazır (yalnızca bu cihazda bellekte tutulur). Dinleyebilir veya karşılaştırabilirsin.';
+      } else if ($('shadow-status')) {
+        $('shadow-status').textContent = 'Kayıt durduruldu.';
+      }
+      syncShadowBar();
+    };
+    recorder.onerror = () => {
+      stream.getTracks?.().forEach(track => track.stop?.());
+      shadowMediaStream = null;
+      shadowMediaRecorder = null;
+      state.shadowRecording = false;
+      if ($('shadow-status')) $('shadow-status').textContent = 'Ses kaydı sırasında hata oluştu.';
+      syncShadowBar();
+    };
+    recorder.start();
+    state.shadowRecording = true;
+    if ($('shadow-status')) $('shadow-status').textContent = 'Kaydediliyor… Bitirmek için "⏹ Durdur" düğmesine bas.';
+    syncShadowBar();
+  } catch {
+    stopShadowStream();
+    if ($('shadow-status')) $('shadow-status').textContent = 'Mikrofon izni verilmedi veya mikrofon bulunamadı.';
+    syncShadowBar();
+  }
+}
+
+function playShadowRecording() {
+  if (!state.shadowAudioUrl || typeof globalThis.Audio !== 'function') return Promise.resolve(false);
+  stopSpeech();
+  const media = $('study-media');
+  if (media && media.paused === false) media.pause?.();
+  if (shadowAudioPlayer) {
+    shadowAudioPlayer.pause?.();
+    shadowAudioPlayer = null;
+  }
+  const audio = new globalThis.Audio(state.shadowAudioUrl);
+  shadowAudioPlayer = audio;
+  if ($('shadow-status')) $('shadow-status').textContent = 'Kendi kaydın çalınıyor…';
+  return new Promise(resolve => {
+    const done = msg => {
+      if (shadowAudioPlayer === audio) shadowAudioPlayer = null;
+      if (msg && $('shadow-status')) $('shadow-status').textContent = msg;
+      resolve(true);
+    };
+    audio.onended = () => done('Kayıt dinlendi. Tekrar kaydedebilir veya orijinalle karşılaştırabilirsin.');
+    audio.onerror = () => done('Kayıt oynatılamadı.');
+    const p = audio.play?.();
+    if (p?.catch) p.catch(() => done('Kayıt oynatılamadı.'));
+  });
+}
+
+async function compareShadowRecording() {
+  const cue = state.english?.[state.current];
+  if (!state.shadowAudioUrl || !cue) return;
+  const cmpId = ++shadowCompareSession;
+  if ($('shadow-status')) $('shadow-status').textContent = '1/2 Orijinal replik çalınıyor…';
+
+  if (state.mediaUrl && !state.syntheticTime) {
+    const media = $('study-media');
+    const offset = state.mediaOffset || 0;
+    const targetEnd = Math.max(0.2, cue.end + offset);
+    seekMediaToCue(state.current);
+    await new Promise(resolve => {
+      let finished = false;
+      const cleanup = () => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        media.removeEventListener?.('timeupdate', onTick);
+        media.removeEventListener?.('pause', cleanup);
+        media.removeEventListener?.('ended', cleanup);
+        resolve();
+      };
+      const onTick = () => {
+        if ((Number(media.currentTime) || 0) >= targetEnd || cmpId !== shadowCompareSession) {
+          media.pause?.();
+          cleanup();
+        }
+      };
+      const timer = setTimeout(() => { media.pause?.(); cleanup(); }, Math.max(1500, Math.min(20000, (cue.end - cue.start + 0.8) * 1000)));
+      media.addEventListener?.('timeupdate', onTick);
+      media.addEventListener?.('pause', cleanup);
+      media.addEventListener?.('ended', cleanup);
+      const p = media.play?.();
+      if (p?.catch) p.catch(cleanup);
+    });
+  } else if ('speechSynthesis' in window) {
+    await new Promise(resolve => {
+      let done = false;
+      const finishWait = () => { if (!done) { done = true; clearTimeout(timer); resolve(); } };
+      speakText(cue.text);
+      const utt = activeUtterance;
+      const timer = setTimeout(finishWait, Math.max(2000, Math.min(15000, cue.text.length * 110)));
+      if (utt) {
+        const origEnd = utt.onend;
+        const origErr = utt.onerror;
+        utt.onend = () => { origEnd?.(); finishWait(); };
+        utt.onerror = () => { origErr?.(); finishWait(); };
+      } else {
+        finishWait();
+      }
+    });
+  }
+
+  if (cmpId !== shadowCompareSession || !state.shadowAudioUrl) return;
+  if ($('shadow-status')) $('shadow-status').textContent = '2/2 Senin kaydın çalınıyor…';
+  await playShadowRecording();
 }

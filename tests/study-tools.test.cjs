@@ -2295,7 +2295,7 @@ test('Service Worker çevrimdışı navigate isteğinde index.html yedeğini ve 
     },
     caches: {
       async open() { return { async addAll() {}, async put() {} }; },
-      async keys() { return ['altsatir-shell-v8', 'altsatir-shell-v9', 'other-cache']; },
+      async keys() { return ['altsatir-shell-v9', 'altsatir-shell-v10', 'other-cache']; },
       async delete(key) { deletedCaches.push(key); return true; },
       async match(req) {
         const key = typeof req === 'string' ? req : req.url;
@@ -2310,7 +2310,7 @@ test('Service Worker çevrimdışı navigate isteğinde index.html yedeğini ve 
   let waitPromise = null;
   listeners.activate({ waitUntil(p) { waitPromise = p; } });
   await waitPromise;
-  assert.deepEqual(deletedCaches, ['altsatir-shell-v8']);
+  assert.deepEqual(deletedCaches, ['altsatir-shell-v9']);
 
   // 2) Önbellek boşken çevrimdışı navigate isteği undefined değil geçerli Response.error() döndürür
   let emptyRespPromise = null;
@@ -2392,4 +2392,194 @@ test('sezonluk çift dilli ZIP arşivi bölümleri EN+TR eşleştirip Sahne Kita
   assert.equal(vm.runInContext('state.turkishFileName', c), 'S01E01/Turkish.srt');
   const nestedEp2 = vm.runInContext('sceneShelf.find(item => item.fileName === "S01E02/English.srt")', c);
   assert.ok(nestedEp2 && nestedEp2.turkishFileName === 'S01E02/Turkish.srt');
+});
+
+test('CEFR zorluk analizi B2-C1 kelimeleri listeler; Biliyorum elemesi IndexedDB ve Tam Yedekle korunur', async () => {
+  const idbStore = new Map();
+  const mockIdb = makeMockIndexedDb(idbStore);
+  const c = withDom(app({}, { indexedDB: mockIdb }));
+
+  const create = c.document.createElement;
+  const advRendered = [];
+  c.document.getElementById('insights-advanced').replaceChildren = (...nodes) => {
+    advRendered.length = 0;
+    advRendered.push(...nodes);
+  };
+  c.document.createElement = tag => {
+    const node = create(tag);
+    node.children = [];
+    node.append = (...args) => { node.children.push(...args); };
+    return node;
+  };
+
+  vm.runInContext(`
+    loadSampleSubtitle(true, 'detective');
+    openInsightsDrawer();
+  `, c);
+
+  const analysis = vm.runInContext('episodeAnalysis', c);
+  assert.ok(analysis.cefrTotal > 10, 'sözlük eşleşmesi üretilmeli');
+  assert.ok(analysis.cefrCounts.B2 >= 2, 'B2 kelimeleri sayılmalı');
+  assert.ok(analysis.cefrCounts.C1 >= 2, 'C1 kelimeleri sayılmalı');
+  assert.ok(analysis.advancedWords.some(w => w.word === 'alibi' && w.level === 'B2'));
+  assert.ok(analysis.advancedWords.some(w => w.word === 'absurd' && w.level === 'C1'));
+  const beforeAdvCount = advRendered.length;
+  assert.ok(beforeAdvCount >= 4);
+
+  // "alibi" kelimesini Biliyorum olarak işaretle -> özetten gizlenir ve IndexedDB + Tam Yedek içine girer
+  vm.runInContext('markWordKnown("alibi");', c);
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(advRendered.length, beforeAdvCount - 1);
+  assert.ok(idbStore.get('altsatir-known-words-v1').includes('alibi'));
+
+  const backup = vm.runInContext('StudyTools.buildFullBackup({ knownWords: [...knownWords] })', c);
+  assert.equal(backup.version, 2);
+  assert.deepEqual(Array.from(backup.knownWords), ['alibi']);
+  const parsed = c.StudyTools.parseBackupPayload(JSON.parse(JSON.stringify(backup)));
+  assert.deepEqual(Array.from(parsed.knownWords), ['alibi']);
+
+  // Yeni oturumda localStorage boşken IndexedDB knownWords kurtarır
+  const c2 = withDom(app({}, { indexedDB: mockIdb }));
+  await vm.runInContext('hydrateFromIndexedDb()', c2);
+  assert.equal(vm.runInContext('knownWords.has("alibi")', c2), true);
+});
+
+test('çoklu hazır sahneler, PWA kurulum düğmesi ve SEO/depo dosyaları eksiksiz çalışır', async () => {
+  const winListeners = {};
+  const installClasses = new Set(['hidden']);
+  const c = withDom(app({}, {
+    window: {
+      addEventListener(type, fn) { winListeners[type] = fn; },
+      matchMedia: () => ({ matches: false })
+    }
+  }));
+  const installBtn = c.document.getElementById('install-pwa-button');
+  installBtn.classList = {
+    add(x) { installClasses.add(x); },
+    remove(x) { installClasses.delete(x); },
+    toggle(x, f) { const on = f === undefined ? !installClasses.has(x) : Boolean(f); if (on) installClasses.add(x); else installClasses.delete(x); return on; },
+    contains(x) { return installClasses.has(x); }
+  };
+
+  // 1) 4 hazır sahnenin tamamı geçerli ve seçilerek açılabiliyor
+  assert.equal(vm.runInContext('SAMPLE_SCENES.length', c), 4);
+  for (const id of ['coffee', 'airport', 'detective', 'scifi']) {
+    const valid = vm.runInContext(`(() => { const s = SAMPLE_SCENES.find(x => x.id === ${JSON.stringify(id)}); return Boolean(s && StudyTools.validCues(s.enCues) && StudyTools.validCues(s.trCues)); })()`, c);
+    assert.equal(valid, true, `${id} hazır sahnesi geçerli olmalı`);
+  }
+  vm.runInContext('loadSampleSubtitle(true, "scifi");', c);
+  assert.equal(vm.runInContext('fileName', c), 'Ornek-Sahne-Yorunge-Istasyonu.srt');
+  assert.match(vm.runInContext('state.turkishMatches[0]', c), /yörüngemizde/i);
+
+  // 2) PWA beforeinstallprompt yakalanır ve Kur düğmesi prompt() çağırır
+  let prompted = false;
+  winListeners.beforeinstallprompt({
+    preventDefault() {},
+    async prompt() { prompted = true; },
+    userChoice: Promise.resolve({ outcome: 'accepted' })
+  });
+  assert.equal(installClasses.has('hidden'), false);
+  await installBtn.listeners.click();
+  assert.equal(prompted, true);
+  assert.equal(installClasses.has('hidden'), true);
+
+  // 3) Statik site ve depo dosyaları
+  const robots = fs.readFileSync(path.join(__dirname, '..', 'web', 'robots.txt'), 'utf8');
+  assert.match(robots, /Sitemap:\s*https:\/\/altsatir\.vercel\.app\/sitemap\.xml/);
+  const sitemap = fs.readFileSync(path.join(__dirname, '..', 'web', 'sitemap.xml'), 'utf8');
+  assert.match(sitemap, /<loc>https:\/\/altsatir\.vercel\.app\/<\/loc>/);
+  const notFound = fs.readFileSync(path.join(__dirname, '..', 'web', '404.html'), 'utf8');
+  assert.match(notFound, /Bu sahne bulunamadı/);
+  assert.doesNotMatch(notFound, /<script/i);
+  const html = fs.readFileSync(path.join(__dirname, '..', 'web', 'index.html'), 'utf8');
+  assert.match(html, /type="application\/ld\+json"/);
+  assert.match(html, /"@type":\s*"WebApplication"/);
+  const vercelCfg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'vercel.json'), 'utf8'));
+  const permHdr = vercelCfg.headers[0].headers.find(h => h.key === 'Permissions-Policy');
+  assert.match(permHdr.value, /microphone=\(self\)/);
+  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+  assert.equal(pkg.dependencies, undefined);
+  assert.equal(pkg.scripts.build, undefined);
+  assert.equal(pkg.scripts.test, 'node --test');
+  const license = fs.readFileSync(path.join(__dirname, '..', 'LICENSE'), 'utf8');
+  assert.match(license, /MIT License/);
+  const ci = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'ci.yml'), 'utf8');
+  assert.match(ci, /npm run check/);
+  assert.match(ci, /npm test/);
+});
+
+test('yazdırılabilir çalışma kâğıdı ve cihaz içi Shadowing telaffuz kaydı güvenli yaşam döngüsüyle çalışır', async () => {
+  let printedCount = 0;
+  let tracksStopped = 0;
+  const revokedUrls = [];
+  const printNodes = [];
+
+  class FakeMediaRecorder {
+    constructor() { this.state = 'inactive'; this.mimeType = 'audio/webm'; }
+    start() { this.state = 'recording'; }
+    stop() {
+      this.state = 'inactive';
+      this.ondataavailable?.({ data: new Blob(['fake-audio'], { type: 'audio/webm' }) });
+      this.onstop?.();
+    }
+  }
+
+  const c = withDom(app({}, {
+    MediaRecorder: FakeMediaRecorder,
+    URL: {
+      createObjectURL: () => 'blob:shadow-rec-1',
+      revokeObjectURL: u => revokedUrls.push(u)
+    },
+    navigator: {
+      mediaDevices: {
+        async getUserMedia() {
+          return { getTracks: () => [{ stop() { tracksStopped++; } }] };
+        }
+      }
+    },
+    window: {
+      addEventListener() {},
+      print() { printedCount++; }
+    }
+  }));
+
+  c.document.getElementById('print-sheet').replaceChildren = (...nodes) => {
+    printNodes.length = 0;
+    printNodes.push(...nodes);
+  };
+
+  vm.runInContext(`
+    loadSampleSubtitle(true, 'detective');
+    vocabulary = [{
+      term: 'alibi',
+      meaning: 'suçsuzluk kanıtı',
+      sentence: 'Sit down. We need to go over your alibi one more time.',
+      start: 1,
+      fileName: 'Ornek-Sahne-Gece-Sorgusu.srt',
+      note: 'polisiye terimi'
+    }];
+    printEpisodeSummary();
+  `, c);
+  assert.equal(printedCount, 1);
+  assert.ok(printNodes.length >= 2, 'bölüm özeti yazdırma alanına yazılmalı');
+
+  vm.runInContext('printVocabularySheet();', c);
+  assert.equal(printedCount, 2);
+  assert.equal(printNodes.length, 2);
+
+  // Shadowing ses kaydı: başlat -> durdur (mikrofon izi kapanır) -> cümle değiştir (blob URL temizlenir)
+  vm.runInContext('toggleShadowBar(true);', c);
+  assert.equal(vm.runInContext('state.shadowBarOpen', c), true);
+  await vm.runInContext('toggleShadowRecording()', c);
+  assert.equal(vm.runInContext('state.shadowRecording', c), true);
+  await vm.runInContext('toggleShadowRecording()', c);
+  assert.equal(vm.runInContext('state.shadowRecording', c), false);
+  assert.equal(tracksStopped, 1, 'kayıt bitince mikrofon akışı anında kapatılmalı');
+  assert.equal(vm.runInContext('state.shadowAudioUrl', c), 'blob:shadow-rec-1');
+  assert.equal(vm.runInContext('$("shadow-play-btn").disabled', c), false);
+  assert.equal(vm.runInContext('$("shadow-compare-btn").disabled', c), false);
+
+  vm.runInContext('selectLine(1, false);', c);
+  assert.equal(vm.runInContext('state.shadowAudioUrl', c), '');
+  assert.deepEqual(revokedUrls, ['blob:shadow-rec-1']);
 });

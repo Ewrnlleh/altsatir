@@ -34,6 +34,24 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
   <meta name="twitter:image" content="https://altsatir.vercel.app/icons/og-card.png" />
   <meta name="twitter:image:alt" content="AltSatır — Sahnelerle İngilizce öğren" />
   <link rel="canonical" href="https://altsatir.vercel.app/" />
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      "name": "AltSatır",
+      "url": "https://altsatir.vercel.app/",
+      "inLanguage": "tr",
+      "applicationCategory": "EducationalApplication",
+      "operatingSystem": "All",
+      "isAccessibleForFree": true,
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "TRY"
+      },
+      "description": "Dizi ve film altyazılarıyla çevrimdışı İngilizce öğrenme uygulaması: çift altyazı, yerel video senkronu, 8.700+ kelimelik CEFR sözlük, dikte ve aralıklı tekrar."
+    }
+  </script>
   <title>AltSatır — Dizi ve film altyazılarıyla İngilizce öğren</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
@@ -80,6 +98,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
         <span>altsatır</span>
       </a>
       <div class="topbar-actions">
+        <button class="icon-pill hidden" id="install-pwa-button" type="button" title="AltSatır uygulamasını cihazına kur">📲 Kur</button>
         <button class="icon-pill" id="quick-theme-toggle" type="button" aria-label="Temayı değiştir" title="Temayı değiştir (Açık / Sepya / Koyu)">◐ Tema</button>
         <button class="icon-pill" id="topbar-vocab-button" type="button">
           <span>Kelime listem</span>
@@ -93,6 +112,10 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
       <div class="loading-notice hidden" id="loading-notice" role="status" aria-live="polite">
         <span id="loading-label">Sahne hazırlanıyor…</span>
         <button id="cancel-loading" type="button">İptal</button>
+      </div>
+      <div class="loading-notice hidden" id="pwa-install-hint" role="status" aria-live="polite">
+        <span id="pwa-install-text">iPhone/iPad’de kurmak için Safari’de Paylaş → Ana Ekrana Ekle seçeneğine dokun.</span>
+        <button id="close-pwa-hint" type="button">Tamam</button>
       </div>
       <div class="landing">
       <section class="intro" aria-labelledby="page-title">
@@ -224,9 +247,10 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
         <div class="source-panel hidden" id="panel-sample" role="tabpanel" aria-labelledby="tab-sample">
           <div class="sample-box">
             <div class="sample-info">
-              <span class="step-label">ÖRNEK SAHNE · 15 CÜMLE</span>
-              <h3>Kahve molası</h3>
-              <p>Kısa bir sahneyle günlük ifadeleri keşfet.</p>
+              <span class="step-label">HAZIR SAHNELER · A2 – C1</span>
+              <h3>Seviyene göre bir sahne seç</h3>
+              <p>Dosya yüklemeden günlük konuşma, seyahat, polisiye veya bilim kurgu sahnesiyle hemen dene.</p>
+              <div class="sample-scene-grid" id="sample-scene-grid" role="radiogroup" aria-label="Hazır örnek sahneler"></div>
               <label class="sample-checkbox">
                 <input id="sample-with-tr" type="checkbox" checked />
                 <span>Türkçe altyazıyı ekle</span>
@@ -236,6 +260,14 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
           </div>
         </div>
 
+        <details class="guide-note" id="how-it-works">
+          <summary>Nasıl çalışır ve altyazı nereden bulunur?</summary>
+          <ol class="guide-steps">
+            <li><strong>Altyazı veya video seç:</strong> Bölümün <code>.srt</code>, <code>.vtt</code>, <code>.ass</code> veya <code>.zip</code> altyazı dosyasını (istersen İngilizce + Türkçe birlikte veya gömülü altyazılı <code>.mkv</code>/<code>.mp4</code> videoyu) yukarıdaki alana sürükle.</li>
+            <li><strong>İzlemeden önce hazırlan:</strong> Çalışma ekranında <strong>Araçlar → Hazırlan</strong> menüsünden bölümdeki deyimleri ve <strong>B2–C1</strong> ileri seviye kelimeleri gözden geçir, zaten bildiklerini <strong>Biliyorum</strong> ile ele.</li>
+            <li><strong>İzlerken ve sonrasında pekiştir:</strong> Kelimelere dokunup çevrimdışı sözlükten kaydet; <strong>Kartlar (SRS)</strong>, <strong>Boşluk</strong>, <strong>Dinle ve Yaz</strong> veya <strong>🎙 Telaffuz</strong> ile tekrar et.</li>
+          </ol>
+        </details>
         <details class="privacy-note">
           <summary>Verilerin hakkında</summary>
           <p>Altyazın ve ilerlemen bu tarayıcıda saklanır. Türkçe altyazısı olmayan satırlarda seçtiğin kelime veya cümle çeviri servisine gönderilebilir.</p>
@@ -259,6 +291,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
             <button class="tool-chip" id="open-insights" type="button">Hazırlan <span class="badge" id="insights-count">0</span></button>
             <button class="tool-chip" id="open-practice" type="button">Tekrar et</button>
             <button class="tool-chip" id="open-dictation" type="button">🎧 Dinle ve Yaz</button>
+            <button class="tool-chip" id="open-shadow-recorder" type="button">🎙 Telaffuz kaydı</button>
             <button class="tool-chip" id="open-media-picker" type="button">🎬 Video / Ses bağla</button>
             <input id="study-media-file" class="visually-hidden" type="file" accept="video/*,audio/*,.mkv,.mp4,.webm,.mp3,.m4a,.wav,.ogg" />
             <button class="tool-chip" id="toggle-line-list" type="button" aria-pressed="false">Cümle listesi</button>
@@ -288,6 +321,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
           <button class="mode-chip" id="quick-autospeak" type="button" aria-pressed="false" title="Yeni cümleye geçince otomatik seslendir">Oto-oku</button>
           <button class="mode-chip" id="quick-line-list" type="button" aria-pressed="false">Cümle listesi</button>
           <button class="mode-chip" id="quick-dictation" type="button">🎧 Dikte</button>
+          <button class="mode-chip" id="quick-shadow" type="button" aria-pressed="false" title="Kendi sesini kaydet ve orijinal replikle karşılaştır">🎙 Telaffuz</button>
           <button class="mode-chip" id="quick-media" type="button">🎬 Medya</button>
         </div>
         <p class="study-hint" id="study-hint"><svg class="character" viewBox="0 0 96 76" aria-hidden="true"><use href="#satir-thinking"></use></svg><span>Bir kelimeye dokun, kaydet ve tekrar et.</span></p>
@@ -410,6 +444,16 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
         <p class="phrase-hint hidden" id="phrase-hint" role="status">İlk ve son kelimeyi seçerek bir ifade oluştur.</p>
         <span class="visually-hidden" id="jump-help">Dakika:saniye, saat:dakika:saniye veya #satır numarası yaz.</span>
 
+        <section class="shadow-bar hidden" id="shadow-bar" aria-label="Telaffuz kaydı ve karşılaştırma">
+          <div class="shadow-controls">
+            <button class="tool-chip" id="shadow-record-btn" type="button">🎙 Kaydet</button>
+            <button class="tool-chip" id="shadow-play-btn" type="button" disabled>▶ Kaydımı dinle</button>
+            <button class="tool-chip" id="shadow-compare-btn" type="button" disabled>⇄ Karşılaştır</button>
+            <button class="text-link" id="shadow-close-btn" type="button">Gizle</button>
+          </div>
+          <p class="mini-status" id="shadow-status" role="status">Repliği dinle, ardından kendi sesinle tekrar edip karşılaştır (yalnızca bu cihazda bellekte tutulur).</p>
+        </section>
+
         <section class="media-stage hidden" id="media-stage" aria-label="Sahne medya oynatıcısı">
           <div class="media-viewport" id="media-viewport">
             <video id="study-media" class="study-media" controls controlslist="nofullscreen" playsinline preload="metadata"></video>
@@ -465,6 +509,14 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
         </nav>
       </section>
     </main>
+    <footer class="site-footer">
+      <span>AltSatır · Hesapsız, sunucusuz ve çevrimdışı çalışabilen altyazı öğrenme aracı</span>
+      <span class="site-footer-links">
+        <a href="https://github.com/Ewrnlleh/altsatir" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <span aria-hidden="true">·</span>
+        <span>MIT Lisansı</span>
+      </span>
+    </footer>
   </div>
 
   <!-- Paylaşılan yüzen kelime/ifade kartı -->
@@ -533,6 +585,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
               <button class="mini-action" id="export-tsv" type="button" title="Anki için TSV indir">Anki TSV</button>
               <button class="mini-action" id="export-json" type="button" title="Yalnızca kelime listesini JSON olarak indir">Kelime JSON</button>
               <button class="mini-action" id="export-full-backup" type="button" title="Kelimeler, Sahne Kitaplığı, kaldığın çalışma ve okuma ayarlarını tek dosyada indir">Tam yedek</button>
+              <button class="mini-action" id="print-vocab" type="button" title="Kelime listesini yazdır veya PDF olarak kaydet">🖨 Yazdır</button>
               <label class="mini-action file-label" title="Tam yedek veya kelime JSON dosyası yükle">
                 <span>İçe aktar</span>
                 <input id="import-json-input" type="file" accept=".json,application/json" />
@@ -555,12 +608,20 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
     <div class="drawer-head">
       <div>
         <h2 id="insights-drawer-title">Bölüm Özeti</h2>
-        <p class="drawer-sub">İzlemeden önce öne çıkan deyimleri, fiil kalıplarını ve sık kelimeleri gör.</p>
+        <p class="drawer-sub">İzlemeden önce seviye dağılımını, B2–C1 kelimeleri ve öne çıkan deyimleri gör.</p>
       </div>
-      <button class="drawer-close" id="close-insights-drawer" type="button" aria-label="Bölüm özetini kapat">×</button>
+      <div class="drawer-head-actions">
+        <button class="mini-action" id="print-insights" type="button" title="Bölüm özetini yazdır veya PDF kaydet">🖨 Yazdır</button>
+        <button class="drawer-close" id="close-insights-drawer" type="button" aria-label="Bölüm özetini kapat">×</button>
+      </div>
     </div>
     <div class="drawer-body">
       <div class="insights-stats" id="insights-stats"></div>
+      <div class="insights-cefr" id="insights-cefr"></div>
+      <section class="insights-section">
+        <h3>İzlemeden Önce Göz At: İleri Seviye Kelimeler (B2–C1)</h3>
+        <div id="insights-advanced"></div>
+      </section>
       <section class="insights-section">
         <h3>Tespit Edilen Deyimler, Fiil Kalıpları ve Konuşma Dili</h3>
         <div id="insights-expressions"></div>
@@ -569,6 +630,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
         <h3>Bölümde En Sık Geçen Kelimeler</h3>
         <div class="word-chip-grid" id="insights-words"></div>
       </section>
+      <div class="insights-known-bar hidden" id="insights-known-bar"></div>
     </div>
   </aside>
 
@@ -597,5 +659,8 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
       <div><kbd>Esc</kbd></div><div>Kelime kartını, çekmeceyi veya sesi kapat</div>
     </div>
   </div>
+
+  <!-- Yalnızca yazdırma / PDF çıktısında görünen çalışma kâğıdı -->
+  <section class="print-sheet" id="print-sheet" aria-hidden="true"></section>
 </body>
 </html>

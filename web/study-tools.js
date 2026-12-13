@@ -75,6 +75,8 @@ globalThis.StudyTools = {
   maxShelfItems: 10,
   vocabularyKey: 'altsatir-vocabulary-v1',
   settingsKey: 'altsatir-reading-v1',
+  knownWordsKey: 'altsatir-known-words-v1',
+  maxKnownWords: 5000,
   limits: { fileBytes: 2 * 1024 * 1024, backupBytes: 25 * 1024 * 1024, cues: 6000, cueText: 1000, totalText: 500000, maxTime: 7 * 24 * 3600 },
   decodeEntities(text) {
     const named = {
@@ -287,6 +289,27 @@ globalThis.StudyTools = {
       return this.sanitizeSettingsObject(saved);
     } catch { return this.sanitizeSettingsObject({}); }
   },
+  sanitizeKnownWords(list) {
+    if (!Array.isArray(list)) return [];
+    const seen = new Set();
+    const out = [];
+    for (const raw of list) {
+      if (typeof raw !== 'string') continue;
+      const clean = raw.toLowerCase().replace(/[’‘`]/g, "'").replace(/\s+/g, ' ').trim();
+      if (!clean || clean.length > 80 || !/^[a-z]+(?:['-][a-z]+)*(?:\s+[a-z]+(?:['-][a-z]+)*)*$/.test(clean)) continue;
+      if (seen.has(clean)) continue;
+      seen.add(clean);
+      out.push(clean);
+      if (out.length >= this.maxKnownWords) break;
+    }
+    return out;
+  },
+  readKnownWords(storage) {
+    try {
+      const parsed = JSON.parse(storage.getItem(this.knownWordsKey));
+      return this.sanitizeKnownWords(parsed);
+    } catch { return []; }
+  },
   sanitizeTranslationEntries(entries, maxCount = 2000) {
     if (!Array.isArray(entries)) return [];
     const out = [];
@@ -298,7 +321,7 @@ globalThis.StudyTools = {
     }
     return out;
   },
-  buildFullBackup({ vocabulary = [], shelf = [], session = null, settings = {}, translations = [] } = {}) {
+  buildFullBackup({ vocabulary = [], shelf = [], session = null, settings = {}, translations = [], knownWords = [] } = {}) {
     const cleanVocab = [];
     for (const raw of Array.isArray(vocabulary) ? vocabulary : []) {
       if (cleanVocab.length >= 2000) break;
@@ -327,6 +350,7 @@ globalThis.StudyTools = {
       exportedAt: Date.now(),
       settings: this.sanitizeSettingsObject(settings),
       vocabulary: cleanVocab,
+      knownWords: this.sanitizeKnownWords(knownWords),
       session: validSession ? { ...validSession, translations: this.sanitizeTranslationEntries(validSession.translations, 300) } : null,
       shelf: cleanShelf,
       translations: this.sanitizeTranslationEntries(translations, 1000)
@@ -334,7 +358,7 @@ globalThis.StudyTools = {
   },
   parseBackupPayload(parsed) {
     if (Array.isArray(parsed)) {
-      return { kind: 'vocabulary', vocabulary: parsed, settings: null, session: null, shelf: [], translations: [] };
+      return { kind: 'vocabulary', vocabulary: parsed, settings: null, session: null, shelf: [], translations: [], knownWords: [] };
     }
     if (!parsed || typeof parsed !== 'object' || (parsed.type !== 'altsatir-full-backup' && parsed.app !== 'altsatir')) {
       throw new Error('Geçersiz kelime yedek biçimi.');
@@ -363,13 +387,15 @@ globalThis.StudyTools = {
     }
     shelf.sort((a, b) => b.updatedAt - a.updatedAt);
     const translations = this.sanitizeTranslationEntries(parsed.translations, 2000);
+    const knownWords = this.sanitizeKnownWords(parsed.knownWords);
     return {
       kind: 'full',
       vocabulary: cleanVocab,
       settings,
       session,
       shelf: shelf.slice(0, this.maxShelfItems),
-      translations
+      translations,
+      knownWords
     };
   },
   sceneId(fileName, cues) {
@@ -587,7 +613,19 @@ globalThis.StudyTools = {
     return result.value;
   },
   *analyzeEpisodeSteps(cues, findMatchesFn) {
-    const empty = { cueCount: 0, wordCount: 0, uniqueWords: 0, durationSeconds: 0, wordsPerMinute: 0, expressions: [], topWords: [] };
+    const empty = {
+      cueCount: 0,
+      wordCount: 0,
+      uniqueWords: 0,
+      durationSeconds: 0,
+      wordsPerMinute: 0,
+      expressions: [],
+      topWords: [],
+      cefrCounts: { A1: 0, A2: 0, B1: 0, B2: 0, C1: 0 },
+      cefrTotal: 0,
+      basicRatio: 0,
+      advancedWords: []
+    };
     if (!Array.isArray(cues) || !cues.length) return empty;
 
     const wordPattern = /[A-Za-z]+(?:['’-][A-Za-z]+)*/g;
@@ -595,6 +633,10 @@ globalThis.StudyTools = {
     const wordCounts = new Map();
     const expressionMap = new Map();
     const spokenForms = globalThis.SPOKEN_FORMS || {};
+    const lookupCache = new Map();
+    const seenLemmas = new Map();
+    const cefrCounts = { A1: 0, A2: 0, B1: 0, B2: 0, C1: 0 };
+    const advancedMap = new Map();
     let wordCount = 0;
 
     for (let index = 0; index < cues.length; index++) {
@@ -627,6 +669,39 @@ globalThis.StudyTools = {
         }
 
         const baseWord = normalized.replace(/'(s|t|re|ve|ll|d|m)$/i, '');
+        if (baseWord.length >= 2 && /^[a-z]+(?:-[a-z]+)?$/.test(baseWord)) {
+          let dictHit;
+          if (lookupCache.has(baseWord)) {
+            dictHit = lookupCache.get(baseWord);
+          } else {
+            dictHit = this.dictionaryLookup(baseWord);
+            lookupCache.set(baseWord, dictHit);
+          }
+          if (dictHit && Object.hasOwn(cefrCounts, dictHit.level)) {
+            if (!seenLemmas.has(dictHit.lemma)) {
+              seenLemmas.set(dictHit.lemma, dictHit.level);
+              cefrCounts[dictHit.level]++;
+            }
+            if ((dictHit.level === 'B2' || dictHit.level === 'C1') && dictHit.lemma.length >= 4 && !STOP_WORDS.has(dictHit.lemma)) {
+              const existingAdv = advancedMap.get(dictHit.lemma);
+              if (existingAdv) {
+                existingAdv.count++;
+                if (existingAdv.indices.at(-1) !== index) existingAdv.indices.push(index);
+              } else {
+                advancedMap.set(dictHit.lemma, {
+                  word: dictHit.lemma,
+                  surface: match[0],
+                  level: dictHit.level,
+                  meaning: dictHit.meaning,
+                  count: 1,
+                  firstIndex: index,
+                  indices: [index]
+                });
+              }
+            }
+          }
+        }
+
         if (baseWord.length >= 4 && !STOP_WORDS.has(baseWord) && /^[a-z]+$/.test(baseWord)) {
           const entry = wordCounts.get(baseWord) || { word: baseWord, count: 0, firstIndex: index, indices: [] };
           entry.count++;
@@ -669,6 +744,11 @@ globalThis.StudyTools = {
       .filter(entry => entry.count >= 2)
       .sort((a, b) => b.count - a.count || a.firstIndex - b.firstIndex)
       .slice(0, 30);
+    const cefrTotal = cefrCounts.A1 + cefrCounts.A2 + cefrCounts.B1 + cefrCounts.B2 + cefrCounts.C1;
+    const basicRatio = cefrTotal ? Math.round(((cefrCounts.A1 + cefrCounts.A2 + cefrCounts.B1) / cefrTotal) * 100) : 0;
+    const advancedWords = [...advancedMap.values()]
+      .sort((a, b) => b.count - a.count || (a.level === 'C1' ? 0 : 1) - (b.level === 'C1' ? 0 : 1) || a.firstIndex - b.firstIndex)
+      .slice(0, 40);
 
     return {
       cueCount: cues.length,
@@ -677,7 +757,11 @@ globalThis.StudyTools = {
       durationSeconds,
       wordsPerMinute,
       expressions,
-      topWords
+      topWords,
+      cefrCounts,
+      cefrTotal,
+      basicRatio,
+      advancedWords
     };
   },
   reviewVocabularyItem(entry, rating, now = Date.now()) {

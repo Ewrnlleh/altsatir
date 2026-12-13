@@ -418,42 +418,162 @@ globalThis.SPOKEN_FORMS = {
   "o'clock": { expanded: 'of the clock', meaning: 'saat (tam saatlerde)', note: 'Tam saat ifadesi', slang: false }
 };
 
-globalThis.SAMPLE_SUBTITLE = {
-  fileName: 'Ornek-Sahne-Kahve-Dukkani.srt',
-  trFileName: 'Ornek-Sahne-Kahve-Dukkani.tr.srt',
-  enCues: [
-    { start: 1, end: 3.5, text: "Hey, I didn't think you were" },
-    { start: 3.7, end: 6.2, text: 'gonna show up today.' },
-    { start: 7, end: 10.5, text: 'Sorry I was late, I had to stop by the bank to deposit some money.' },
-    { start: 11.2, end: 14.5, text: "I'm fine now, just needed a moment to calm down." },
-    { start: 15.2, end: 18.8, text: 'Look, we need to break the ice before the meeting starts.' },
-    { start: 19.5, end: 23, text: "I dunno, everything still feels kinda weird between us." },
-    { start: 23.6, end: 27, text: "We can figure out the budget together, it'll be a piece of cake." },
-    { start: 27.8, end: 31.2, text: "I'd rather not put off this talk any longer." },
-    { start: 32, end: 35.5, text: "Fair enough. Let's make sure we're on the same page." },
-    { start: 36.2, end: 39.8, text: 'Wait, check my watch — do we have time for a quick break?' },
-    { start: 40.5, end: 44, text: 'Yeah, I wanna grab a coffee before we head out.' },
-    { start: 44.6, end: 48.2, text: 'Trust me, things are going to work out in the end.' },
-    { start: 48.8, end: 52.4, text: 'Just promise me you will not give up when it gets tough.' },
-    { start: 53, end: 56.5, text: "I won't. To be honest, I'm glad we talked this through." },
-    { start: 57.2, end: 60.8, text: 'Wait, why did you drop the folder on the floor?' },
-    { start: 61.5, end: 65, text: 'No big deal, nothing broke. Ready to go?' }
-  ],
-  trCues: [
-    { start: 1, end: 6.2, text: 'Hey, bugün çıkageleceğini sanmıyordum.' },
-    { start: 7, end: 10.5, text: 'Geç kaldığım için özür dilerim, biraz para yatırmak için bankaya uğramam gerekti.' },
-    { start: 11.2, end: 14.5, text: 'Şimdi iyiyim, sadece sakinleşmek için bir dakikaya ihtiyacım vardı.' },
-    { start: 15.2, end: 18.8, text: 'Bak, toplantı başlamadan önce aramızdaki buzları kırmamız lazım.' },
-    { start: 19.5, end: 23, text: 'Bilmiyorum, aramızdaki her şey hâlâ biraz garip hissettiriyor.' },
-    { start: 23.6, end: 27, text: 'Bütçeyi birlikte çözebiliriz, çocuk oyuncağı olacak.' },
-    { start: 27.8, end: 31.2, text: 'Bu konuşmayı daha fazla ertelememeyi tercih ederim.' },
-    { start: 32, end: 35.5, text: 'Haklısın. Aynı fikirde olduğumuzdan emin olalım.' },
-    { start: 36.2, end: 39.8, text: 'Bekle, kol saatime bakayım — kısa bir mola için vaktimiz var mı?' },
-    { start: 40.5, end: 44, text: 'Evet, dışarı çıkmadan önce bir kahve almak istiyorum.' },
-    { start: 44.6, end: 48.2, text: 'Güven bana, sonunda her şey yoluna girecek.' },
-    { start: 48.8, end: 52.4, text: 'Sadece işler zorlaştığında pes etmeyeceğine söz ver.' },
-    { start: 53, end: 56.5, text: 'Etmeyeceğim. Dürüst olmak gerekirse bunu konuştuğumuza sevindim.' },
-    { start: 57.2, end: 60.8, text: 'Dur, dosyayı neden yere düşürdün?' },
-    { start: 61.5, end: 65, text: 'Önemli değil, hiçbir şey kırılmadı. Gitmeye hazır mısın?' }
-  ]
-};
+globalThis.SAMPLE_SCENES = [
+  {
+    id: 'coffee',
+    title: 'Kahve molası',
+    level: 'A2–B1',
+    genre: 'Günlük & Ofis',
+    description: 'Kısa bir toplantı öncesi günlük ifadeler ve fiil kalıpları.',
+    fileName: 'Ornek-Sahne-Kahve-Dukkani.srt',
+    trFileName: 'Ornek-Sahne-Kahve-Dukkani.tr.srt',
+    enCues: [
+      { start: 1, end: 3.5, text: "Hey, I didn't think you were" },
+      { start: 3.7, end: 6.2, text: 'gonna show up today.' },
+      { start: 7, end: 10.5, text: 'Sorry I was late, I had to stop by the bank to deposit some money.' },
+      { start: 11.2, end: 14.5, text: "I'm fine now, just needed a moment to calm down." },
+      { start: 15.2, end: 18.8, text: 'Look, we need to break the ice before the meeting starts.' },
+      { start: 19.5, end: 23, text: "I dunno, everything still feels kinda weird between us." },
+      { start: 23.6, end: 27, text: "We can figure out the budget together, it'll be a piece of cake." },
+      { start: 27.8, end: 31.2, text: "I'd rather not put off this talk any longer." },
+      { start: 32, end: 35.5, text: "Fair enough. Let's make sure we're on the same page." },
+      { start: 36.2, end: 39.8, text: 'Wait, check my watch — do we have time for a quick break?' },
+      { start: 40.5, end: 44, text: 'Yeah, I wanna grab a coffee before we head out.' },
+      { start: 44.6, end: 48.2, text: 'Trust me, things are going to work out in the end.' },
+      { start: 48.8, end: 52.4, text: 'Just promise me you will not give up when it gets tough.' },
+      { start: 53, end: 56.5, text: "I won't. To be honest, I'm glad we talked this through." },
+      { start: 57.2, end: 60.8, text: 'Wait, why did you drop the folder on the floor?' },
+      { start: 61.5, end: 65, text: 'No big deal, nothing broke. Ready to go?' }
+    ],
+    trCues: [
+      { start: 1, end: 6.2, text: 'Hey, bugün çıkageleceğini sanmıyordum.' },
+      { start: 7, end: 10.5, text: 'Geç kaldığım için özür dilerim, biraz para yatırmak için bankaya uğramam gerekti.' },
+      { start: 11.2, end: 14.5, text: 'Şimdi iyiyim, sadece sakinleşmek için bir dakikaya ihtiyacım vardı.' },
+      { start: 15.2, end: 18.8, text: 'Bak, toplantı başlamadan önce aramızdaki buzları kırmamız lazım.' },
+      { start: 19.5, end: 23, text: 'Bilmiyorum, aramızdaki her şey hâlâ biraz garip hissettiriyor.' },
+      { start: 23.6, end: 27, text: 'Bütçeyi birlikte çözebiliriz, çocuk oyuncağı olacak.' },
+      { start: 27.8, end: 31.2, text: 'Bu konuşmayı daha fazla ertelememeyi tercih ederim.' },
+      { start: 32, end: 35.5, text: 'Haklısın. Aynı fikirde olduğumuzdan emin olalım.' },
+      { start: 36.2, end: 39.8, text: 'Bekle, kol saatime bakayım — kısa bir mola için vaktimiz var mı?' },
+      { start: 40.5, end: 44, text: 'Evet, dışarı çıkmadan önce bir kahve almak istiyorum.' },
+      { start: 44.6, end: 48.2, text: 'Güven bana, sonunda her şey yoluna girecek.' },
+      { start: 48.8, end: 52.4, text: 'Sadece işler zorlaştığında pes etmeyeceğine söz ver.' },
+      { start: 53, end: 56.5, text: 'Etmeyeceğim. Dürüst olmak gerekirse bunu konuştuğumuza sevindim.' },
+      { start: 57.2, end: 60.8, text: 'Dur, dosyayı neden yere düşürdün?' },
+      { start: 61.5, end: 65, text: 'Önemli değil, hiçbir şey kırılmadı. Gitmeye hazır mısın?' }
+    ]
+  },
+  {
+    id: 'airport',
+    title: 'Kayıp bagaj',
+    level: 'A2',
+    genre: 'Seyahat',
+    description: 'Havalimanında valiz arama ve danışma masası diyaloğu.',
+    fileName: 'Ornek-Sahne-Havalimani.srt',
+    trFileName: 'Ornek-Sahne-Havalimani.tr.srt',
+    enCues: [
+      { start: 1, end: 4, text: 'Excuse me, I just got off the flight from London.' },
+      { start: 4.5, end: 7.8, text: 'I waited by the belt, but my blue luggage never showed up.' },
+      { start: 8.3, end: 11.8, text: 'Calm down, please. Let me check your boarding pass and bag tag.' },
+      { start: 12.4, end: 15.6, text: 'Here you go. I had to check in at the last minute.' },
+      { start: 16.2, end: 19.8, text: 'Okay, I see it in the system. It missed the transfer in Vienna.' },
+      { start: 20.4, end: 23.6, text: 'Are you kidding me? My suit for tomorrow is inside.' },
+      { start: 24.2, end: 27.8, text: 'Good news: the next departure brings it here tonight at nine.' },
+      { start: 28.4, end: 31.8, text: 'Could you fill out this short form with your hotel address?' },
+      { start: 32.4, end: 35.8, text: 'Sure. Do I need to come back here to pick it up?' },
+      { start: 36.4, end: 40, text: 'Not at all. Our driver will drop it off at your reception.' },
+      { start: 40.6, end: 43.8, text: 'That is a huge relief. Thank you for sorting this out so fast.' },
+      { start: 44.4, end: 47.6, text: 'My pleasure. Keep your phone on so the courier can reach you.' }
+    ],
+    trCues: [
+      { start: 1, end: 4, text: 'Affedersiniz, Londra uçağından az önce indim.' },
+      { start: 4.5, end: 7.8, text: 'Bandın yanında bekledim ama mavi valizim hiç çıkmadı.' },
+      { start: 8.3, end: 11.8, text: 'Lütfen sakin olun. Biniş kartınıza ve bagaj etiketinize bakayım.' },
+      { start: 12.4, end: 15.6, text: 'Buyurun. Son dakikada check-in yapmak zorunda kalmıştım.' },
+      { start: 16.2, end: 19.8, text: 'Tamam, sistemde görüyorum. Viyana aktarmasını kaçırmış.' },
+      { start: 20.4, end: 23.6, text: 'Şaka mı yapıyorsunuz? Yarınki takım elbisem içindeydi.' },
+      { start: 24.2, end: 27.8, text: 'İyi haber: Bir sonraki kalkışla bu akşam dokuzda buraya geliyor.' },
+      { start: 28.4, end: 31.8, text: 'Otel adresinizle bu kısa formu doldurabilir misiniz?' },
+      { start: 32.4, end: 35.8, text: 'Elbette. Valizi almak için tekrar buraya gelmem gerekiyor mu?' },
+      { start: 36.4, end: 40, text: 'Hiç gerek yok. Sürücümüz resepsiyonunuza bırakacak.' },
+      { start: 40.6, end: 43.8, text: 'Büyük rahatlama. Bunu bu kadar hızlı çözdüğünüz için teşekkürler.' },
+      { start: 44.4, end: 47.6, text: 'Rica ederim. Kuryenin size ulaşabilmesi için telefonunuzu açık tutun.' }
+    ]
+  },
+  {
+    id: 'detective',
+    title: 'Gece sorgusu',
+    level: 'B2',
+    genre: 'Polisiye',
+    description: 'Dizi/film tarzı sorgu sahnesi, deyimler ve B2–C1 kelimeler.',
+    fileName: 'Ornek-Sahne-Gece-Sorgusu.srt',
+    trFileName: 'Ornek-Sahne-Gece-Sorgusu.tr.srt',
+    enCues: [
+      { start: 1, end: 4.4, text: 'Sit down. We need to go over your alibi one more time.' },
+      { start: 5, end: 8.6, text: 'This allegation is absurd, Detective. I am completely innocent.' },
+      { start: 9.2, end: 12.8, text: 'Then explain why you checked into the harbor hotel under an alias.' },
+      { start: 13.4, end: 17, text: 'Wait — I was trying to lay low, not act as an accessory.' },
+      { start: 17.6, end: 21.2, text: 'Your partner already spilled the beans about the abrupt phone call.' },
+      { start: 21.8, end: 25.4, text: 'He is making it up to save himself. You have no solid evidence.' },
+      { start: 26, end: 29.8, text: 'Let me point out the camera footage from the alley at midnight.' },
+      { start: 30.4, end: 34, text: 'Hold on, you cannot turn a fragile coincidence into a confession.' },
+      { start: 34.6, end: 38.4, text: 'Stop holding back the truth. Our witness recognized your coat.' },
+      { start: 39, end: 42.6, text: 'I am adamant: I never touched the vault and I will not confess.' },
+      { start: 43.2, end: 47, text: 'Fine. Stay put while we verify the timestamp with the lab.' },
+      { start: 47.6, end: 51.2, text: 'Go ahead. Once you check the logs, you will have to let me go.' }
+    ],
+    trCues: [
+      { start: 1, end: 4.4, text: 'Otur. Suçsuzluk kanıtının üstünden bir kez daha geçmemiz gerekiyor.' },
+      { start: 5, end: 8.6, text: 'Bu iddia saçmalık, Dedektif. Ben tamamen masumum.' },
+      { start: 9.2, end: 12.8, text: 'O halde liman oteline neden takma adla giriş yaptığını açıkla.' },
+      { start: 13.4, end: 17, text: 'Bekle — sadece ortadan kaybolmaya çalışıyordum, suç ortağı değilim.' },
+      { start: 17.6, end: 21.2, text: 'Ortağın o ani telefon görüşmesi hakkında baklayı ağzından çıkardı bile.' },
+      { start: 21.8, end: 25.4, text: 'Kendini kurtarmak için uyduruyor. Elinizde sağlam bir kanıt yok.' },
+      { start: 26, end: 29.8, text: 'Gece yarısı ara sokaktaki kamera görüntüsüne dikkat çekeyim.' },
+      { start: 30.4, end: 34, text: 'Bir dakika, zayıf bir tesadüfü itirafa dönüştüremezsin.' },
+      { start: 34.6, end: 38.4, text: 'Gerçeği saklamayı bırak. Tanığımız paltonu tanıdı.' },
+      { start: 39, end: 42.6, text: 'Kararlıyım: Kasaya hiç dokunmadım ve itiraf etmeyeceğim.' },
+      { start: 43.2, end: 47, text: 'Peki. Biz laboratuvarla zaman damgasını doğrularken yerinden ayrılma.' },
+      { start: 47.6, end: 51.2, text: 'Buyurun. Kayıtları kontrol edince beni serbest bırakmak zorunda kalacaksınız.' }
+    ]
+  },
+  {
+    id: 'scifi',
+    title: 'Yörünge istasyonu',
+    level: 'B2–C1',
+    genre: 'Bilim Kurgu',
+    description: 'Uzay istasyonu kriz diyaloğu ve ileri seviye (B2–C1) kelimeler.',
+    fileName: 'Ornek-Sahne-Yorunge-Istasyonu.srt',
+    trFileName: 'Ornek-Sahne-Yorunge-Istasyonu.tr.srt',
+    enCues: [
+      { start: 1, end: 4.5, text: 'Commander, sensors just detected an abrupt aberration in our orbit.' },
+      { start: 5.1, end: 8.8, text: 'Give me the numbers. Are we about to run out of auxiliary oxygen?' },
+      { start: 9.4, end: 13, text: 'Not yet, but the ambient temperature is dropping fast near Deck Four.' },
+      { start: 13.6, end: 17.4, text: 'The outer shield is fragile; one more impact could become a catalyst for failure.' },
+      { start: 18, end: 21.8, text: 'Should we abandon the lower module and shut down the main reactor?' },
+      { start: 22.4, end: 26, text: 'No, if we shut it down now, we lose the thrusters to accelerate.' },
+      { start: 26.6, end: 30.4, text: 'Look, the android engineer can still figure out the bypass in two minutes.' },
+      { start: 31, end: 34.6, text: 'Allay the crew’s panic and keep every bulkhead sealed until I say so.' },
+      { start: 35.2, end: 39, text: 'Understood. We have survived worse adversity on this station before.' },
+      { start: 39.6, end: 43.2, text: 'Bypass online! Thruster pressure is back in the critical green zone.' },
+      { start: 43.8, end: 47.4, text: 'Good work. Hold on tight while we fire the burn for ten seconds.' },
+      { start: 48, end: 51.5, text: 'Orbit stabilized. Everyone can finally take a breath.' }
+    ],
+    trCues: [
+      { start: 1, end: 4.5, text: 'Komutan, sensörler yörüngemizde ani bir sapma tespit etti.' },
+      { start: 5.1, end: 8.8, text: 'Sayıları ver. Yedek oksijenimiz bitmek üzere mi?' },
+      { start: 9.4, end: 13, text: 'Henüz değil ama Dördüncü Güverte yakınında ortam sıcaklığı hızla düşüyor.' },
+      { start: 13.6, end: 17.4, text: 'Dış kalkan kırılgan; bir darbe daha arızanın tetikleyicisi olabilir.' },
+      { start: 18, end: 21.8, text: 'Alt modülü terk edip ana reaktörü kapatmalı mıyız?' },
+      { start: 22.4, end: 26, text: 'Hayır, şimdi kapatırsak hızlanmak için iticileri kaybederiz.' },
+      { start: 26.6, end: 30.4, text: 'Bak, android mühendis iki dakikada köprülemeyi hâlâ çözebilir.' },
+      { start: 31, end: 34.6, text: 'Mürettebatın paniğini yatıştır ve ben söyleyene kadar tüm bölmeleri kapalı tut.' },
+      { start: 35.2, end: 39, text: 'Anlaşıldı. Bu istasyonda daha ağır sıkıntıları atlattık.' },
+      { start: 39.6, end: 43.2, text: 'Köprüleme devrede! İtici basıncı kritik yeşil bölgeye döndü.' },
+      { start: 43.8, end: 47.4, text: 'Aferin. On saniyelik ateşlemeyi yaparken sıkı tutunun.' },
+      { start: 48, end: 51.5, text: 'Yörünge dengelendi. Herkes sonunda rahat bir nefes alabilir.' }
+    ]
+  }
+];
+
+globalThis.SAMPLE_SUBTITLE = globalThis.SAMPLE_SCENES[0];

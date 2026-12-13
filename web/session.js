@@ -76,7 +76,11 @@ const state = {
   selectedEmbeddedEnId: null,
   selectedEmbeddedTrId: null,
   studying: false,
-  mediaBoundSceneId: ''
+  mediaBoundSceneId: '',
+  shadowBarOpen: false,
+  shadowRecording: false,
+  shadowAudioUrl: '',
+  shadowCueIndex: -1
 };
 
 let wordTranslationTimer = null;
@@ -132,6 +136,14 @@ let nativeVideoTextTrack = null;
 let storageClearVersion = 0;
 let vocabMutationVersion = 0;
 let settingsMutationVersion = 0;
+let knownWordsMutationVersion = 0;
+let knownWords = new Set();
+let selectedSampleId = 'coffee';
+let deferredInstallPrompt = null;
+let shadowMediaRecorder = null;
+let shadowMediaStream = null;
+let shadowAudioPlayer = null;
+let shadowCompareSession = 0;
 
 const AltSatirDB = (() => {
   const DB_NAME = 'altsatir-db-v1';
@@ -362,12 +374,14 @@ async function hydrateFromIndexedDb() {
   const startClear = storageClearVersion;
   const startVocab = vocabMutationVersion;
   const startSettings = settingsMutationVersion;
-  const [idbTranslations, idbShelf, idbSession, idbVocabulary, idbSettings] = await Promise.all([
+  const startKnown = knownWordsMutationVersion;
+  const [idbTranslations, idbShelf, idbSession, idbVocabulary, idbSettings, idbKnown] = await Promise.all([
     AltSatirDB.get(translationCacheKey),
     AltSatirDB.get(StudyTools.shelfKey),
     AltSatirDB.get(StudyTools.sessionKey),
     AltSatirDB.get(StudyTools.vocabularyKey),
-    AltSatirDB.get(StudyTools.settingsKey)
+    AltSatirDB.get(StudyTools.settingsKey),
+    AltSatirDB.get(StudyTools.knownWordsKey)
   ]);
 
   if (startLoad === loadVersion && startClear === storageClearVersion) {
@@ -432,6 +446,16 @@ async function hydrateFromIndexedDb() {
   if (startSettings === settingsMutationVersion && !hadLocalSettings && idbSettings && typeof idbSettings === 'object') {
     readingSettings = StudyTools.sanitizeSettingsObject(idbSettings);
     if (typeof applyReadingSettings === 'function') applyReadingSettings();
+  }
+
+  let hadLocalKnown = false;
+  try { hadLocalKnown = localStorage.getItem(StudyTools.knownWordsKey) !== null; } catch { /* Ignore */ }
+  if (startKnown === knownWordsMutationVersion && !hadLocalKnown && Array.isArray(idbKnown) && idbKnown.length) {
+    const cleanKnown = StudyTools.sanitizeKnownWords(idbKnown);
+    if (cleanKnown.length) {
+      knownWords = new Set(cleanKnown);
+      if (activeOverlay === 'insights-drawer' && typeof renderInsightsDrawer === 'function') renderInsightsDrawer();
+    }
   }
 }
 

@@ -12,12 +12,12 @@ Uygulama HTML, CSS ve JavaScript ile hazırlanmıştır. Derleme, hesap oluştur
   - **Türkçe altyazı eşleştirme ve Oto-hizala:** Aynı bölümün Türkçe altyazısını ekleyip çevrimdışı, anında ve doğal insan çevirisiyle çalışma; `±0.5 sn` ince ayar ve tek tıkla **Oto-hizala** zaman kayması tahmini.
   - **SDH efekt temizleme:** `[sighs]`, `(DOOR SLAMS)`, `♪` müzik/efekt etiketleri seslendirmede otomatik ayıklanır; ayarlardan canlı **Efektleri temizle (SDH)** seçeneğiyle ekrandan da gizlenebilir.
   - **Metin yapıştırma:** Zaman kodu olmayan düz İngilizce diyalog, makale veya şarkı sözlerini otomatik cümlelere bölerek çalışma.
-  - **Yerleşik örnek sahne:** Ana ekrandan çift altyazılı 15 cümlelik hazır sahneyi tek tıkla deneyin; başlangıç seçeneklerinde Türkçe altyazıyı kapatabilirsiniz.
+  - **4 hazır örnek sahne (A2–C1):** Ana ekrandan tek tıkla başlanabilen varsayılan *Kahve molası* (`A2–B1`) sahnesine ek olarak **Örnek** sekmesinde *Kayıp bagaj* (`A2`), *Gece sorgusu* (`B2`) ve *Yörünge istasyonu* (`B2–C1`) çift altyazılı hazır sahneleri; başlangıç seçeneklerinde Türkçe altyazıyı kapatabilirsiniz.
 - **Çoklu Bölüm Kitaplığı (Sahne Rafı + IndexedDB):**
   - Son çalışılan **10 bölüme kadar** ilerleme yüzdesi, işaretlenen satırlar, konum, medya senkronu ve Türkçe altyazı eşlemesiyle tarayıcıda (`IndexedDB` + `localStorage` önbelleğiyle 5 MB sınırına takılmadan) saklama; bölümler arası kayıpsız geçiş, tekli veya toplu raf temizleme.
 - **Tam Çevrimdışı Deneyim (Çekirdek Sözlük + PWA):**
   - `web/dictionary.js` içinde **8.700+ kelimelik** CEFR seviyeli (`A1–C1`) çevrimdışı EN→TR çekirdek sözlük ve düzensiz/ekli çekim çözümleyici (`knives → knife`, `whispering → whisper`). Tek kelime tıklandığında internet gerekmeden anında (`0 ms`) anlam açılır.
-  - `web/manifest.webmanifest`, `web/sw.js` (App Shell Service Worker) ve `web/icons/` altındaki iOS/Android PNG uygulama ikonlarıyla (`180×180`, `192×192`, `512×512`, `maskable`) telefona ve masaüstüne kurulabilir çevrimdışı PWA desteği.
+  - `web/manifest.webmanifest`, `web/sw.js` (App Shell Service Worker `v10`), üst çubuktaki **📲 Kur** (PWA kurulum düğmesi + iOS Safari rehberi) ve `web/icons/` altındaki iOS/Android PNG uygulama ikonlarıyla (`180×180`, `192×192`, `512×512`, `maskable`) telefona ve masaüstüne kurulabilir çevrimdışı PWA desteği; ayrıca `web/robots.txt`, `web/sitemap.xml`, `web/404.html` ve `WebApplication` JSON-LD yapısal verisi.
 - **Yerel Video/Ses Senkronu ve Gömülü Altyazı Okuma (Shadowing Modu):**
   - Cihazdaki `.mp4`, `.webm`, `.mkv`, `.mov`, `.mp3`, `.m4a`, `.wav` dosyasını sunucuya yüklemeden (`URL.createObjectURL`) sahneye bağlama; `.mkv`/`.webm` (`SRT`, `ASS/SSA`, `WebVTT`) ve `.mp4`/`.mov` (`tx3g`/`mov_text`, `wvtt`, `stpp`) videolarının içine gömülü İngilizce (ve varsa Türkçe) altyazı kanallarını tarayıcıda parça parça (`Blob.slice`) otomatik ayıklama; birden fazla gömülü kanalda **EN / TR kanal seçici**, tarayıcı desteklemezse **Dolby AC3/DTS sessiz ses uyarısı**, harici `.srt` ile video arasında **`±0.5 sn` medya senkron kaydırma** ve Türkçe altyazı yoksa İngilizce altyazının otomatik Türkçe çevirisi.
   - **Büyüt (`⤢`) ve Altyazılı Tam Ekran (`⛶` / `F`):** Video büyütüldüğünde veya tam ekrana alındığında aktif İngilizce altyazı (tıklanabilir kelimeler ve anında sözlük kartıyla) ile Türkçe altyazı veya otomatik çeviri videonun hemen altında canlı görünür; yerel `<video>` tam ekranında `VTTCue` yedeği devreye girer. Repliğe tıklayınca videoyu o ana sarma, zaman çubuğu sarıldığında altyazıyı takip etme, **▶ Repliği oynat (`P`)**, **↻ Döngü (`L`)**, **⏸ Sonda dur** ve **⇄ Takip**.
@@ -25,19 +25,20 @@ Uygulama HTML, CSS ve JavaScript ile hazırlanmıştır. Derleme, hesap oluştur
   - `web/idioms.js` içinde 91 deyim, ~100 yaygın dizi/film fiil kalıbı (`phrasal verb`, iyelik zamiri, ayrılabilir zamir ve çekim desteğiyle) ve ~35 günlük konuşma kalıbı.
   - Günlük konuşma kısaltmaları (`gonna`, `wanna`, `gotta`, `dunno`, `kinda` vb.) ve standart kısaltmalar (`I'd`, `won't`, `let's`) için tıklayınca çevrimdışı açılım ve Türkçe anlam.
   - `web/study-tools.js` içinde 43 çok anlamlı kelime için cümledeki ipuçlarına göre çevrimdışı bağlam anlamı.
-- **Aktif hatırlama, hızlı mod çubuğu ve akıcı seslendirme:**
-  - Çalışma ekranında tek tıkla erişilen hızlı çubuk (**Kendini dene**, **Oto-oku**, **Cümle listesi**, **Dinle ve Yaz**, **Medya**).
+- **Aktif hatırlama, hızlı mod çubuğu, akıcı seslendirme ve cihaz içi telaffuz kaydı:**
+  - Çalışma ekranında tek tıkla erişilen hızlı çubuk (**Kendini dene**, **Oto-oku**, **Cümle listesi**, **Dinle ve Yaz**, **🎙 Telaffuz**, **Medya**).
+  - **Shadowing Telaffuz Kaydı (`🎙 Telaffuz`):** Kendi sesinizi tamamen tarayıcı belleğinde (`MediaRecorder`, sunucuya göndermeden) kaydedip dinleme ve **⇄ Karşılaştır** ile önce orijinal repliği ardından kendi kaydınızı arka arkaya çalma (kayıt bitince mikrofon akışı anında kapatılır, cümle değişince bellek serbest bırakılır).
   - **Kendini dene (`T`):** Cümledeki Türkçe çeviriyi bulanıklaştırarak önce kendinizin tahmin etmesini sağlar; tek tıkla veya `T` / `Enter` ile açılır.
   - **Dinleme ve Oto-oku:** `0,65× – 1,15×` hız seçimi, `0,7×` tek tık yavaş tekrar (`R`), tarayıcıdaki en iyi İngilizce sesi seçme ve yeni cümleye geçince otomatik seslendirme.
   - Yüzen kelime kartında **← Genişlet / Genişlet →** düğmeleriyle tek tıkta çok kelimeli ifadeler seçme ve çevirme.
-- **Bölüm Özeti (İzlemeden önce hazırlık):**
-  - Bölümdeki toplam cümle, benzersiz kelime, konuşma hızı (`kelime/dk`), tespit edilen tüm deyim/fiil kalıpları/konuşma dili ifadeleri ve sık geçen kelimeler tek çekmecede; tek tıkla ilgili sahneye atlama veya listeye ekleme.
+- **Bölüm Özeti (İzlemeden önce hazırlık + CEFR zorluk profili + Yazdırma):**
+  - Bölümdeki toplam cümle, benzersiz kelime, konuşma hızı (`kelime/dk`), **CEFR (`A1–C1`) seviye dağılımı** (`% A1–B1` / `% B2–C1`), **İleri Seviye (`B2–C1`) kelime listesi**, tespit edilen tüm deyim/fiil kalıpları/konuşma dili ifadeleri ve sık geçen kelimeler tek çekmecede; tek tıkla ilgili sahneye atlama, listeye ekleme, **✓ Biliyorum** ile zaten bilinen kelimeleri sonraki bölümlerde de gizleme ve **🖨 Yazdır** ile temiz çalışma kâğıdı/PDF çıktısı alma.
 - **Kelime Listesi, Aralıklı Tekrar (SRS), Boşluk Doldurma ve Dikte:**
   - Kişisel kelime listesinde arama, **bölüm filtresi (`Tüm bölümler` / `Sadece bu bölüm`)**, durum filtresi (`Tümü` / `Tekrar zamanı` / `Öğrenildi`), **cümle içinde hedef kelime vurgulama**, **kişisel not ekleme/düzenleme**, kelime/cümle dinleme ve sahneye geri atlama.
   - **Kartlarla Tekrar:** `Tekrar sor` (`1`), `İyi` (`2`), `Kolay` (`3`) değerlendirmeleriyle aralıklı tekrar (SRS) planlaması ve bölüm odaklı çalışma kapsamı.
   - **Boşluk Doldurma (`Cloze`):** Kaydedilen kelimeleri kendi film/dizi cümlesi içinde boşluk bırakarak pratik etme.
   - **Dinle ve Yaz (`Dikte`):** Aktif sahne veya kayıtlı kelime cümlelerini dinleyip yazma, kademeli kelime/ilk-harf ipuçları, bağlı yerel medyadan sahne sesi dinleme ve kelime bazlı fark (LCS) değerlendirmesi.
-  - **Anki TSV, Kelime JSON ve Tam Yedekleme:** Anki uyumlu `.tsv` dışa aktarımı, yalnızca kelime listesi için `.json` yedeği ve bilgisayardan telefona geçerken **Kelimeler + Sahne Kitaplığı + Kaldığın Çalışma + Okuma Ayarları + Çeviri Önbelleği** verilerinin tamamını tek dosyada taşıyan **Tam yedek** (eski kelime yedekleriyle tam uyumlu).
+  - **Anki TSV, Kelime JSON, Yazdır/PDF ve Tam Yedekleme:** Anki uyumlu `.tsv` dışa aktarımı, yalnızca kelime listesi için `.json` yedeği, **🖨 Yazdır** ile yazdırılabilir kelime çalışma kâğıdı ve bilgisayardan telefona geçerken **Kelimeler + Bildiğin Kelimeler + Sahne Kitaplığı + Kaldığın Çalışma + Okuma Ayarları + Çeviri Önbelleği** verilerinin tamamını tek dosyada taşıyan **Tam yedek** (eski kelime yedekleriyle tam uyumlu).
 - **Okuma konforu ve mobil dokunmatik akış:** Açık, Sepya, Koyu ve Sistem teması; yazı boyutu (`14–24 px`) ve satır aralığı ayarları; telefonda aktif cümle kartını veya büyütülmüş video altyazı kutusunu sola/sağa kaydırarak (`← / →`) sonraki/önceki repliğe geçme.
 - **Öğrenme rotası:** **Araçlar → Hazırlan** bölüm özetini, çalışma ekranındaki **Tekrar et** kayıtlı kelimelerle çalışmayı açar. İlerleme yalnızca gezilen gerçek cümleleri gösterir.
 
@@ -88,34 +89,41 @@ Depoyu Vercel'e bağlarken **Root Directory** olarak proje kökünü (`.`) seçi
 - Altyazı ve yerel video/ses dosyaları yalnızca tarayıcıda okunur; uygulama dosyaları hiçbir sunucuya yüklemez.
 - Türkçe altyazı yüklendiğinde eşleştirilen satırlar tamamen çevrimdışı gösterilir; tek kelime tıklamaları önce yerleşik deyim, konuşma dili, bağlam ve **8.700+ kelimelik çevrimdışı çekirdek sözlükten** çözülür.
 - Çevrimdışı eşleşme yoksa önce tarayıcının `Translator` API'si kontrol edilir; kullanılamıyorsa seçili cümle veya kelime **MyMemory** hizmetine gönderilir (Ayarlar'da isteğe bağlı e-posta girilerek ücretsiz günlük kota 10× artırılabilir). Çevrimdışı veya kota dolumu durumunda yerleşik sözlükten cümledeki önemli kelime ve kalıpların anlam özeti yedek olarak gösterilir.
-- Son çalışma, Sahne Rafı (en fazla 10 bölüm), Türkçe eşleme, medya senkron ofseti, işaretler, çeviri önbelleği, kişisel kelime listesi ve okuma ayarları `IndexedDB` (`altsatir-db-v1`) ve `localStorage` içinde yedekli olarak saklanır (`localStorage` kotası dolduğunda `IndexedDB` ile kayıpsız devam eder).
+- Son çalışma, Sahne Rafı (en fazla 10 bölüm), Türkçe eşleme, medya senkron ofseti, işaretler, çeviri önbelleği, kişisel kelime listesi, "Biliyorum" olarak işaretlenen kelimeler ve okuma ayarları `IndexedDB` (`altsatir-db-v1`) ve `localStorage` içinde yedekli olarak saklanır (`localStorage` kotası dolduğunda `IndexedDB` ile kayıpsız devam eder).
 
 ## Proje yapısı
 
 ```text
 altsatir/
+├── .github/workflows/ci.yml # GitHub Actions otomatik sözdizimi ve birim testi hattı
+├── LICENSE                  # MIT Lisansı
+├── package.json             # Bağımlılıksız npm run check / npm test komut tanımları
 ├── README.md
 ├── SECURITY_REVIEW.md
-├── vercel.json              # Vercel statik yayın ve CSP/SW başlık ayarları
+├── UI_REVIEW.md
+├── vercel.json              # Vercel statik yayın ve CSP/SW/Permissions-Policy başlık ayarları
 ├── tests/
 │   ├── fixtures/            # Geriye dönük uyumluluk test verileri
 │   ├── study-tools.test.cjs # Node birim testleri
 │   └── ui-sample.srt        # Örnek SRT test dosyası
 └── web/
-    ├── index.html           # Sayfa yapısı, çalışma ekranı, medya sahnesi ve çekmeceler
-    ├── styles.css           # Açık / Sepya / Koyu tema tokenları ve mobil uyumlu tasarım
+    ├── index.html           # Sayfa yapısı, JSON-LD, çalışma ekranı, medya/telaffuz sahnesi ve çekmeceler
+    ├── 404.html             # Markalı Türkçe 404 sayfası
+    ├── robots.txt           # Arama motoru tarama kuralları
+    ├── sitemap.xml          # Site haritası
+    ├── styles.css           # Açık / Sepya / Koyu tema tokenları, yazdırma (@media print) ve mobil tasarım
     ├── manifest.webmanifest # Kurulabilir PWA manifesti
     ├── sw.js                # Çevrimdışı App Shell Service Worker
     ├── dictionary.js        # 8.700+ kelimelik CEFR çevrimdışı EN->TR sözlük ve düzensiz kökler
-    ├── idioms.js            # Deyimler, fiil kalıpları, konuşma kısaltmaları ve örnek sahne
-    ├── study-tools.js       # Sözlük/kök bulucu, eşleştirme, oto-senkron, SDH, dikte ve SRS
+    ├── idioms.js            # Deyimler, fiil kalıpları, konuşma kısaltmaları ve 4 hazır sahne (A2–C1)
+    ├── study-tools.js       # Sözlük/kök bulucu, CEFR analizi, eşleştirme, oto-senkron, SDH, dikte ve SRS
     ├── subtitle-codec.js    # Altyazı karakter kodlaması ve zip-bomb korumalı .zip açıcı
     ├── media-subtitles.js   # MKV/WebM ve MP4/MOV gömülü altyazı ayıklama ve AC3/DTS ses denetimi
     ├── session.js           # Çalışma durumu, IndexedDB + localStorage Sahne Rafı ve çeviri kuyruğu
-    ├── subtitles.js         # SRT/VTT/ASS ayrıştırma, çift dosya algılama ve medya bağlama
-    ├── reader.js            # Çalışma ekranı, medya senkronu, cümle ve kelime etkileşimleri
-    ├── library.js           # Sahne Rafı, kelime listesi, kartlar, boşluk, dikte ve ayarlar
-    ├── app.js               # Olay bağlama, kısayollar, SW kaydı ve başlatma
+    ├── subtitles.js         # SRT/VTT/ASS ayrıştırma, çift/sezonluk dosya algılama ve medya bağlama
+    ├── reader.js            # Çalışma ekranı, medya senkronu, cihaz içi telaffuz kaydı ve kelime etkileşimleri
+    ├── library.js           # Sahne Rafı, hazır sahneler, kelime listesi, CEFR/Biliyorum, yazdırma ve ayarlar
+    ├── app.js               # Olay bağlama, kısayollar, PWA kurulum akışı, SW kaydı ve başlatma
     ├── fonts/               # Yerel Balsamiq Sans başlık yazısı ve OFL lisansı
     ├── icons/               # Mobil PWA PNG ikonları (180, 192, 512, maskable) ve 1200×630 Open Graph kartı (`og-card.png`)
     └── favicon.svg          # Vektör AltSatır konuşma balonu sekme simgesi
@@ -123,21 +131,11 @@ altsatir/
 
 ## Geliştirme ve kontrol
 
-Node.js ile sözdizimi ve birim testlerini çalıştırabilirsiniz:
+Node.js ile sözdizimi ve birim testlerini çalıştırabilirsiniz (bağımlılık kurulumu gerekmez):
 
 ```sh
-node --check web/dictionary.js
-node --check web/idioms.js
-node --check web/study-tools.js
-node --check web/subtitle-codec.js
-node --check web/media-subtitles.js
-node --check web/session.js
-node --check web/subtitles.js
-node --check web/reader.js
-node --check web/library.js
-node --check web/app.js
-node --check web/sw.js
-node --test
+npm run check
+npm test
 ```
 
 ## Sınırlar ve sorun giderme
