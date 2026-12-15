@@ -43,6 +43,7 @@ function renderSceneShelf() {
     meta.append(el('span', '', `${item.current + 1}/${total} cümle · %${pct}`));
     if (item.bookmarks?.length) meta.append(el('span', '', `★ ${item.bookmarks.length}`));
     if (item.turkishRaw?.length) meta.append(el('span', 'tr-badge', 'TR'));
+    if (item.youtubeVideoId) meta.append(el('span', 'tr-badge', 'YT'));
     info.append(meta);
 
     const actions = el('div', 'shelf-item-actions');
@@ -126,6 +127,17 @@ function adoptSavedStudy(saved, prepared = null, trOverride = null) {
   }
   state.syntheticTime = Boolean(saved.syntheticTime);
   state.mediaOffset = Number.isFinite(saved.mediaOffset) ? Math.max(-60, Math.min(60, Number(saved.mediaOffset.toFixed(1)))) : 0;
+  const savedYtId = !state.syntheticTime && StudyTools.sanitizeYouTubeId ? StudyTools.sanitizeYouTubeId(saved.youtubeVideoId) : '';
+  if (state.youtubeVideoId && state.youtubeVideoId !== savedYtId && typeof detachYouTubeVideo === 'function') {
+    detachYouTubeVideo({ silent: true, skipSave: true });
+  }
+  if (savedYtId && !state.mediaUrl) {
+    state.youtubeVideoId = savedYtId;
+    state.mediaCollapsed = false;
+    $('media-filename').textContent = `YouTube (${savedYtId})`;
+  } else {
+    state.youtubeVideoId = '';
+  }
   if (prepared) applyPreparedCues(prepared);
   else rebuildEnglishCues(state.combined);
   if (Number.isInteger(saved.currentSource) && saved.rawCues) {
@@ -782,11 +794,19 @@ function renderDictationView() {
   slowBtn.type = 'button';
   slowBtn.addEventListener('click', () => speakText(item.text, slowBtn, 0.7));
   audioRow.append(playBtn, slowBtn);
-  if (item.fromScene && state.mediaUrl && !state.syntheticTime) {
+  if (item.fromScene && (state.mediaUrl || state.youtubeVideoId) && !state.syntheticTime) {
     const clipBtn = el('button', '', '🎬 Sahne sesi');
     clipBtn.type = 'button';
     clipBtn.addEventListener('click', () => {
       stopSpeech();
+      if (!state.mediaUrl && state.youtubeVideoId && typeof sendYouTubeCommand === 'function') {
+        const target = Math.max(0, item.start + (state.mediaOffset || 0) - 0.04);
+        state.ytCurrentTime = target;
+        ytLastSyncAt = Date.now();
+        sendYouTubeCommand('seekTo', [target, true]);
+        sendYouTubeCommand('playVideo', []);
+        return;
+      }
       const media = $('study-media');
       if (typeof markProgrammaticSeek === 'function') markProgrammaticSeek();
       media.currentTime = Math.max(0, item.start + (state.mediaOffset || 0) - 0.04);
@@ -988,6 +1008,273 @@ function renderQuizView() {
   }
 
   container.replaceChildren(...(scopeBar ? [scopeBar, progress, card] : [progress, card]));
+}
+
+function resetCurrentScrambleItem() {
+  scramblePlaced = [];
+  scrambleChecked = false;
+  scrambleUsedHint = false;
+}
+
+function buildScrambleDeckView(preferredCueIndex = null) {
+  const hasScene = Boolean(state.english?.length);
+  const scopedVocab = getScopedVocabulary();
+  if (Number.isInteger(preferredCueIndex) && hasScene) scrambleSource = 'scene';
+  if (scrambleSource === 'scene' && !hasScene) scrambleSource = 'vocab';
+  if (scrambleSource === 'vocab' && !scopedVocab.length && hasScene) scrambleSource = 'scene';
+
+  scrambleDeck = StudyTools.buildScrambleDeck
+    ? StudyTools.buildScrambleDeck({
+        source: scrambleSource,
+        cues: state.english || [],
+        currentIndex: state.current || 0,
+        turkishMatches: state.turkishMatches,
+        translations: state.translations,
+        scopedVocab,
+        fileName,
+        syntheticTime: state.syntheticTime,
+        preferredCueIndex
+      })
+    : [];
+  scrambleIndex = 0;
+  resetCurrentScrambleItem();
+  renderScrambleView();
+}
+
+function placeScrambleChip(shuffledIdx) {
+  if (scrambleChecked || scrambleIndex >= scrambleDeck.length) return;
+  const item = scrambleDeck[scrambleIndex];
+  const chip = item?.shuffled?.[shuffledIdx];
+  if (!chip || scramblePlaced.some(p => p.id === chip.id)) return;
+  scramblePlaced.push(chip);
+  renderScrambleView();
+}
+
+function removeScrambleSlot(slotIdx) {
+  if (scrambleChecked || slotIdx < 0 || slotIdx >= scramblePlaced.length) return;
+  scramblePlaced.splice(slotIdx, 1);
+  renderScrambleView();
+}
+
+function giveScrambleHint() {
+  if (scrambleChecked || scrambleIndex >= scrambleDeck.length) return;
+  const item = scrambleDeck[scrambleIndex];
+  const norm = w => String(w || '').toLowerCase().replace(/[’‘`]/g, "'");
+  // Trim any wrong suffix first so hint places the next correct token cleanly
+  while (scramblePlaced.length > 0) {
+    const idx = scramblePlaced.length - 1;
+    if (norm(scramblePlaced[idx].word) === norm(item.tokens[idx])) break;
+    scramblePlaced.pop();
+  }
+  const nextPos = scramblePlaced.length;
+  if (nextPos >= item.tokens.length) return;
+  const targetNorm = norm(item.tokens[nextPos]);
+  const usedIds = new Set(scramblePlaced.map(p => p.id));
+  const candidate = item.shuffled.find(chip => !usedIds.has(chip.id) && chip.norm === targetNorm);
+  if (candidate) {
+    scrambleUsedHint = true;
+    scramblePlaced.push(candidate);
+    renderScrambleView();
+  }
+}
+
+function evaluateScramble(revealOnly = false) {
+  if (scrambleIndex >= scrambleDeck.length) return;
+  const item = scrambleDeck[scrambleIndex];
+  if (revealOnly) {
+    scrambleUsedHint = true;
+    scramblePlaced = item.tokens.map((word, id) => ({ id, word, norm: word.toLowerCase().replace(/[’‘`]/g, "'") }));
+  }
+  const grade = StudyTools.checkScrambleAnswer(item.tokens, scramblePlaced.map(p => p.word));
+  scrambleChecked = true;
+  if (item.entry) {
+    const idx = vocabulary.indexOf(item.entry);
+    if (idx >= 0) {
+      const rating = (grade.exact && !revealOnly && !scrambleUsedHint) ? 'good' : 'again';
+      const updated = StudyTools.reviewVocabularyItem(item.entry, rating);
+      vocabulary[idx] = updated;
+      item.entry = updated;
+      persistVocabulary();
+      updateVocabBadges();
+    }
+  }
+  renderScrambleView();
+}
+
+function renderScrambleView() {
+  const container = $('scramble-view');
+  if (!container) return;
+  const hasScene = Boolean(state.english?.length);
+  const hasVocab = Boolean(getScopedVocabulary().length);
+
+  const sourceBar = hasScene && hasVocab ? el('div', 'practice-scope-bar') : null;
+  if (sourceBar) {
+    sourceBar.append(el('span', '', 'Dizme kaynağı:'));
+    const controls = el('div', 'vocab-entry-controls');
+    const sceneBtn = el('button', 'mode-chip', 'Aktif sahne');
+    sceneBtn.type = 'button';
+    sceneBtn.setAttribute('aria-pressed', String(scrambleSource === 'scene'));
+    sceneBtn.addEventListener('click', () => { scrambleSource = 'scene'; buildScrambleDeckView(); });
+    const vocabBtn = el('button', 'mode-chip', 'Kelime listem');
+    vocabBtn.type = 'button';
+    vocabBtn.setAttribute('aria-pressed', String(scrambleSource === 'vocab'));
+    vocabBtn.addEventListener('click', () => { scrambleSource = 'vocab'; buildScrambleDeckView(); });
+    controls.append(sceneBtn, vocabBtn);
+    sourceBar.append(controls);
+  }
+  const scopeBar = !sourceBar && scrambleSource === 'vocab' ? buildPracticeScopeBar(() => buildScrambleDeckView()) : null;
+  const topBar = sourceBar || scopeBar;
+
+  if (!scrambleDeck.length) {
+    const empty = el('div', 'practice-empty');
+    empty.append(character('empty'), el('p', 'vocabulary-empty', 'Cümle dizme egzersizi için en az 3 kelimelik cümle içeren bir sahne aç veya kelime listene kayıt ekle.'));
+    container.replaceChildren(...(topBar ? [topBar, empty] : [empty]));
+    return;
+  }
+
+  if (scrambleIndex >= scrambleDeck.length) {
+    const done = el('div', 'scramble-card');
+    done.append(
+      character('happy'),
+      el('h3', 'flashcard-term', 'Cümle dizme bitti!'),
+      el('p', 'flashcard-context', `${scrambleDeck.length} cümlenin tamamını sıraladın.`)
+    );
+    const restart = el('button', 'primary-button', 'Yeniden çöz');
+    restart.type = 'button';
+    restart.addEventListener('click', () => buildScrambleDeckView());
+    done.append(restart);
+    container.replaceChildren(...(topBar ? [topBar, done] : [done]));
+    return;
+  }
+
+  const item = scrambleDeck[scrambleIndex];
+  const progress = el('div', 'practice-progress');
+  const timeSuffix = item.fromScene && !state.syntheticTime && Number.isFinite(item.start) ? ` · ${fmt(item.start)}` : '';
+  progress.append(
+    el('span', '', `Cümle ${scrambleIndex + 1} / ${scrambleDeck.length}`),
+    el('span', '', `${item.sourceLabel}${timeSuffix}`)
+  );
+
+  const card = el('div', 'scramble-card');
+  if (item.patternBadge) {
+    card.append(el('span', 'badge is-grammar', item.patternBadge));
+  }
+  if (item.trHint) {
+    card.append(el('p', 'vocabulary-meaning', item.trHint));
+  }
+
+  const audioRow = el('div', 'vocab-entry-controls');
+  const listenBtn = el('button', '', '▶ Cümleyi dinle');
+  listenBtn.type = 'button';
+  listenBtn.addEventListener('click', () => speakText(item.sentence, listenBtn));
+  const slowBtn = el('button', '', '0,7× Yavaş');
+  slowBtn.type = 'button';
+  slowBtn.addEventListener('click', () => speakText(item.sentence, slowBtn, 0.7));
+  audioRow.append(listenBtn, slowBtn);
+  if (item.fromScene && (state.mediaUrl || state.youtubeVideoId) && !state.syntheticTime) {
+    const clipBtn = el('button', '', '🎬 Sahne sesi');
+    clipBtn.type = 'button';
+    clipBtn.addEventListener('click', () => {
+      stopSpeech();
+      if (!state.mediaUrl && state.youtubeVideoId && typeof sendYouTubeCommand === 'function') {
+        const target = Math.max(0, item.start + (state.mediaOffset || 0) - 0.04);
+        state.ytCurrentTime = target;
+        ytLastSyncAt = Date.now();
+        sendYouTubeCommand('seekTo', [target, true]);
+        sendYouTubeCommand('playVideo', []);
+        return;
+      }
+      const media = $('study-media');
+      if (typeof markProgrammaticSeek === 'function') markProgrammaticSeek();
+      media.currentTime = Math.max(0, item.start + (state.mediaOffset || 0) - 0.04);
+      media.play?.()?.catch?.(() => {});
+    });
+    audioRow.append(clipBtn);
+  }
+  card.append(audioRow);
+
+  const grade = scrambleChecked ? StudyTools.checkScrambleAnswer(item.tokens, scramblePlaced.map(p => p.word)) : null;
+
+  const slotsBox = el('div', 'scramble-slots');
+  slotsBox.setAttribute('aria-label', 'Oluşturulan cümle');
+  if (!scramblePlaced.length) {
+    slotsBox.append(el('span', 'scramble-slot-empty', 'Aşağıdaki kelimelere dokunarak cümleyi doğru sıraya diz…'));
+  } else {
+    scramblePlaced.forEach((chip, sIdx) => {
+      let cls = 'scramble-chip is-placed';
+      if (grade) cls += grade.slots[sIdx]?.ok ? ' is-ok' : ' is-miss';
+      const btn = el('button', cls, chip.word);
+      btn.type = 'button';
+      btn.disabled = scrambleChecked;
+      btn.addEventListener('click', () => removeScrambleSlot(sIdx));
+      slotsBox.append(btn);
+    });
+  }
+  card.append(slotsBox);
+
+  const usedIds = new Set(scramblePlaced.map(p => p.id));
+  const available = item.shuffled
+    .map((chip, shuffledIdx) => ({ chip, shuffledIdx }))
+    .filter(entry => !usedIds.has(entry.chip.id));
+
+  const bankBox = el('div', 'scramble-bank');
+  bankBox.setAttribute('aria-label', 'Karışık kelimeler');
+  available.forEach(({ chip, shuffledIdx }, pos) => {
+    const btn = el('button', 'scramble-chip');
+    btn.type = 'button';
+    btn.disabled = scrambleChecked;
+    if (pos < 9 && !scrambleChecked) {
+      btn.append(el('span', 'quiz-key', String(pos + 1)), makeText(chip.word));
+    } else {
+      btn.textContent = chip.word;
+    }
+    btn.addEventListener('click', () => placeScrambleChip(shuffledIdx));
+    bankBox.append(btn);
+  });
+  card.append(bankBox);
+
+  if (grade) {
+    const fb = el('p', `cloze-feedback ${grade.exact ? 'is-ok' : 'is-miss'}`, grade.exact
+      ? `✓ Doğru dizilim! “${item.sentence}”`
+      : `Doğru sıra (${grade.correctCount}/${grade.total}): “${item.sentence}”`);
+    card.append(fb);
+  }
+
+  const actions = el('div', 'vocab-entry-controls');
+  if (!scrambleChecked) {
+    const checkBtn = el('button', 'primary-button', 'Kontrol et');
+    checkBtn.type = 'button';
+    checkBtn.disabled = scramblePlaced.length === 0;
+    checkBtn.addEventListener('click', () => evaluateScramble(false));
+
+    const undoBtn = el('button', '', '⌫ Geri al');
+    undoBtn.type = 'button';
+    undoBtn.disabled = scramblePlaced.length === 0;
+    undoBtn.addEventListener('click', () => removeScrambleSlot(scramblePlaced.length - 1));
+
+    const hintBtn = el('button', '', 'İpucu');
+    hintBtn.type = 'button';
+    hintBtn.disabled = available.length === 0;
+    hintBtn.addEventListener('click', giveScrambleHint);
+
+    const revealBtn = el('button', '', 'Cevabı göster');
+    revealBtn.type = 'button';
+    revealBtn.addEventListener('click', () => evaluateScramble(true));
+
+    actions.append(checkBtn, undoBtn, hintBtn, revealBtn);
+  } else {
+    const nextBtn = el('button', 'primary-button', scrambleIndex + 1 < scrambleDeck.length ? 'Sonraki cümle →' : 'Sonucu gör →');
+    nextBtn.type = 'button';
+    nextBtn.addEventListener('click', () => {
+      scrambleIndex++;
+      resetCurrentScrambleItem();
+      renderScrambleView();
+    });
+    actions.append(nextBtn);
+  }
+  card.append(actions);
+
+  container.replaceChildren(...(topBar ? [topBar, progress, card] : [progress, card]));
 }
 
 function downloadTextFile(filename, content, mimeType) {
@@ -1322,7 +1609,15 @@ function renderInsightsDrawer() {
         const goBtn = el('button', '', `${jumpLabel} ↗`);
         goBtn.type = 'button';
         goBtn.addEventListener('click', () => { closeDrawers(); selectLine(g.firstIndex, true); });
-        actions.append(goBtn);
+        const dizBtn = el('button', '', '🧩 Diz');
+        dizBtn.type = 'button';
+        dizBtn.title = 'Bu dilbilgisi cümlesiyle cümle dizme pratiği yap';
+        dizBtn.addEventListener('click', () => {
+          scrambleSource = 'scene';
+          openVocabularyDrawer('scramble');
+          buildScrambleDeckView(g.firstIndex);
+        });
+        actions.append(goBtn, dizBtn);
         item.append(main, actions);
         return item;
       }));
@@ -1445,28 +1740,33 @@ function switchVocabTab(tab) {
   $('vocab-tab-cloze').classList.toggle('is-active', tab === 'cloze');
   $('vocab-tab-dictation').classList.toggle('is-active', tab === 'dictation');
   $('vocab-tab-quiz')?.classList.toggle('is-active', tab === 'quiz');
+  $('vocab-tab-scramble')?.classList.toggle('is-active', tab === 'scramble');
   $('vocab-tab-list').setAttribute('aria-selected', String(tab === 'list'));
   $('vocab-tab-cards').setAttribute('aria-selected', String(tab === 'cards'));
   $('vocab-tab-cloze').setAttribute('aria-selected', String(tab === 'cloze'));
   $('vocab-tab-dictation').setAttribute('aria-selected', String(tab === 'dictation'));
   $('vocab-tab-quiz')?.setAttribute('aria-selected', String(tab === 'quiz'));
+  $('vocab-tab-scramble')?.setAttribute('aria-selected', String(tab === 'scramble'));
   $('vocab-tab-list').tabIndex = tab === 'list' ? 0 : -1;
   $('vocab-tab-cards').tabIndex = tab === 'cards' ? 0 : -1;
   $('vocab-tab-cloze').tabIndex = tab === 'cloze' ? 0 : -1;
   $('vocab-tab-dictation').tabIndex = tab === 'dictation' ? 0 : -1;
   if ($('vocab-tab-quiz')) $('vocab-tab-quiz').tabIndex = tab === 'quiz' ? 0 : -1;
+  if ($('vocab-tab-scramble')) $('vocab-tab-scramble').tabIndex = tab === 'scramble' ? 0 : -1;
 
   $('vocab-list-view').classList.toggle('hidden', tab !== 'list');
   $('flashcard-view').classList.toggle('hidden', tab !== 'cards');
   $('cloze-view').classList.toggle('hidden', tab !== 'cloze');
   $('dictation-view').classList.toggle('hidden', tab !== 'dictation');
   $('quiz-view')?.classList.toggle('hidden', tab !== 'quiz');
+  $('scramble-view')?.classList.toggle('hidden', tab !== 'scramble');
 
   if (tab === 'list') renderVocabulary();
   if (tab === 'cards') buildFlashcardDeck();
   if (tab === 'cloze') buildClozeDeck();
   if (tab === 'dictation') buildDictationDeck();
   if (tab === 'quiz') buildQuizDeckView();
+  if (tab === 'scramble') buildScrambleDeckView();
 }
 
 function applyReadingSettings() {

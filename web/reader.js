@@ -66,7 +66,7 @@ function syncStudyOptions() {
   $('media-recall-toggle')?.setAttribute('aria-pressed', String(state.recallMode));
   $('autospeak-toggle').setAttribute('aria-pressed', String(state.autoSpeak));
   $('quick-autospeak').setAttribute('aria-pressed', String(state.autoSpeak));
-  $('quick-media').setAttribute('aria-pressed', String(Boolean(state.mediaUrl) && !state.syntheticTime && !state.mediaCollapsed));
+  $('quick-media').setAttribute('aria-pressed', String(hasActiveMedia() && !state.mediaCollapsed));
   const activeTools = [state.recallMode && 'Kendini dene', state.autoSpeak && 'Oto-oku'].filter(Boolean);
   $('extra-controls-summary').textContent = activeTools.length ? `Dakikaya git ve kelime gezintisi · ${activeTools.join(', ')} açık` : 'Dakikaya git ve kelime gezintisi';
 }
@@ -355,7 +355,7 @@ function updateSelectedLine(index, scroll = true, fromUserNav = false) {
     list.scrollTop += sentenceRect.top - list.getBoundingClientRect().top - list.clientTop - (list.clientHeight - sentenceRect.height) / 2;
   }
 
-  if (state.mediaUrl && !state.syntheticTime && !mediaAutoAdvancing) {
+  if (hasActiveMedia() && !mediaAutoAdvancing) {
     seekMediaToCue(index);
   }
   renderMediaCaption();
@@ -640,8 +640,12 @@ function appendSelectableWords(line, text, index, fromMediaOverlay = false) {
     word.addEventListener('click', event => {
       event.stopPropagation();
       if (fromMediaOverlay) {
-        const media = $('study-media');
-        if (media && media.paused === false) media.pause?.();
+        if (isYouTubeMediaActive()) {
+          if (state.ytPlaying) sendYouTubeCommand('pauseVideo');
+        } else {
+          const media = $('study-media');
+          if (media && media.paused === false) media.pause?.();
+        }
       }
       if (state.phraseMode && state.selectedWord?.index === index) {
         state.phraseMode = false;
@@ -956,8 +960,188 @@ function isNativeVideoFullscreen() {
   return Boolean((fs && fs === media) || media?.webkitDisplayingFullscreen);
 }
 
+function isYouTubeMediaActive() {
+  return !state.mediaUrl && Boolean(state.youtubeVideoId) && !state.syntheticTime;
+}
+
+function hasActiveMedia() {
+  return (Boolean(state.mediaUrl) || Boolean(state.youtubeVideoId)) && !state.syntheticTime;
+}
+
+function sendYouTubeCommand(func, args = []) {
+  const iframe = $('youtube-embed');
+  const win = iframe?.contentWindow;
+  if (!win || typeof win.postMessage !== 'function') return false;
+  try {
+    win.postMessage(JSON.stringify({
+      event: 'command',
+      func,
+      args,
+      id: 'altsatir-yt',
+      channel: 'widget'
+    }), 'https://www.youtube-nocookie.com');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function sendYouTubeListeningHandshake() {
+  const iframe = $('youtube-embed');
+  const win = iframe?.contentWindow;
+  if (!win || typeof win.postMessage !== 'function') return;
+  try {
+    win.postMessage(JSON.stringify({
+      event: 'listening',
+      id: 'altsatir-yt',
+      channel: 'widget'
+    }), 'https://www.youtube-nocookie.com');
+    sendYouTubeCommand('addEventListener', ['onReady']);
+    sendYouTubeCommand('addEventListener', ['onStateChange']);
+  } catch { /* Ignore cross-origin handshake errors before load */ }
+}
+
+function stopYouTubeTickTimer() {
+  clearTimeout(ytTickTimer);
+  ytTickTimer = null;
+}
+
+function getInterpolatedYouTubeTime() {
+  const base = Number(state.ytCurrentTime) || 0;
+  if (!state.ytPlaying || !ytLastSyncAt) return base;
+  const elapsed = Math.max(0, Math.min(2.5, (Date.now() - ytLastSyncAt) / 1000));
+  return base + elapsed;
+}
+
+function evaluateYouTubeTimeSync(rawTime) {
+  if (!isYouTubeMediaActive() || !state.english?.length) return;
+  const t = Number(rawTime) || 0;
+  const offset = state.mediaOffset || 0;
+  const cue = state.english[state.current];
+  const cueEnd = cue ? Math.max(0.05, cue.end + offset) : 0;
+  if (state.mediaLoop && cue && t >= cueEnd) {
+    const target = Math.max(0, cue.start + offset - 0.04);
+    state.ytCurrentTime = target;
+    ytLastSyncAt = Date.now();
+    sendYouTubeCommand('seekTo', [target, true]);
+    sendYouTubeCommand('playVideo', []);
+    return;
+  }
+  if (state.mediaAutoPause && cue && t >= cueEnd) {
+    if (state.ytPlaying) {
+      state.ytPlaying = false;
+      stopYouTubeTickTimer();
+      sendYouTubeCommand('pauseVideo', []);
+      syncMediaStage();
+    }
+    return;
+  }
+  if (state.mediaFollow && state.ytPlaying) {
+    const subTime = t - offset;
+    const idx = state.english.findIndex(c => subTime >= c.start && subTime < c.end);
+    if (idx >= 0 && idx !== state.current) {
+      mediaAutoAdvancing = true;
+      try { selectLine(idx, true, false); }
+      finally { mediaAutoAdvancing = false; }
+    }
+  }
+}
+
+function startYouTubeTickTimer() {
+  if (ytTickTimer) return;
+  const tick = () => {
+    ytTickTimer = null;
+    if (!state.ytPlaying || !isYouTubeMediaActive()) return;
+    evaluateYouTubeTimeSync(getInterpolatedYouTubeTime());
+    if (state.ytPlaying && isYouTubeMediaActive()) {
+      ytTickTimer = setTimeout(tick, 120);
+    }
+  };
+  ytTickTimer = setTimeout(tick, 120);
+}
+
+function ensureYouTubeEmbedLoaded() {
+  const iframe = $('youtube-embed');
+  const video = $('study-media');
+  if (!iframe || !isYouTubeMediaActive()) {
+    iframe?.classList.add('hidden');
+    video?.classList.remove('hidden');
+    return;
+  }
+  video?.classList.add('hidden');
+  iframe.classList.remove('hidden');
+  if (navigatorIsOffline()) {
+    $('media-status').textContent = 'Çevrimdışısın — YouTube videosu yüklenemez ancak altyazı ve çevrimdışı sözlükle çalışmaya devam edebilirsin.';
+    $('media-status').classList.remove('hidden');
+    return;
+  }
+  if (!state.studying || state.mediaCollapsed) return;
+  if (loadedYtEmbedId === state.youtubeVideoId) return;
+  loadedYtEmbedId = state.youtubeVideoId;
+  state.ytReady = false;
+  state.ytPlaying = false;
+  const originParam = typeof location !== 'undefined' && /^https?:/i.test(location.protocol)
+    ? `&origin=${encodeURIComponent(location.origin)}`
+    : '';
+  iframe.src = `https://www.youtube-nocookie.com/embed/${state.youtubeVideoId}?enablejsapi=1&playsinline=1&rel=0${originParam}`;
+  clearTimeout(ytHandshakeTimer);
+  let attempts = 0;
+  const retryHandshake = () => {
+    ytHandshakeTimer = null;
+    attempts++;
+    if (state.ytReady || !isYouTubeMediaActive() || attempts > 10) return;
+    sendYouTubeListeningHandshake();
+    ytHandshakeTimer = setTimeout(retryHandshake, 350);
+  };
+  sendYouTubeListeningHandshake();
+  ytHandshakeTimer = setTimeout(retryHandshake, 350);
+}
+
+function handleYouTubeMessage(event) {
+  if (!isYouTubeMediaActive()) return;
+  if (event.origin !== 'https://www.youtube-nocookie.com' && event.origin !== 'https://www.youtube.com') return;
+  const iframeWin = $('youtube-embed')?.contentWindow;
+  if (iframeWin && event.source && event.source !== iframeWin) return;
+  let msg = event.data;
+  if (typeof msg === 'string') {
+    try { msg = JSON.parse(msg); } catch { return; }
+  }
+  if (!msg || typeof msg !== 'object') return;
+  state.ytReady = true;
+  if (ytHandshakeTimer) {
+    clearTimeout(ytHandshakeTimer);
+    ytHandshakeTimer = null;
+  }
+
+  let stateChanged = false;
+  if (msg.event === 'onStateChange' && typeof msg.info === 'number') {
+    const nextPlaying = msg.info === 1;
+    if (nextPlaying !== state.ytPlaying) {
+      state.ytPlaying = nextPlaying;
+      stateChanged = true;
+    }
+  }
+  if (msg.event === 'infoDelivery' && msg.info && typeof msg.info === 'object') {
+    if (typeof msg.info.playerState === 'number') {
+      const nextPlaying = msg.info.playerState === 1;
+      if (nextPlaying !== state.ytPlaying) {
+        state.ytPlaying = nextPlaying;
+        stateChanged = true;
+      }
+    }
+    if (Number.isFinite(Number(msg.info.currentTime))) {
+      state.ytCurrentTime = Number(msg.info.currentTime);
+      ytLastSyncAt = Date.now();
+      evaluateYouTubeTimeSync(state.ytCurrentTime);
+    }
+  }
+  if (state.ytPlaying) startYouTubeTickTimer();
+  else stopYouTubeTickTimer();
+  if (stateChanged) syncMediaStage();
+}
+
 function isMediaEnlarged() {
-  return Boolean(state.mediaUrl) && !state.syntheticTime && !state.mediaIsAudio && (state.mediaExpanded || state.mediaPseudoFullscreen || isStageFullscreen());
+  return hasActiveMedia() && !state.mediaIsAudio && (state.mediaExpanded || state.mediaPseudoFullscreen || isStageFullscreen());
 }
 
 function markProgrammaticSeek() {
@@ -1074,7 +1258,7 @@ function renderMediaCaption() {
 }
 
 function toggleMediaExpanded() {
-  if (!state.mediaUrl || state.syntheticTime || state.mediaIsAudio) return;
+  if (!hasActiveMedia() || state.mediaIsAudio) return;
   if (isStageFullscreen()) {
     document.exitFullscreen?.()?.catch?.(() => {});
   }
@@ -1086,7 +1270,7 @@ function toggleMediaExpanded() {
 }
 
 function toggleMediaFullscreen() {
-  if (!state.mediaUrl || state.syntheticTime || state.mediaIsAudio) return;
+  if (!hasActiveMedia() || state.mediaIsAudio) return;
   const stage = $('media-stage');
   if (isStageFullscreen()) {
     document.exitFullscreen?.()?.catch?.(() => {});
@@ -1126,21 +1310,34 @@ function handleFullscreenChange() {
 }
 
 function syncMediaStage() {
-  const hasMedia = Boolean(state.mediaUrl) && !state.syntheticTime;
+  const hasMedia = hasActiveMedia();
+  const ytActive = isYouTubeMediaActive();
   const showStage = hasMedia && !state.mediaCollapsed;
   const stage = $('media-stage');
   stage.classList.toggle('hidden', !showStage);
   $('quick-media').setAttribute('aria-pressed', String(showStage));
-  $('quick-media').textContent = !hasMedia ? '🎬 Medya' : (showStage ? '🎬 Medya açık' : '🎬 Medyayı göster');
+  $('quick-media').textContent = !hasMedia
+    ? '🎬 Medya'
+    : (ytActive ? (showStage ? '▶ YouTube açık' : '▶ YouTube göster') : (showStage ? '🎬 Medya açık' : '🎬 Medyayı göster'));
   const inFullscreen = isStageFullscreen() || state.mediaPseudoFullscreen;
   stage.classList.toggle('is-expanded', showStage && !state.mediaIsAudio && state.mediaExpanded && !inFullscreen);
   stage.classList.toggle('is-pseudo-fullscreen', showStage && !state.mediaIsAudio && state.mediaPseudoFullscreen && !isStageFullscreen());
   if (!hasMedia) {
+    $('youtube-embed')?.classList.add('hidden');
+    $('study-media')?.classList.remove('hidden');
     renderMediaCaption();
     return;
   }
-  const media = $('study-media');
-  $('media-play-toggle').textContent = media.paused !== false ? '▶ Repliği oynat' : '⏸ Duraklat';
+  if (ytActive) {
+    ensureYouTubeEmbedLoaded();
+    $('media-play-toggle').textContent = state.ytPlaying ? '⏸ Duraklat' : '▶ Repliği oynat';
+    if (!$('media-filename').textContent) $('media-filename').textContent = `YouTube (${state.youtubeVideoId})`;
+  } else {
+    $('youtube-embed')?.classList.add('hidden');
+    $('study-media')?.classList.remove('hidden');
+    const media = $('study-media');
+    $('media-play-toggle').textContent = media.paused !== false ? '▶ Repliği oynat' : '⏸ Duraklat';
+  }
   $('media-loop-toggle').setAttribute('aria-pressed', String(state.mediaLoop));
   $('media-autopause-toggle').setAttribute('aria-pressed', String(state.mediaAutoPause));
   $('media-follow-toggle').setAttribute('aria-pressed', String(state.mediaFollow));
@@ -1175,22 +1372,40 @@ function adjustMediaOffset(delta) {
   state.mediaOffset = Number(Math.max(-60, Math.min(60, (state.mediaOffset || 0) + delta)).toFixed(1));
   if (Object.is(state.mediaOffset, -0)) state.mediaOffset = 0;
   syncMediaStage();
-  if (state.mediaUrl && !state.syntheticTime && state.english?.[state.current]) {
+  if (hasActiveMedia() && state.english?.[state.current]) {
     seekMediaToCue(state.current);
   }
   scheduleSave();
 }
 
 function seekMediaToCue(index) {
-  if (!state.mediaUrl || state.syntheticTime || !state.english?.[index]) return;
+  if (!hasActiveMedia() || !state.english?.[index]) return;
+  const target = Math.max(0, state.english[index].start + (state.mediaOffset || 0) - 0.04);
+  if (isYouTubeMediaActive()) {
+    state.ytCurrentTime = target;
+    ytLastSyncAt = Date.now();
+    sendYouTubeCommand('seekTo', [target, true]);
+    return;
+  }
   const media = $('study-media');
   markProgrammaticSeek();
-  media.currentTime = Math.max(0, state.english[index].start + (state.mediaOffset || 0) - 0.04);
+  media.currentTime = target;
 }
 
 function playCurrentCueMedia() {
-  if (!state.mediaUrl || state.syntheticTime || !state.english?.[state.current]) return;
+  if (!hasActiveMedia() || !state.english?.[state.current]) return;
   stopSpeech();
+  if (isYouTubeMediaActive()) {
+    if (state.mediaCollapsed) state.mediaCollapsed = false;
+    ensureYouTubeEmbedLoaded();
+    seekMediaToCue(state.current);
+    sendYouTubeCommand('playVideo', []);
+    state.ytPlaying = true;
+    ytLastSyncAt = Date.now();
+    startYouTubeTickTimer();
+    syncMediaStage();
+    return;
+  }
   const media = $('study-media');
   seekMediaToCue(state.current);
   const p = media.play?.();
@@ -1199,7 +1414,18 @@ function playCurrentCueMedia() {
 }
 
 function toggleCueMediaPlayback() {
-  if (!state.mediaUrl || state.syntheticTime || !state.english?.[state.current]) return;
+  if (!hasActiveMedia() || !state.english?.[state.current]) return;
+  if (isYouTubeMediaActive()) {
+    if (state.ytPlaying) {
+      state.ytPlaying = false;
+      stopYouTubeTickTimer();
+      sendYouTubeCommand('pauseVideo', []);
+      syncMediaStage();
+    } else {
+      playCurrentCueMedia();
+    }
+    return;
+  }
   const media = $('study-media');
   if (media.paused === false) {
     media.pause?.();
@@ -1549,6 +1775,11 @@ async function toggleShadowRecording() {
     return;
   }
   stopSpeech();
+  if (isYouTubeMediaActive() && state.ytPlaying) {
+    state.ytPlaying = false;
+    stopYouTubeTickTimer();
+    sendYouTubeCommand('pauseVideo', []);
+  }
   const media = $('study-media');
   if (media && media.paused === false) media.pause?.();
   if (shadowAudioPlayer) { shadowAudioPlayer.pause?.(); shadowAudioPlayer = null; }
@@ -1603,6 +1834,11 @@ async function toggleShadowRecording() {
 function playShadowRecording() {
   if (!state.shadowAudioUrl || typeof globalThis.Audio !== 'function') return Promise.resolve(false);
   stopSpeech();
+  if (isYouTubeMediaActive() && state.ytPlaying) {
+    state.ytPlaying = false;
+    stopYouTubeTickTimer();
+    sendYouTubeCommand('pauseVideo', []);
+  }
   const media = $('study-media');
   if (media && media.paused === false) media.pause?.();
   if (shadowAudioPlayer) {

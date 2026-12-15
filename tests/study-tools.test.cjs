@@ -11,7 +11,7 @@ function app(initialStorage = {}, extraGlobals = {}) {
     get parentElement() { return this._parent || (this._parent = element()); }, set parentElement(v) { this._parent = v; },
     classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
     append() {}, replaceChildren() {}, setAttribute() {}, addEventListener(event, callback) { this.listeners[event] = callback; }, querySelector() { return null; }, querySelectorAll() { return []; } });
-  const context = vm.createContext({ console, setTimeout, clearTimeout, TextEncoder, TextDecoder, AbortController, URL,
+  const context = vm.createContext({ console, setTimeout, clearTimeout, TextEncoder, TextDecoder, AbortController, URL, URLSearchParams,
     Blob: globalThis.Blob, Response: globalThis.Response, DecompressionStream: globalThis.DecompressionStream, CompressionStream: globalThis.CompressionStream,
     document: { body: element(), documentElement: element(), listeners: {}, createElement: element, createElementNS: element, createTextNode: text => ({ textContent: String(text ?? '') }), createDocumentFragment: element, addEventListener(event, callback) { this.listeners[event] = callback; }, getElementById(id) { if (!items.has(id)) items.set(id, element()); return items.get(id); } },
     window: { addEventListener() {} }, localStorage: {
@@ -2295,13 +2295,14 @@ test('Service Worker çevrimdışı navigate isteğinde index.html yedeğini ve 
     },
     caches: {
       async open() { return { async addAll() {}, async put() {} }; },
-      async keys() { return ['altsatir-shell-v11', 'altsatir-shell-v12', 'other-cache']; },
+      async keys() { return ['altsatir-shell-v12', 'altsatir-shell-v13', 'other-cache']; },
       async delete(key) { deletedCaches.push(key); return true; },
       async match(req) {
         const key = typeof req === 'string' ? req : req.url;
         return cacheMap.get(key);
       }
     },
+    indexedDB: makeMockIndexedDb(new Map()),
     fetch: () => Promise.reject(new Error('offline'))
   });
   vm.runInContext(swSource, swContext);
@@ -2310,7 +2311,7 @@ test('Service Worker çevrimdışı navigate isteğinde index.html yedeğini ve 
   let waitPromise = null;
   listeners.activate({ waitUntil(p) { waitPromise = p; } });
   await waitPromise;
-  assert.deepEqual(deletedCaches, ['altsatir-shell-v11']);
+  assert.deepEqual(deletedCaches, ['altsatir-shell-v12']);
 
   // 2) Önbellek boşken çevrimdışı navigate isteği undefined değil geçerli Response.error() döndürür
   let emptyRespPromise = null;
@@ -2332,6 +2333,25 @@ test('Service Worker çevrimdışı navigate isteğinde index.html yedeğini ve 
   });
   const fallbackResp = await fallbackRespPromise;
   assert.equal(fallbackResp, indexResp);
+
+  // 4) Web Share Target POST isteğini yakalar ve 303 ile ./index.html?shared=1 yönlendirmesi döndürür
+  let shareRespPromise = null;
+  listeners.fetch({
+    request: {
+      method: 'POST',
+      url: 'https://altsatir.vercel.app/index.html?share-target=1',
+      async formData() {
+        return {
+          get(k) { return k === 'title' ? 'Paylaşım' : (k === 'text' ? 'We should have left earlier.' : ''); },
+          getAll() { return []; }
+        };
+      }
+    },
+    respondWith(p) { shareRespPromise = p; }
+  });
+  const shareResp = await shareRespPromise;
+  assert.equal(shareResp.status, 303);
+  assert.equal(shareResp.headers.get('location'), 'https://altsatir.vercel.app/index.html?shared=1');
 });
 
 test('sezonluk çift dilli ZIP arşivi bölümleri EN+TR eşleştirip Sahne Kitaplığına ekler ve alt klasör ad çakışmalarını korur', async () => {
@@ -2845,10 +2865,195 @@ test('tarayıcı eklentisi çekirdeği, Manifest V3 ve aynı-kaynak postMessage 
   winListeners.message({
     origin: 'https://altsatir.vercel.app',
     source: c.window,
-    data: { source: 'altsatir-extension', type: 'import-subtitles', payload: validPayload }
+    data: { source: 'altsatir-extension', type: 'import-subtitles', importId: 'imp-42', payload: { ...validPayload, youtubeVideoId: 'dQw4w9WgXcQ' } }
   });
   assert.equal(vm.runInContext('fileName', c), 'YouTube Demo');
   assert.equal(vm.runInContext('state.english.length', c), 2);
   assert.equal(vm.runInContext('state.turkishMatches[0]', c), 'Daha erken çıkmalıydık.');
-  assert.ok(posted.some(p => p.msg?.type === 'altsatir-import-ack' && p.targetOrigin === 'https://altsatir.vercel.app'));
+  assert.equal(vm.runInContext('state.youtubeVideoId', c), 'dQw4w9WgXcQ');
+  assert.ok(posted.some(p => p.msg?.type === 'altsatir-import-ack' && p.msg?.importId === 'imp-42' && p.targetOrigin === 'https://altsatir.vercel.app'));
+});
+
+test('eklenti Shorts kimliği, tam mağaza ikon seti, 404 kök yolları ve JSON-LD 8.850+ günceldir', () => {
+  const core = require(path.join(__dirname, '..', 'extension', 'capture-core.js'));
+  assert.equal(core.extractYouTubeVideoId('https://www.youtube.com/watch?v=dQw4w9WgXcQ'), 'dQw4w9WgXcQ');
+  assert.equal(core.extractYouTubeVideoId('https://www.youtube.com/shorts/AbCdEf12345?feature=share'), 'AbCdEf12345');
+  assert.equal(core.extractYouTubeVideoId('https://m.youtube.com/live/XyZ_987-654'), 'XyZ_987-654');
+  assert.equal(core.extractYouTubeVideoId('https://youtu.be/dQw4w9WgXcQ?t=42'), 'dQw4w9WgXcQ');
+  assert.equal(core.extractYouTubeVideoId('https://evil.example/watch?v=dQw4w9WgXcQ'), '');
+  assert.equal(core.extractYouTubeVideoId('https://www.youtube.com/shorts/short'), '');
+
+  const extManifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'extension', 'manifest.json'), 'utf8'));
+  const pngSig = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  for (const size of [16, 32, 48, 128, 192, 512]) {
+    assert.equal(extManifest.icons[String(size)], `icons/icon-${size}.png`);
+    assert.equal(extManifest.action.default_icon[String(size)], `icons/icon-${size}.png`);
+    const buf = fs.readFileSync(path.join(__dirname, '..', 'extension', 'icons', `icon-${size}.png`));
+    assert.equal(buf.subarray(0, 8).equals(pngSig), true, `extension icon-${size}.png geçerli PNG olmalı`);
+    assert.equal(buf.readUInt32BE(16), size);
+    assert.equal(buf.readUInt32BE(20), size);
+  }
+
+  const popupSource = fs.readFileSync(path.join(__dirname, '..', 'extension', 'popup.js'), 'utf8');
+  assert.match(popupSource, /chrome\.tabs\.update\(existingTab\.id/);
+  assert.match(popupSource, /importId/);
+
+  const notFound = fs.readFileSync(path.join(__dirname, '..', 'web', '404.html'), 'utf8');
+  assert.match(notFound, /href="\/favicon\.svg"/);
+  assert.match(notFound, /href="\/styles\.css"/);
+  assert.match(notFound, /href="\/"/);
+  assert.doesNotMatch(notFound, /<script/i);
+
+  const html = fs.readFileSync(path.join(__dirname, '..', 'web', 'index.html'), 'utf8');
+  assert.match(html, /8\.850\+ kelimelik CEFR sözlük/);
+});
+
+test('PWA file_handlers, launchQueue ve share_target verilerini çevrimdışı açar', async () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'web', 'manifest.webmanifest'), 'utf8'));
+  assert.ok(Array.isArray(manifest.file_handlers) && manifest.file_handlers.length >= 1);
+  assert.ok(manifest.file_handlers[0].accept['application/x-subrip'].includes('.srt'));
+  assert.equal(manifest.share_target.method, 'POST');
+  assert.equal(manifest.share_target.enctype, 'multipart/form-data');
+
+  // 1) launchQueue.setConsumer dosya açma
+  let launchConsumer = null;
+  const c1 = withDom(app({}, {
+    launchQueue: { setConsumer(fn) { launchConsumer = fn; } }
+  }));
+  assert.equal(typeof launchConsumer, 'function');
+  const srtBytes = new TextEncoder().encode('1\n00:00:01,000 --> 00:00:03,000\nWe should have left earlier.\n');
+  await launchConsumer({
+    files: [{
+      async getFile() {
+        return {
+          name: 'launched.srt',
+          type: 'text/plain',
+          size: srtBytes.byteLength,
+          arrayBuffer: async () => srtBytes.buffer.slice(srtBytes.byteOffset, srtBytes.byteOffset + srtBytes.byteLength)
+        };
+      }
+    }]
+  });
+  assert.equal(vm.runInContext('fileName', c1), 'launched.srt');
+  assert.equal(vm.runInContext('state.english[0].text', c1), 'We should have left earlier.');
+
+  // 2) ?shared=1 IndexedDB paylaşım tüketimi
+  const idbStore = new Map();
+  idbStore.set('altsatir-pending-share-v1', {
+    createdAt: Date.now(),
+    title: 'Paylaşılan YouTube',
+    text: '0:02 We need a backup plan.\n0:06 Stay calm and listen.',
+    url: 'https://youtu.be/dQw4w9WgXcQ',
+    files: []
+  });
+  const mockIdb = makeMockIndexedDb(idbStore);
+  const c2 = withDom(app({}, {
+    indexedDB: mockIdb,
+    location: { origin: 'https://altsatir.vercel.app', pathname: '/index.html', search: '?shared=1', protocol: 'https:', hostname: 'altsatir.vercel.app' },
+    history: { replaceState() {} }
+  }));
+  await new Promise(r => setTimeout(r, 30));
+  assert.equal(vm.runInContext('fileName', c2), 'Paylaşılan YouTube');
+  assert.equal(vm.runInContext('state.youtubeVideoId', c2), 'dQw4w9WgXcQ');
+  assert.equal(idbStore.has('altsatir-pending-share-v1'), false, 'tüketilen paylaşım kaydı silinmeli');
+});
+
+test('YouTube resmi embed zaman senkronu, A-B döngüsü, oturum kalıcılığı ve CSP sınırları çalışır', async () => {
+  const vercelCfg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'vercel.json'), 'utf8'));
+  const csp = vercelCfg.headers[0].headers.find(h => h.key === 'Content-Security-Policy').value;
+  assert.match(csp, /script-src 'self'/);
+  assert.match(csp, /frame-src https:\/\/www\.youtube-nocookie\.com https:\/\/www\.youtube\.com/);
+
+  const ytCommands = [];
+  const winListeners = {};
+  const fakeIframeWin = { postMessage(msg, origin) { ytCommands.push({ msg: JSON.parse(msg), origin }); } };
+  const c = withDom(app({}, {
+    location: { origin: 'https://altsatir.vercel.app', protocol: 'https:', hostname: 'altsatir.vercel.app', search: '' },
+    window: { addEventListener(type, fn) { winListeners[type] = fn; } }
+  }));
+  c.document.getElementById('youtube-embed').contentWindow = fakeIframeWin;
+
+  // Geçersiz ID reddedilir
+  assert.equal(c.StudyTools.sanitizeYouTubeId('../evil'), '');
+  assert.equal(c.StudyTools.sanitizeYouTubeId('https://www.youtube.com/shorts/AbCdEf12345'), 'AbCdEf12345');
+
+  // YouTube bağlantısı + zamanlı transkript yapıştırma
+  c._ytTranscript = '0:04 We should have told him.\n0:10 Keep moving forward.';
+  await vm.runInContext('handlePastedText(_ytTranscript, "YT Sahne", "", "https://www.youtube.com/watch?v=dQw4w9WgXcQ")', c);
+  assert.equal(vm.runInContext('state.youtubeVideoId', c), 'dQw4w9WgXcQ');
+  assert.match(vm.runInContext('$("youtube-embed").src', c), /^https:\/\/www\.youtube-nocookie\.com\/embed\/dQw4w9WgXcQ\?enablejsapi=1/);
+
+  // Repliği oynat -> seekTo + playVideo postMessage gider
+  ytCommands.length = 0;
+  vm.runInContext('playCurrentCueMedia(); toggleMediaLoop();', c);
+  assert.ok(ytCommands.some(cmd => cmd.msg.func === 'seekTo' && cmd.origin === 'https://www.youtube-nocookie.com'));
+  assert.ok(ytCommands.some(cmd => cmd.msg.func === 'playVideo'));
+
+  // A-B döngüsü: infoDelivery ile replik sonu geçilince başa sarar
+  ytCommands.length = 0;
+  winListeners.message({
+    origin: 'https://www.youtube-nocookie.com',
+    source: fakeIframeWin,
+    data: JSON.stringify({ event: 'infoDelivery', info: { currentTime: 10.2, playerState: 1 } })
+  });
+  assert.ok(ytCommands.some(cmd => cmd.msg.func === 'seekTo' && cmd.msg.args[0] < 4.5), 'A-B döngüsü başa sarmalı');
+
+  // Oturum ve rafta youtubeVideoId korunur, detachMediaFile temizler
+  vm.runInContext('saveSession();', c);
+  assert.equal(vm.runInContext('StudyTools.readSession(localStorage).youtubeVideoId', c), 'dQw4w9WgXcQ');
+  vm.runInContext('detachMediaFile();', c);
+  assert.equal(vm.runInContext('state.youtubeVideoId', c), '');
+});
+
+test('Cümle Dizme (Dizme sekmesi) dilbilgisi önceliği, klavye kısayolları ve SRS ile çalışır', async () => {
+  const c = withDom(app());
+  const item = c.StudyTools.buildScrambleItem('We should have told him earlier.', {}, () => 0.99);
+  assert.ok(item && item.tokens.length === 6);
+  assert.notEqual(item.shuffled.map(x => x.norm).join(' '), item.tokens.map(t => t.toLowerCase()).join(' '), 'karışık sıra orijinalle aynı olmamalı');
+
+  c._text = 'Hello.\nI am fine today.\nWe should have told him earlier.';
+  await vm.runInContext('handlePastedText(_text, "Dizme Sahne")', c);
+  vm.runInContext('openVocabularyDrawer("scramble");', c);
+
+  assert.equal(vm.runInContext('vocabTab', c), 'scramble');
+  assert.ok(vm.runInContext('scrambleDeck.length >= 2', c));
+  // Dilbilgisi kalıbı içeren cümle ilk sıraya önceliklendirilir
+  assert.equal(vm.runInContext('scrambleDeck[0].sentence', c), 'We should have told him earlier.');
+  assert.match(vm.runInContext('scrambleDeck[0].patternBadge', c), /Dilbilgisi:/);
+
+  // Klavye '1' ile ilk kelimeyi yerleştir, Backspace ile geri al
+  vm.runInContext(`document.listeners.keydown({ key: '1', target: { tagName: 'BODY' }, preventDefault() {} });`, c);
+  assert.equal(vm.runInContext('scramblePlaced.length', c), 1);
+  vm.runInContext(`document.listeners.keydown({ key: 'Backspace', target: { tagName: 'BODY' }, preventDefault() {} });`, c);
+  assert.equal(vm.runInContext('scramblePlaced.length', c), 0);
+
+  // Kelime listesi modunda doğru dizilim SRS tekrarını ilerletir
+  vm.runInContext(`
+    vocabulary = [{
+      term: 'alibi',
+      meaning: 'suçsuzluk kanıtı',
+      sentence: 'We checked your alibi carefully.',
+      start: 2,
+      fileName: 'Test.srt',
+      reps: 0,
+      interval: 0,
+      ease: 2.5,
+      nextReview: 0
+    }];
+    scrambleSource = 'vocab';
+    buildScrambleDeckView();
+    const cur = scrambleDeck[0];
+    for (const tok of cur.tokens) {
+      const idx = cur.shuffled.findIndex(ch => ch.norm === tok.toLowerCase() && !scramblePlaced.some(p => p.id === ch.id));
+      placeScrambleChip(idx);
+    }
+    document.listeners.keydown({ key: 'Enter', target: { tagName: 'BODY' }, preventDefault() {} });
+  `, c);
+  assert.equal(vm.runInContext('scrambleChecked', c), true);
+  assert.ok(vm.runInContext('vocabulary[0].reps >= 1 && vocabulary[0].nextReview > 0', c), 'doğru dizilim SRS ilerletmeli');
+
+  // 6 çekmece sekmesi ok tuşlarıyla sarar
+  vm.runInContext(`$('vocab-tab-list').focus = () => { globalThis.wrappedToList = true; }; $('vocab-tab-scramble').listeners.keydown({ key: 'ArrowRight', preventDefault() {} });`, c);
+  assert.equal(c.wrappedToList, true);
+  assert.equal(vm.runInContext('vocabTab', c), 'list');
 });

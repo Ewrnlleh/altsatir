@@ -10,6 +10,46 @@
   "categories": ["education", "books"],
   "background_color": "#f7f3e9",
   "theme_color": "#f7f3e9",
+  "launch_handler": {
+    "client_mode": "navigate-existing"
+  },
+  "file_handlers": [
+    {
+      "action": "./index.html?source=file-handler",
+      "accept": {
+        "application/x-subrip": [".srt"],
+        "text/vtt": [".vtt"],
+        "text/plain": [".srt", ".ass", ".ssa"],
+        "application/zip": [".zip"]
+      }
+    }
+  ],
+  "share_target": {
+    "action": "./index.html?share-target=1",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url",
+      "files": [
+        {
+          "name": "files",
+          "accept": [
+            ".srt",
+            ".vtt",
+            ".ass",
+            ".ssa",
+            ".zip",
+            "text/vtt",
+            "text/plain",
+            "application/x-subrip",
+            "application/zip"
+          ]
+        }
+      ]
+    }
+  },
   "icons": [
     {
       "src": "./favicon.svg",

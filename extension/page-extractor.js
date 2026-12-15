@@ -132,7 +132,9 @@
 
   async function extractYouTubeCaptionTracks() {
     if (!/(^|\.)youtube\.com$/i.test(location.hostname)) return null;
-    const videoId = new URL(location.href).searchParams.get('v');
+    const videoId = core && typeof core.extractYouTubeVideoId === 'function'
+      ? core.extractYouTubeVideoId(location.href)
+      : (new URL(location.href).searchParams.get('v') || '');
     let tracks = null;
 
     const scripts = [...document.querySelectorAll('script')];
@@ -225,6 +227,9 @@
     const title = cleanPageTitle();
     const currentTime = getActiveVideoTime();
     const activeText = extractLiveCaptionText();
+    const youtubeVideoId = core && typeof core.extractYouTubeVideoId === 'function'
+      ? core.extractYouTubeVideoId(location.href)
+      : '';
 
     const ytTracks = await extractYouTubeCaptionTracks();
     if (ytTracks?.enCues?.length) {
@@ -235,6 +240,7 @@
         enCues: ytTracks.enCues,
         trCues: ytTracks.trCues,
         activeText,
+        youtubeVideoId,
         source: ytTracks.source
       };
     }
@@ -248,6 +254,7 @@
         enCues: panelCues,
         trCues: null,
         activeText,
+        youtubeVideoId,
         source: 'youtube-transcript-panel'
       };
     }
@@ -261,6 +268,7 @@
         enCues: html5.enCues,
         trCues: html5.trCues,
         activeText,
+        youtubeVideoId,
         source: html5.source
       };
     }
@@ -273,6 +281,7 @@
         enCues: [{ start: currentTime, end: currentTime + 3.5, text: activeText }],
         trCues: null,
         activeText,
+        youtubeVideoId,
         source: 'live-caption'
       };
     }
@@ -284,6 +293,7 @@
       enCues: [],
       trCues: null,
       activeText: '',
+      youtubeVideoId: '',
       source: 'none'
     };
   };

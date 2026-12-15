@@ -17,9 +17,9 @@ Uygulama HTML, CSS ve JavaScript ile hazırlanmıştır. Derleme, hesap oluştur
   - Son çalışılan **10 bölüme kadar** ilerleme yüzdesi, işaretlenen satırlar, konum, medya senkronu ve Türkçe altyazı eşlemesiyle tarayıcıda (`IndexedDB` + `localStorage` önbelleğiyle 5 MB sınırına takılmadan) saklama; bölümler arası kayıpsız geçiş, tekli veya toplu raf temizleme.
 - **Tam Çevrimdışı Deneyim (Çekirdek Sözlük + PWA):**
   - `web/dictionary.js` içinde **8.850+ kelimelik** (hastane/tıp, hukuk/polisiye ve drama terimleriyle genişletilmiş) CEFR seviyeli (`A1–C1`) çevrimdışı EN→TR çekirdek sözlük ve düzensiz/ekli çekim çözümleyici (`knives → knife`, `whispering → whisper`). Tek kelime tıklandığında internet gerekmeden anında (`0 ms`) anlam açılır.
-  - `web/manifest.webmanifest`, `web/sw.js` (App Shell Service Worker `v12`), üst çubuktaki **📲 Kur** (PWA kurulum düğmesi + iOS Safari rehberi) ve `web/icons/` altındaki iOS/Android PNG uygulama ikonlarıyla (`180×180`, `192×192`, `512×512`, `maskable`) telefona ve masaüstüne kurulabilir çevrimdışı PWA desteği; ayrıca `web/robots.txt`, `web/sitemap.xml`, `web/404.html` ve `WebApplication` JSON-LD yapısal verisi.
-- **Yerel Video/Ses Senkronu ve Gömülü Altyazı Okuma (Shadowing Modu):**
-  - Cihazdaki `.mp4`, `.webm`, `.mkv`, `.mov`, `.mp3`, `.m4a`, `.wav` dosyasını sunucuya yüklemeden (`URL.createObjectURL`) sahneye bağlama; `.mkv`/`.webm` (`SRT`, `ASS/SSA`, `WebVTT`) ve `.mp4`/`.mov` (`tx3g`/`mov_text`, `wvtt`, `stpp`) videolarının içine gömülü İngilizce (ve varsa Türkçe) altyazı kanallarını tarayıcıda parça parça (`Blob.slice`) otomatik ayıklama; birden fazla gömülü kanalda **EN / TR kanal seçici**, tarayıcı desteklemezse **Dolby AC3/DTS sessiz ses uyarısı**, harici `.srt` ile video arasında **`±0.5 sn` medya senkron kaydırma** ve Türkçe altyazı yoksa İngilizce altyazının otomatik Türkçe çevirisi.
+  - `web/manifest.webmanifest`, `web/sw.js` (App Shell Service Worker `v13`), üst çubuktaki **📲 Kur** (PWA kurulum düğmesi + iOS Safari rehberi), **`file_handlers` & `share_target`** (kurulmuş PWA'da `.srt`/`.vtt`/`.ass`/`.zip` dosyalarını doğrudan açma ve mobilde *"Paylaş → AltSatır"* aktarımı) ve `web/icons/` altındaki iOS/Android PNG uygulama ikonlarıyla (`180×180`, `192×192`, `512×512`, `maskable`) telefona ve masaüstüne kurulabilir çevrimdışı PWA desteği; ayrıca `web/robots.txt`, `web/sitemap.xml`, `web/404.html` ve `WebApplication` JSON-LD yapısal verisi.
+- **Yerel Video/Ses Senkronu, YouTube Resmi Embed ve Gömülü Altyazı Okuma (Shadowing Modu):**
+  - Cihazdaki `.mp4`, `.webm`, `.mkv`, `.mov`, `.mp3`, `.m4a`, `.wav` dosyasını sunucuya yüklemeden (`URL.createObjectURL`) sahneye bağlama veya **YouTube resmi embed (`youtube-nocookie.com`)** bağlantısıyla (Yapıştır ekranı, `⚙ Ayarlar` veya tarayıcı eklentisi üzerinden) video indirmeden aktif replikte **`▶ Repliği oynat` (`P`), `↻ Döngü` (`L`), `⏸ Sonda dur`, `⇄ Takip` ve `±0.5 sn` senkron** kullanma; `.mkv`/`.webm` (`SRT`, `ASS/SSA`, `WebVTT`) ve `.mp4`/`.mov` (`tx3g`/`mov_text`, `wvtt`, `stpp`) videolarının içine gömülü İngilizce (ve varsa Türkçe) altyazı kanallarını tarayıcıda parça parça (`Blob.slice`) otomatik ayıklama; birden fazla gömülü kanalda **EN / TR kanal seçici**, tarayıcı desteklemezse **Dolby AC3/DTS sessiz ses uyarısı**, harici `.srt` ile video arasında **`±0.5 sn` medya senkron kaydırma** ve Türkçe altyazı yoksa İngilizce altyazının otomatik Türkçe çevirisi.
   - **Büyüt (`⤢`) ve Altyazılı Tam Ekran (`⛶` / `F`):** Video büyütüldüğünde veya tam ekrana alındığında aktif İngilizce altyazı (tıklanabilir kelimeler ve anında sözlük kartıyla) ile Türkçe altyazı veya otomatik çeviri videonun hemen altında canlı görünür; yerel `<video>` tam ekranında `VTTCue` yedeği devreye girer. Repliğe tıklayınca videoyu o ana sarma, zaman çubuğu sarıldığında altyazıyı takip etme, **▶ Repliği oynat (`P`)**, **↻ Döngü (`L`)**, **⏸ Sonda dur** ve **⇄ Takip**.
 - **Akıllı kalıp, dilbilgisi ve konuşma dili algılama:**
   - `web/idioms.js` içinde **260+ dizi/film deyimi, fiil kalıbı (`phrasal verb`) ve günlük konuşma ifadesi** (hastane, hukuk/polisiye ve drama kalıpları dahil; iyelik zamiri, ayrılabilir zamir ve çekim desteğiyle).
@@ -34,15 +34,16 @@ Uygulama HTML, CSS ve JavaScript ile hazırlanmıştır. Derleme, hesap oluştur
   - Yüzen kelime kartında **← Genişlet / Genişlet →** düğmeleriyle tek tıkta çok kelimeli ifadeler seçme ve çevirme.
 - **Bölüm Özeti (İzlemeden önce hazırlık + CEFR zorluk profili + Dilbilgisi + Yazdırma):**
   - Bölümdeki toplam cümle, benzersiz kelime, konuşma hızı (`kelime/dk`), **CEFR (`A1–C1`) seviye dağılımı** (`% A1–B1` / `% B2–C1`), **İleri Seviye (`B2–C1`) kelime listesi**, tespit edilen tüm deyim/fiil kalıpları/konuşma dili ifadeleri, **Yakalanan Dilbilgisi Yapıları** ve sık geçen kelimeler tek çekmecede; tek tıkla ilgili sahneye atlama, listeye ekleme, **✓ Biliyorum** ile zaten bilinen kelimeleri sonraki bölümlerde de gizleme ve **🖨 Yazdır** ile temiz çalışma kâğıdı/PDF çıktısı alma.
-- **Kelime Listesi, Aralıklı Tekrar (SRS), Boşluk Doldurma, Dikte ve 4 Şıklı Hızlı Test:**
+- **Kelime Listesi, Aralıklı Tekrar (SRS), Boşluk Doldurma, Dikte, 4 Şıklı Test ve Cümle Dizme:**
   - Kişisel kelime listesinde arama, **bölüm filtresi (`Tüm bölümler` / `Sadece bu bölüm`)**, durum filtresi (`Tümü` / `Tekrar zamanı` / `Öğrenildi`), **cümle içinde hedef kelime vurgulama**, **kişisel not ekleme/düzenleme**, kelime/cümle dinleme ve sahneye geri atlama.
   - **Kartlarla Tekrar:** `Tekrar sor` (`1`), `İyi` (`2`), `Kolay` (`3`) değerlendirmeleriyle aralıklı tekrar (SRS) planlaması ve bölüm odaklı çalışma kapsamı.
   - **Boşluk Doldurma (`Cloze`):** Kaydedilen kelimeleri kendi film/dizi cümlesi içinde boşluk bırakarak pratik etme.
-  - **Dinle ve Yaz (`Dikte`):** Aktif sahne veya kayıtlı kelime cümlelerini dinleyip yazma, kademeli kelime/ilk-harf ipuçları, bağlı yerel medyadan sahne sesi dinleme ve kelime bazlı fark (LCS) değerlendirmesi.
+  - **Dinle ve Yaz (`Dikte`):** Aktif sahne veya kayıtlı kelime cümlelerini dinleyip yazma, kademeli kelime/ilk-harf ipuçları, bağlı yerel medya/YouTube'dan sahne sesi dinleme ve kelime bazlı fark (LCS) değerlendirmesi.
   - **4 Şıklı Mobil Hızlı Test (`Test` sekmesi):** Mobilde klavyeyle yazmadan tek elle pratik yapmak için kaydedilen kelimelerden (tek kelimede bile sözlük çeldiricileriyle) kendi film cümlesi içinde 4 şıklı çoktan seçmeli test üretir; yanıtlar doğrudan SRS tekrarını günceller ve masaüstünde `1`–`4` / `Enter` tuşlarıyla çalışır.
+  - **Cümle Dizme (`Dizme` sekmesi / `🧩 Cümle diz`):** Aktif sahnedeki dilbilgisi ve deyim kalıplı cümleleri önceliklendirerek (veya kayıtlı kelime cümlelerinden) karışık kelimeleri doğru sıraya dizme egzersizi sunar; `1`–`9` / `Backspace` / `Enter` klavye kısayolları, kademeli sıradaki kelime ipucu ve SRS entegrasyonu içerir. Bölüm Özeti çekmecesindeki dilbilgisi yapılarından `🧩 Diz` düğmesiyle doğrudan açılabilir.
   - **Anki TSV, Kelime JSON, Yazdır/PDF ve Tam Yedekleme:** Anki uyumlu `.tsv` dışa aktarımı, yalnızca kelime listesi için `.json` yedeği, **🖨 Yazdır** ile yazdırılabilir kelime çalışma kâğıdı ve bilgisayardan telefona geçerken **Kelimeler + Bildiğin Kelimeler + Sahne Kitaplığı + Kaldığın Çalışma + Okuma Ayarları + Çeviri Önbelleği** verilerinin tamamını tek dosyada taşıyan **Tam yedek** (eski kelime yedekleriyle tam uyumlu).
 - **Tarayıcı Eklentisi (Chrome / Edge — Manifest V3):**
-  - `extension/` klasöründeki hafif Manifest V3 eklentisi ile YouTube altyazı izlerini (İngilizce + varsa Türkçe), açık YouTube transkript panelini veya HTML5 `<video>` altyazılarını tek tıkla **Tüm Bölümü AltSatır'da Aç**, **Aktif Kesiti Gönder (±3 satır)** veya **`.srt` Kopyala / İndir** seçenekleriyle doğrudan AltSatır'a aktarabilirsiniz. Kurulum adımları için [extension/README.md](extension/README.md) dosyasına bakın.
+  - `extension/` klasöründeki hafif Manifest V3 eklentisi ile YouTube (`watch`, `shorts`, `live`, `embed`) altyazı izlerini (İngilizce + varsa Türkçe + video kimliği), açık YouTube transkript panelini veya HTML5 `<video>` altyazılarını tek tıkla mevcut açık AltSatır sekmesine odaklanarak (veya yeni sekmede) **Tüm Bölümü AltSatır'da Aç**, **Aktif Kesiti Gönder (±3 satır)** veya **`.srt` Kopyala / İndir** seçenekleriyle doğrudan AltSatır'a aktarabilirsiniz. Kurulum adımları için [extension/README.md](extension/README.md) dosyasına bakın.
 - **Okuma konforu ve mobil dokunmatik akış:** Açık, Sepya, Koyu ve Sistem teması; yazı boyutu (`14–24 px`) ve satır aralığı ayarları; telefonda aktif cümle kartını veya büyütülmüş video altyazı kutusunu sola/sağa kaydırarak (`← / →`) sonraki/önceki repliğe geçme.
 - **Öğrenme rotası:** **Araçlar → Hazırlan** bölüm özetini, çalışma ekranındaki **Tekrar et** kayıtlı kelimelerle çalışmayı açar. İlerleme yalnızca gezilen gerçek cümleleri gösterir.
 
@@ -83,7 +84,7 @@ Depoyu Vercel'e bağlarken **Root Directory** olarak proje kökünü (`.`) seçi
 | `T` / `Enter` | **Kendini dene** modunda çeviriyi açar veya gizler. |
 | `B` | Aktif cümleyi **Sonra bak** olarak işaretler / kaldırır. |
 | `S` | Açık olan kelime veya ifadeyi kelime listesine kaydeder. |
-| `1` / `2` / `3` / `4` | Kart tekrarında `1–3` ile SRS değerlendirmesi (`Tekrar sor` / `İyi` / `Kolay`), **Test** sekmesinde `1–4` ile şık seçimi (`Enter` / `Boşluk` sonraki soruya geçer). |
+| `1`–`9` | Kart tekrarında `1–3` ile SRS değerlendirmesi, **Test** sekmesinde `1–4` ile şık seçimi, **Dizme** sekmesinde `1–9` ile kelime ekleme (`Backspace` geri al, `Enter` kontrol/sonraki). |
 | `/` | Arama alanına odaklanır. |
 | `?` | Kısayol penceresini açar / kapatır. |
 | `Esc` | Kelime kartını, çekmeceleri veya seslendirmeyi kapatır. |
@@ -112,20 +113,21 @@ altsatir/
 │   ├── page-extractor.js    # Aktif sekmeden YouTube ve HTML5 video altyazısı okuma
 │   ├── altsatir-bridge.js   # AltSatır sekmesine aynı-kaynak postMessage aktarım köprüsü
 │   ├── popup.html / .css / .js # Eklenti açılır penceresi
-│   ├── icons/               # Eklenti simgeleri (192 / 512 PNG)
+│   ├── icons/               # Eklenti simgeleri (16 / 32 / 48 / 128 / 192 / 512 PNG)
 │   └── README.md            # Chrome / Edge kurulum ve kullanım rehberi
 ├── tests/
 │   ├── fixtures/            # Geriye dönük uyumluluk test verileri
+│   ├── browser-smoke.mjs    # Bağımlılıksız gerçek tarayıcı (CDP) + vercel.json CSP duman testi
 │   ├── study-tools.test.cjs # Node birim testleri
 │   └── ui-sample.srt        # Örnek SRT test dosyası
 └── web/
-    ├── index.html           # Sayfa yapısı, JSON-LD, çalışma ekranı, medya/telaffuz sahnesi ve çekmeceler
-    ├── 404.html             # Markalı Türkçe 404 sayfası
+    ├── index.html           # Sayfa yapısı, JSON-LD, çalışma ekranı, medya/YouTube/telaffuz sahnesi ve çekmeceler
+    ├── 404.html             # Markalı Türkçe 404 sayfası (kök-göreli varlık yollarıyla)
     ├── robots.txt           # Arama motoru tarama kuralları
     ├── sitemap.xml          # Site haritası
     ├── styles.css           # Açık / Sepya / Koyu tema tokenları, yazdırma (@media print) ve mobil tasarım
-    ├── manifest.webmanifest # Kurulabilir PWA manifesti
-    ├── sw.js                # Çevrimdışı App Shell Service Worker (v12)
+    ├── manifest.webmanifest # Kurulabilir PWA manifesti (file_handlers ve share_target dahil)
+    ├── sw.js                # Çevrimdışı App Shell Service Worker (v13) ve Web Share Target yönlendiricisi
     ├── dictionary.js        # 8.850+ kelimelik CEFR çevrimdışı EN->TR sözlük ve düzensiz kökler
     ├── idioms.js            # 260+ deyim, fiil kalıbı, argo/konuşma kısaltmaları ve 4 hazır sahne (A2–C1)
     ├── study-tools.js       # Sözlük/kök bulucu, dilbilgisi yakalayıcı, 4 şıklı test, YouTube/çift dilli ayrıştırıcı, CEFR, SDH ve SRS
@@ -143,11 +145,12 @@ altsatir/
 
 ## Geliştirme ve kontrol
 
-Node.js ile sözdizimi ve birim testlerini çalıştırabilirsiniz (bağımlılık kurulumu gerekmez):
+Node.js ile sözdizimi, birim testleri ve gerçek tarayıcı + CSP duman testini çalıştırabilirsiniz (bağımlılık kurulumu gerekmez):
 
 ```sh
 npm run check
 npm test
+npm run test:browser
 ```
 
 ## Sınırlar ve sorun giderme

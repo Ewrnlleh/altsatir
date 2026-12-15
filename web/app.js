@@ -53,7 +53,7 @@ for (const tabId of ['tab-upload', 'tab-paste', 'tab-sample']) {
     $(tabs[next]).focus();
   });
 }
-$('paste-start').addEventListener('click', () => handlePastedText($('paste-input').value, $('paste-title').value, $('paste-tr-input')?.value || ''));
+$('paste-start').addEventListener('click', () => handlePastedText($('paste-input').value, $('paste-title').value, $('paste-tr-input')?.value || '', $('paste-youtube-url')?.value || ''));
 $('load-sample').addEventListener('click', () => loadSampleSubtitle($('sample-with-tr').checked, selectedSampleId));
 
 $('start-button').addEventListener('click', resumeStudyWithPending);
@@ -232,11 +232,18 @@ $('shadow-play-btn')?.addEventListener('click', playShadowRecording);
 $('shadow-compare-btn')?.addEventListener('click', compareShadowRecording);
 $('shadow-close-btn')?.addEventListener('click', () => toggleShadowBar(false));
 $('quick-media').addEventListener('click', () => {
-  if (state.mediaUrl && !state.syntheticTime) {
+  if (hasActiveMedia()) {
     state.mediaCollapsed = !state.mediaCollapsed;
     syncMediaStage();
   } else {
     $('study-media-file').click?.();
+  }
+});
+$('study-youtube-form')?.addEventListener('submit', event => {
+  event.preventDefault();
+  const input = $('study-youtube-url');
+  if (attachYouTubeVideo(input?.value || '', { fromSettings: true }) && input) {
+    input.value = '';
   }
 });
 $('media-prev-cue')?.addEventListener('click', () => moveLine(-1));
@@ -325,6 +332,7 @@ $('topbar-vocab-button').addEventListener('click', () => openVocabularyDrawer('l
 $('open-vocab').addEventListener('click', () => openVocabularyDrawer('list'));
 $('open-practice').addEventListener('click', () => openVocabularyDrawer('cards'));
 $('open-dictation').addEventListener('click', () => openVocabularyDrawer('dictation'));
+$('open-scramble')?.addEventListener('click', () => openVocabularyDrawer('scramble'));
 $('quick-dictation').addEventListener('click', () => openVocabularyDrawer('dictation'));
 $('quick-review').addEventListener('click', () => openVocabularyDrawer('cards'));
 $('finish-practice').addEventListener('click', () => openVocabularyDrawer('cards'));
@@ -342,7 +350,8 @@ const drawerTabEntries = [
   ['vocab-tab-cards', 'cards'],
   ['vocab-tab-cloze', 'cloze'],
   ['vocab-tab-dictation', 'dictation'],
-  ['vocab-tab-quiz', 'quiz']
+  ['vocab-tab-quiz', 'quiz'],
+  ['vocab-tab-scramble', 'scramble']
 ];
 for (let i = 0; i < drawerTabEntries.length; i++) {
   const [btnId, tabName] = drawerTabEntries[i];
@@ -524,7 +533,7 @@ $('forget-session').addEventListener('click', () => {
   stopSpeech();
   if (typeof clearShadowRecording === 'function') clearShadowRecording(false);
   state.studying = false;
-  if (state.mediaUrl) detachMediaFile({ silent: true });
+  if (state.mediaUrl || state.youtubeVideoId) detachMediaFile({ silent: true, skipSave: true });
   clearPendingTurkish();
   state.translations.clear();
   state.inFlight.clear();
@@ -616,6 +625,40 @@ document.addEventListener('keydown', event => {
         return;
       }
     }
+    if (!inEditable && !hasModifier && activeOverlay === 'vocabulary-panel' && vocabTab === 'scramble' && scrambleIndex < scrambleDeck.length) {
+      if (!scrambleChecked && /^[1-9]$/.test(event.key)) {
+        const item = scrambleDeck[scrambleIndex];
+        const usedIds = new Set(scramblePlaced.map(p => p.id));
+        const available = (item?.shuffled || [])
+          .map((chip, shuffledIdx) => ({ chip, shuffledIdx }))
+          .filter(entry => !usedIds.has(entry.chip.id));
+        const pick = available[Number(event.key) - 1];
+        if (pick) {
+          event.preventDefault();
+          placeScrambleChip(pick.shuffledIdx);
+          return;
+        }
+      }
+      if (!scrambleChecked && event.key === 'Backspace' && scramblePlaced.length > 0) {
+        event.preventDefault();
+        removeScrambleSlot(scramblePlaced.length - 1);
+        return;
+      }
+      if (event.key === 'Enter' && activeTag !== 'BUTTON') {
+        if (!scrambleChecked && scramblePlaced.length > 0) {
+          event.preventDefault();
+          evaluateScramble(false);
+          return;
+        }
+        if (scrambleChecked) {
+          event.preventDefault();
+          scrambleIndex++;
+          resetCurrentScrambleItem();
+          renderScrambleView();
+          return;
+        }
+      }
+    }
     return;
   }
 
@@ -670,17 +713,17 @@ document.addEventListener('keydown', event => {
     speakText(state.english[state.current].text, null, 0.7);
     return;
   }
-  if (keyLower === 'p' && state.mediaUrl && !state.syntheticTime) {
+  if (keyLower === 'p' && hasActiveMedia()) {
     event.preventDefault();
     toggleCueMediaPlayback();
     return;
   }
-  if (keyLower === 'l' && state.mediaUrl && !state.syntheticTime) {
+  if (keyLower === 'l' && hasActiveMedia()) {
     event.preventDefault();
     toggleMediaLoop();
     return;
   }
-  if (keyLower === 'f' && state.mediaUrl && !state.syntheticTime && !state.mediaIsAudio) {
+  if (keyLower === 'f' && hasActiveMedia() && !state.mediaIsAudio) {
     event.preventDefault();
     toggleMediaFullscreen();
     return;
@@ -719,10 +762,14 @@ document.addEventListener('keydown', event => {
   if (event.code === 'Space' && activeTag !== 'BUTTON' && activeTag !== 'VIDEO') {
     event.preventDefault();
     if (isMediaEnlarged()) {
-      const media = $('study-media');
-      if (media.paused === false) media.pause?.();
-      else media.play?.()?.catch?.(() => {});
-      syncMediaStage();
+      if (isYouTubeMediaActive()) {
+        toggleCueMediaPlayback();
+      } else {
+        const media = $('study-media');
+        if (media.paused === false) media.pause?.();
+        else media.play?.()?.catch?.(() => {});
+        syncMediaStage();
+      }
     } else if (isSpeaking) {
       stopSpeech();
     } else {
@@ -774,6 +821,96 @@ restoreSession();
 hydrateFromIndexedDb();
 if (typeof initSwipeNavigation === 'function') initSwipeNavigation();
 
+async function consumePendingPwaShare() {
+  if (typeof location === 'undefined') return;
+  let params;
+  try { params = new URLSearchParams(location.search || ''); } catch { return; }
+  const isSharedFlag = params.get('shared') === '1';
+  const queryText = params.get('shared_text') || '';
+  const queryTitle = params.get('shared_title') || '';
+  const queryUrl = params.get('shared_url') || '';
+  if (!isSharedFlag && !queryText && !queryUrl) return;
+
+  try { globalThis.history?.replaceState?.(null, '', location.pathname || './'); } catch { /* Ignore */ }
+
+  let record = null;
+  if (isSharedFlag && AltSatirDB.isAvailable()) {
+    record = await AltSatirDB.get('altsatir-pending-share-v1');
+    await AltSatirDB.del('altsatir-pending-share-v1').catch(() => {});
+    if (record && Date.now() - Number(record.createdAt || 0) > 5 * 60 * 1000) {
+      record = null;
+    }
+  }
+  if (!record && (queryText || queryUrl)) {
+    record = { title: queryTitle, text: queryText, url: queryUrl, files: [] };
+  }
+  if (!record) return;
+
+  if (Array.isArray(record.files) && record.files.length) {
+    const reconstructed = record.files
+      .filter(f => f && f.bytes && f.bytes.byteLength > 0)
+      .map(f => {
+        const name = String(f.name || 'shared.srt');
+        const type = String(f.type || 'text/plain');
+        const u8 = f.bytes instanceof Uint8Array ? f.bytes : new Uint8Array(f.bytes);
+        if (typeof globalThis.File === 'function') {
+          return new globalThis.File([u8], name, { type });
+        }
+        return {
+          name,
+          type,
+          size: u8.byteLength,
+          arrayBuffer: async () => u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength),
+          text: async () => new TextDecoder().decode(u8)
+        };
+      });
+    if (reconstructed.length) {
+      await handleSubtitleFiles(reconstructed);
+      return;
+    }
+  }
+
+  const sharedUrl = String(record.url || '').trim();
+  const sharedText = String(record.text || '').trim();
+  const sharedTitle = String(record.title || '').trim();
+  const ytFromUrl = StudyTools.extractYouTubeVideoId ? StudyTools.extractYouTubeVideoId(sharedUrl) : '';
+  const ytFromText = !ytFromUrl && StudyTools.extractYouTubeVideoId ? StudyTools.extractYouTubeVideoId(sharedText) : '';
+  const textIsOnlyUrl = Boolean(sharedText && ytFromText && !sharedText.includes('\n') && sharedText.trim().split(/\s+/).length === 1);
+
+  if (sharedText && !textIsOnlyUrl) {
+    await handlePastedText(sharedText, sharedTitle || 'Paylaşılan Sahne', '', sharedUrl);
+    return;
+  }
+  if (ytFromUrl || ytFromText) {
+    switchSourceTab('tab-paste');
+    if ($('paste-youtube-url')) $('paste-youtube-url').value = sharedUrl || sharedText;
+    if ($('paste-title') && sharedTitle) $('paste-title').value = sharedTitle;
+    $('paste-message').textContent = 'YouTube bağlantısı eklendi. Şimdi videonun transkriptini veya altyazısını aşağıya yapıştırıp senkron çalışmaya başlayabilirsin.';
+  }
+}
+
+function initPwaLaunchAndShareHandlers() {
+  const queue = globalThis.launchQueue || (typeof window !== 'undefined' ? window.launchQueue : null);
+  if (queue && typeof queue.setConsumer === 'function') {
+    queue.setConsumer(async launchParams => {
+      const handles = launchParams?.files;
+      if (!Array.isArray(handles) || !handles.length) return;
+      const files = [];
+      for (const handle of handles) {
+        if (handle && typeof handle.getFile === 'function') {
+          try {
+            const file = await handle.getFile();
+            if (file) files.push(file);
+          } catch { /* Ignore unreadable file handle */ }
+        }
+      }
+      if (files.length) await handleSubtitleFiles(files);
+    });
+  }
+  consumePendingPwaShare();
+}
+initPwaLaunchAndShareHandlers();
+
 (() => {
   const installBtn = $('install-pwa-button');
   const hintBar = $('pwa-install-hint');
@@ -814,6 +951,11 @@ if (typeof initSwipeNavigation === 'function') initSwipeNavigation();
 })();
 
 window.addEventListener('message', event => {
+  if ((event.origin === 'https://www.youtube-nocookie.com' || event.origin === 'https://www.youtube.com') &&
+      typeof handleYouTubeMessage === 'function') {
+    handleYouTubeMessage(event);
+    return;
+  }
   const expectedOrigin = typeof location !== 'undefined' ? location.origin : '';
   if (expectedOrigin && event.origin !== expectedOrigin) return;
   if (event.source && event.source !== window) return;
@@ -821,17 +963,19 @@ window.addEventListener('message', event => {
   if (!data || data.source !== 'altsatir-extension' || data.type !== 'import-subtitles') return;
   const valid = StudyTools.validateExtensionPayload?.(data.payload);
   if (!valid) return;
-  if (state.mediaUrl) detachMediaFile({ silent: true });
+  if (state.mediaUrl) detachMediaFile({ silent: true, keepYouTube: true });
   loadStudyDataset({
     name: valid.title,
     enCues: valid.enCues,
     trCues: valid.trCues,
     trName: valid.trCues ? `${valid.title} (TR)` : '',
     syntheticTime: valid.syntheticTime,
-    explicitTr: true
+    explicitTr: true,
+    youtubeVideoId: valid.youtubeVideoId || ''
   });
   if (!valid.syntheticTime && valid.trCues) autoAlignTurkishIfNeeded();
-  window.postMessage?.({ source: 'altsatir-web', type: 'altsatir-import-ack' }, expectedOrigin || '*');
+  const importId = typeof data.importId === 'string' ? data.importId.slice(0, 64) : '';
+  window.postMessage?.({ source: 'altsatir-web', type: 'altsatir-import-ack', ...(importId ? { importId } : {}) }, expectedOrigin || '*');
 });
 
 if (typeof location !== 'undefined' && typeof window.postMessage === 'function' && location.search?.includes('ext=import')) {

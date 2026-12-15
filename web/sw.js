@@ -1,4 +1,7 @@
-const CACHE_NAME = 'altsatir-shell-v12';
+const CACHE_NAME = 'altsatir-shell-v13';
+const PENDING_SHARE_KEY = 'altsatir-pending-share-v1';
+const MAX_SHARE_FILES = 20;
+const MAX_SHARE_FILE_BYTES = 12 * 1024 * 1024;
 const ASSETS = [
   './',
   './index.html',
@@ -23,6 +26,73 @@ const ASSETS = [
   './fonts/balsamiq-sans-bold-latin-ext.woff2'
 ];
 
+function storePendingShareInIdb(payload) {
+  if (!globalThis.indexedDB || typeof globalThis.indexedDB.open !== 'function') {
+    return Promise.resolve(false);
+  }
+  return new Promise(resolve => {
+    try {
+      const req = globalThis.indexedDB.open('altsatir-db-v1', 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv');
+      };
+      req.onsuccess = () => {
+        try {
+          const db = req.result;
+          const tx = db.transaction('kv', 'readwrite');
+          tx.objectStore('kv').put(payload, PENDING_SHARE_KEY);
+          tx.oncomplete = () => { db.close?.(); resolve(true); };
+          tx.onerror = () => { db.close?.(); resolve(false); };
+          tx.onabort = () => { db.close?.(); resolve(false); };
+        } catch {
+          resolve(false);
+        }
+      };
+      req.onerror = () => resolve(false);
+      req.onblocked = () => resolve(false);
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+async function handleShareTargetPost(request) {
+  try {
+    const formData = await request.formData();
+    const title = String(formData.get('title') || '').trim().slice(0, 200);
+    const text = String(formData.get('text') || '').slice(0, 500000);
+    const sharedUrl = String(formData.get('url') || '').trim().slice(0, 2000);
+    const rawFiles = typeof formData.getAll === 'function' ? formData.getAll('files') : [];
+    const files = [];
+    for (const item of rawFiles) {
+      if (files.length >= MAX_SHARE_FILES) break;
+      if (!item || typeof item === 'string' || typeof item.arrayBuffer !== 'function') continue;
+      if (!Number.isFinite(item.size) || item.size <= 0 || item.size > MAX_SHARE_FILE_BYTES) continue;
+      const buf = await item.arrayBuffer();
+      if (!buf || buf.byteLength === 0 || buf.byteLength > MAX_SHARE_FILE_BYTES) continue;
+      files.push({
+        name: String(item.name || 'shared.srt').slice(0, 255),
+        type: String(item.type || '').slice(0, 120),
+        bytes: new Uint8Array(buf)
+      });
+    }
+    if (title || text || sharedUrl || files.length) {
+      await storePendingShareInIdb({
+        createdAt: Date.now(),
+        title,
+        text,
+        url: sharedUrl,
+        files
+      });
+      return Response.redirect(new URL('/index.html?shared=1', self.location.origin).href, 303);
+    }
+  } catch {
+    // Fall through to safe redirect
+  }
+  return Response.redirect(new URL('/index.html', self.location.origin).href, 303);
+}
+
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE_NAME)
@@ -41,10 +111,16 @@ self.addEventListener('activate', event => {
 
 self.addEventListener('fetch', event => {
   const { request } = event;
-  if (request.method !== 'GET') return;
   let url;
   try { url = new URL(request.url); } catch { return; }
   if (url.origin !== self.location.origin) return;
+
+  if (request.method === 'POST' && url.searchParams.get('share-target') === '1') {
+    event.respondWith(handleShareTargetPost(request));
+    return;
+  }
+
+  if (request.method !== 'GET') return;
 
   event.respondWith(
     caches.match(request).then(cached => {

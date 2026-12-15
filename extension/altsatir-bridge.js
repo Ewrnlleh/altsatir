@@ -1,7 +1,7 @@
 (() => {
   const STORAGE_KEY = 'altsatirPendingImport';
   const MAX_AGE_MS = 5 * 60 * 1000;
-  let lastDeliveredAt = 0;
+  let lastDeliveredKey = '';
 
   function deliverIfPending() {
     if (typeof chrome === 'undefined' || !chrome.storage?.local) return;
@@ -13,11 +13,13 @@
         chrome.storage.local.remove(STORAGE_KEY);
         return;
       }
-      if (createdAt <= lastDeliveredAt) return;
-      lastDeliveredAt = createdAt;
+      const deliveryKey = String(record.importId || createdAt);
+      if (deliveryKey === lastDeliveredKey) return;
+      lastDeliveredKey = deliveryKey;
       window.postMessage({
         source: 'altsatir-extension',
         type: 'import-subtitles',
+        importId: typeof record.importId === 'string' ? record.importId : '',
         payload: record.payload
       }, window.location.origin);
     });
@@ -28,10 +30,18 @@
     const data = event.data;
     if (!data || data.source !== 'altsatir-web') return;
     if (data.type === 'altsatir-web-ready') {
-      lastDeliveredAt = 0;
+      lastDeliveredKey = '';
       deliverIfPending();
     } else if (data.type === 'altsatir-import-ack') {
-      chrome.storage?.local?.remove?.(STORAGE_KEY);
+      if (typeof chrome === 'undefined' || !chrome.storage?.local) return;
+      const ackId = typeof data.importId === 'string' ? data.importId : '';
+      chrome.storage.local.get(STORAGE_KEY, result => {
+        const current = result?.[STORAGE_KEY];
+        if (!current) return;
+        if (!current.importId || !ackId || current.importId === ackId) {
+          chrome.storage.local.remove(STORAGE_KEY);
+        }
+      });
     }
   });
 

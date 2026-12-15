@@ -132,19 +132,40 @@
       title,
       enCues,
       trCues,
-      syntheticTime: captured.source === 'live-caption'
+      syntheticTime: captured.source === 'live-caption',
+      youtubeVideoId: captured.source === 'live-caption' ? '' : (captured.youtubeVideoId || '')
     };
 
     try {
+      const importId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const parsedOrigin = new URL(targetOrigin);
+      const matchPattern = `${parsedOrigin.protocol}//${parsedOrigin.hostname}/*`;
+      const candidateTabs = await chrome.tabs.query({ url: matchPattern }).catch(() => []);
+      const existingTab = candidateTabs.find(t => typeof t?.url === 'string' && t.url.startsWith(targetOrigin));
+
       await chrome.storage.local.set({
         [IMPORT_STORAGE_KEY]: {
+          importId,
           createdAt: Date.now(),
           payload
         }
       });
-      const url = `${targetOrigin}/?ext=import`;
-      await chrome.tabs.create({ url });
-      setFeedback('AltSatır açılıyor ve altyazı aktarılıyor…');
+
+      if (existingTab?.id) {
+        await chrome.tabs.update(existingTab.id, { active: true });
+        if (existingTab.windowId) {
+          await chrome.windows.update(existingTab.windowId, { focused: true }).catch(() => {});
+        }
+        await chrome.scripting.executeScript({
+          target: { tabId: existingTab.id },
+          files: ['altsatir-bridge.js']
+        }).catch(() => {});
+        setFeedback('Açık AltSatır sekmesine odaklanıldı ve altyazı aktarılıyor…');
+      } else {
+        const url = `${targetOrigin}/?ext=import`;
+        await chrome.tabs.create({ url });
+        setFeedback('AltSatır açılıyor ve altyazı aktarılıyor…');
+      }
     } catch {
       setFeedback('AltSatır sekmesi açılamadı. Tekrar dene.', true);
     }

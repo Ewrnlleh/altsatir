@@ -541,6 +541,33 @@ globalThis.StudyTools = {
     const last = String(list[list.length - 1]?.text || '').slice(0, 40);
     return `${String(fileName || 'sahne').trim().slice(0, 160)}::${list.length}::${first}::${last}`;
   },
+  extractYouTubeVideoId(rawUrl) {
+    try {
+      const parsed = new URL(String(rawUrl || '').trim());
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return '';
+      const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+      let candidate = '';
+      if (host === 'youtu.be') {
+        candidate = parsed.pathname.split('/').filter(Boolean)[0] || '';
+      } else if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'music.youtube.com' || host === 'youtube-nocookie.com') {
+        candidate = parsed.searchParams.get('v') || '';
+        if (!candidate) {
+          const match = parsed.pathname.match(/^\/(?:shorts|embed|live|v)\/([A-Za-z0-9_-]{11})(?:[/?#]|$)/);
+          if (match) candidate = match[1];
+        }
+      }
+      return /^[A-Za-z0-9_-]{11}$/.test(candidate) ? candidate : '';
+    } catch {
+      return '';
+    }
+  },
+  sanitizeYouTubeId(raw) {
+    if (typeof raw !== 'string') return '';
+    const trimmed = raw.trim();
+    if (!trimmed) return '';
+    if (/^[A-Za-z0-9_-]{11}$/.test(trimmed)) return trimmed;
+    return this.extractYouTubeVideoId(trimmed);
+  },
   validateShelfEntry(data) {
     if (!data || !this.validCues(data.cues)) return null;
     if (data.rawCues && !this.validCues(data.rawCues)) return null;
@@ -548,6 +575,8 @@ globalThis.StudyTools = {
     const rawCues = data.rawCues || data.cues;
     const fileName = typeof data.fileName === 'string' && data.fileName.trim() ? data.fileName.trim().slice(0, 512) : 'Son altyazı';
     const id = typeof data.id === 'string' && data.id.trim() ? data.id.slice(0, 300) : this.sceneId(fileName, rawCues);
+    const syntheticTime = Boolean(data.syntheticTime);
+    const youtubeVideoId = syntheticTime ? '' : this.sanitizeYouTubeId(data.youtubeVideoId);
     return {
       ...data,
       id,
@@ -559,7 +588,8 @@ globalThis.StudyTools = {
       turkishFileName: typeof data.turkishFileName === 'string' ? data.turkishFileName.slice(0, 512) : '',
       turkishOffset: Number.isFinite(data.turkishOffset) ? data.turkishOffset : 0,
       mediaOffset: Number.isFinite(data.mediaOffset) ? Math.max(-60, Math.min(60, Number(data.mediaOffset.toFixed(1)))) : 0,
-      syntheticTime: Boolean(data.syntheticTime),
+      youtubeVideoId,
+      syntheticTime,
       combined: data.rawCues ? data.combined !== false : false,
       ...(Number.isInteger(data.currentSource) && data.currentSource >= 0 ? { currentSource: data.currentSource } : {})
     };
@@ -589,7 +619,8 @@ globalThis.StudyTools = {
         ...data,
         current: Math.max(0, Math.min(Number.isInteger(data.current) ? data.current : 0, data.cues.length - 1)),
         visited: (Array.isArray(data.visited) ? data.visited : []).filter(i => Number.isInteger(i) && i >= 0 && i < data.cues.length),
-        mediaOffset: Number.isFinite(data.mediaOffset) ? Math.max(-60, Math.min(60, Number(data.mediaOffset.toFixed(1)))) : 0
+        mediaOffset: Number.isFinite(data.mediaOffset) ? Math.max(-60, Math.min(60, Number(data.mediaOffset.toFixed(1)))) : 0,
+        youtubeVideoId: Boolean(data.syntheticTime) ? '' : this.sanitizeYouTubeId(data.youtubeVideoId)
       };
     } catch { return null; }
   },
@@ -967,11 +998,14 @@ globalThis.StudyTools = {
     }
     const rawTitle = typeof raw.title === 'string' ? raw.title.replace(/\s+/g, ' ').trim() : '';
     const title = (rawTitle || 'Tarayıcıdan Aktarılan Sahne').slice(0, 200);
+    const syntheticTime = Boolean(raw.syntheticTime);
+    const youtubeVideoId = syntheticTime ? '' : this.sanitizeYouTubeId(raw.youtubeVideoId);
     return {
       title,
       enCues,
       trCues,
-      syntheticTime: Boolean(raw.syntheticTime)
+      syntheticTime,
+      youtubeVideoId
     };
   },
   analyzeEpisode(cues, findMatchesFn) {
@@ -1501,6 +1535,135 @@ globalThis.StudyTools = {
     if (Object.is(bestOffset, -0)) bestOffset = 0;
     const matchedCount = this.matchTurkishCues(enCues, trCues, bestOffset).filter(Boolean).length;
     return { offset: bestOffset, matchedCount, totalCount: enCues.length };
+  },
+  tokenizeScrambleSentence(sentence) {
+    if (!sentence || typeof sentence !== 'string') return null;
+    const cleaned = this.cleanSpeechText(sentence);
+    const tokenRe = /[A-Za-z0-9]+(?:['’‘`-][A-Za-z0-9]+)*/g;
+    const wordsOf = s => String(s || '').match(tokenRe) || [];
+    let chosen = cleaned;
+    let tokens = wordsOf(cleaned);
+    if (tokens.length > 18) {
+      const parts = cleaned.split(/(?<=[.!?])\s+/).map(p => p.trim()).filter(Boolean);
+      const fit = parts.find(part => {
+        const w = wordsOf(part);
+        return w.length >= 3 && w.length <= 18;
+      });
+      if (!fit) return null;
+      chosen = fit;
+      tokens = wordsOf(fit);
+    }
+    if (tokens.length < 3 || tokens.length > 18) return null;
+    return { cleanSentence: chosen, tokens };
+  },
+  buildScrambleItem(sentence, meta = {}, randomFn = Math.random) {
+    const parsed = this.tokenizeScrambleSentence(sentence);
+    if (!parsed) return null;
+    const norm = w => String(w || '').toLowerCase().replace(/[’‘`]/g, "'");
+    const items = parsed.tokens.map((word, id) => ({ id, word, norm: norm(word) }));
+    const originalSeq = items.map(x => x.norm).join(' ');
+    const shuffled = [...items];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(randomFn() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+    if (shuffled.map(x => x.norm).join(' ') === originalSeq) {
+      const swapIdx = shuffled.findIndex(x => x.norm !== shuffled[0].norm);
+      if (swapIdx < 0) return null;
+      [shuffled[0], shuffled[swapIdx]] = [shuffled[swapIdx], shuffled[0]];
+    }
+    return {
+      ...meta,
+      sentence: parsed.cleanSentence,
+      tokens: parsed.tokens,
+      shuffled
+    };
+  },
+  buildScrambleDeck({ source = 'scene', cues = [], currentIndex = 0, turkishMatches = null, translations = null, scopedVocab = [], fileName = '', syntheticTime = false, preferredCueIndex = null, randomFn = Math.random } = {}) {
+    const seen = new Set();
+    const deck = [];
+    if (source === 'scene' && Array.isArray(cues) && cues.length) {
+      const total = cues.length;
+      const startAt = Number.isInteger(preferredCueIndex) && preferredCueIndex >= 0 && preferredCueIndex < total
+        ? preferredCueIndex
+        : Math.max(0, Math.min(Number.isInteger(currentIndex) ? currentIndex : 0, total - 1));
+      const priority = [];
+      const regular = [];
+      for (let offset = 0; offset < total; offset++) {
+        const idx = (startAt + offset) % total;
+        const cue = cues[idx];
+        if (!cue?.text) continue;
+        if (idx === preferredCueIndex) {
+          priority.unshift(idx);
+        } else if ((Array.isArray(cue.grammar) && cue.grammar.length) || (Array.isArray(cue.idioms) && cue.idioms.length)) {
+          priority.push(idx);
+        } else {
+          regular.push(idx);
+        }
+      }
+      for (const idx of [...priority, ...regular]) {
+        if (deck.length >= 20) break;
+        const cue = cues[idx];
+        const trHint = turkishMatches?.[idx] || translations?.get?.(cue.text)?.text || '';
+        const patternBadge = cue.grammar?.[0]
+          ? `Dilbilgisi: ${cue.grammar[0].title || cue.grammar[0].canonical}`
+          : (cue.idioms?.[0] ? `Kalıp: ${cue.idioms[0].canonical}` : '');
+        const item = this.buildScrambleItem(cue.text, {
+          cueIndex: idx,
+          start: cue.start,
+          fromScene: true,
+          trHint,
+          patternBadge,
+          sourceLabel: `${fileName || 'Sahne'}${syntheticTime ? ` · #${idx + 1}` : ''}`
+        }, randomFn);
+        if (!item) continue;
+        const key = item.sentence.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        deck.push(item);
+      }
+      return deck;
+    }
+
+    const orderedVocab = Array.isArray(scopedVocab)
+      ? [...scopedVocab.filter(e => this.isDue(e)), ...scopedVocab.filter(e => !this.isDue(e))]
+      : [];
+    for (const entry of orderedVocab) {
+      if (deck.length >= 20) break;
+      if (!entry?.sentence) continue;
+      const item = this.buildScrambleItem(entry.sentence, {
+        entry,
+        start: entry.start,
+        fromScene: false,
+        trHint: `${entry.term} — ${entry.meaning}`,
+        patternBadge: entry.term || '',
+        sourceLabel: entry.fileName || ''
+      }, randomFn);
+      if (!item) continue;
+      const key = item.sentence.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      deck.push(item);
+    }
+    return deck;
+  },
+  checkScrambleAnswer(expectedTokens, placedWords) {
+    const expected = Array.isArray(expectedTokens) ? expectedTokens : [];
+    const placed = Array.isArray(placedWords) ? placedWords : [];
+    const norm = w => String(w || '').toLowerCase().replace(/[’‘`]/g, "'");
+    let correctCount = 0;
+    const slots = expected.map((exp, idx) => {
+      const got = String(placed[idx] || '');
+      const ok = Boolean(got) && norm(got) === norm(exp);
+      if (ok) correctCount++;
+      return { expected: exp, placed: got, ok };
+    });
+    return {
+      exact: expected.length > 0 && placed.length === expected.length && correctCount === expected.length,
+      correctCount,
+      total: expected.length,
+      slots
+    };
   },
   exportVocabularyTsv(entries) {
     if (!Array.isArray(entries) || !entries.length) return '';

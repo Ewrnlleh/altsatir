@@ -185,6 +185,27 @@
       .join('\n\n') + '\n';
   }
 
+  function extractYouTubeVideoId(rawUrl) {
+    try {
+      const parsed = new URL(String(rawUrl || '').trim());
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return '';
+      const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+      let candidate = '';
+      if (host === 'youtu.be') {
+        candidate = parsed.pathname.split('/').filter(Boolean)[0] || '';
+      } else if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'music.youtube.com' || host === 'youtube-nocookie.com') {
+        candidate = parsed.searchParams.get('v') || '';
+        if (!candidate) {
+          const match = parsed.pathname.match(/^\/(?:shorts|embed|live|v)\/([A-Za-z0-9_-]{11})(?:[/?#]|$)/);
+          if (match) candidate = match[1];
+        }
+      }
+      return /^[A-Za-z0-9_-]{11}$/.test(candidate) ? candidate : '';
+    } catch {
+      return '';
+    }
+  }
+
   function sanitizeTargetOrigin(rawUrl) {
     try {
       const parsed = new URL(String(rawUrl || '').trim());
@@ -211,6 +232,7 @@
     sliceAroundTime,
     formatSrtTime,
     cuesToSrt,
+    extractYouTubeVideoId,
     sanitizeTargetOrigin
   };
 

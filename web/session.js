@@ -80,7 +80,11 @@ const state = {
   shadowBarOpen: false,
   shadowRecording: false,
   shadowAudioUrl: '',
-  shadowCueIndex: -1
+  shadowCueIndex: -1,
+  youtubeVideoId: '',
+  ytReady: false,
+  ytPlaying: false,
+  ytCurrentTime: 0
 };
 
 let wordTranslationTimer = null;
@@ -149,6 +153,16 @@ let shadowMediaRecorder = null;
 let shadowMediaStream = null;
 let shadowAudioPlayer = null;
 let shadowCompareSession = 0;
+let ytTickTimer = null;
+let ytLastSyncAt = 0;
+let ytHandshakeTimer = null;
+let loadedYtEmbedId = '';
+let scrambleDeck = [];
+let scrambleIndex = 0;
+let scramblePlaced = [];
+let scrambleChecked = false;
+let scrambleUsedHint = false;
+let scrambleSource = 'scene';
 
 const AltSatirDB = (() => {
   const DB_NAME = 'altsatir-db-v1';
@@ -309,6 +323,7 @@ function buildCurrentSessionPayload() {
     turkishFileName: state.turkishFileName || '',
     turkishOffset: state.turkishOffset || 0,
     mediaOffset: state.mediaOffset || 0,
+    youtubeVideoId: state.syntheticTime ? '' : (state.youtubeVideoId || ''),
     syntheticTime: Boolean(state.syntheticTime),
     combined: state.combined,
     bookmarks: [...state.bookmarks],

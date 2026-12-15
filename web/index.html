@@ -49,7 +49,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
         "price": "0",
         "priceCurrency": "TRY"
       },
-      "description": "Dizi ve film altyazılarıyla çevrimdışı İngilizce öğrenme uygulaması: çift altyazı, yerel video senkronu, 8.700+ kelimelik CEFR sözlük, dikte ve aralıklı tekrar."
+      "description": "Dizi ve film altyazılarıyla çevrimdışı İngilizce öğrenme uygulaması: çift altyazı, yerel video senkronu, 8.850+ kelimelik CEFR sözlük, dikte ve aralıklı tekrar."
     }
   </script>
   <title>AltSatır — Dizi ve film altyazılarıyla İngilizce öğren</title>
@@ -233,6 +233,10 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
               <span>Başlık (isteğe bağlı)</span>
               <input id="paste-title" type="text" maxlength="120" placeholder="Örn. Kahve molası" autocomplete="off" />
             </label>
+            <label class="paste-title-label">
+              <span>YouTube video bağlantısı (isteğe bağlı · replik senkronu ve A-B döngüsü)</span>
+              <input id="paste-youtube-url" type="url" maxlength="200" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off" />
+            </label>
             <label class="paste-body-label">
               <span>İngilizce metin, YouTube transkripti veya SRT/VTT/ASS</span>
               <textarea id="paste-input" rows="7" placeholder="Metni, YouTube zamanlı transkriptini (0:12 ...), SRT/VTT içeriğini veya &quot;İngilizce || Türkçe&quot; satırlarını yapıştır..."></textarea>
@@ -305,6 +309,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
               </button>
               <button class="tool-chip" id="open-practice" type="button">Kartlarla tekrar</button>
               <button class="tool-chip" id="open-dictation" type="button">🎧 Dikte</button>
+              <button class="tool-chip" id="open-scramble" type="button">🧩 Cümle diz</button>
               <button class="tool-chip" id="open-shadow-recorder" type="button">🎙 Telaffuz</button>
               <button class="tool-chip" id="open-media-picker" type="button">🎬 Medya bağla</button>
               <input id="study-media-file" class="visually-hidden" type="file" accept="video/*,audio/*,.mkv,.mp4,.webm,.mp3,.m4a,.wav,.ogg" />
@@ -450,6 +455,12 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
                 <span>+ Türkçe altyazı (.srt / .vtt / .ass / .zip) yükle veya değiştir</span>
               </label>
               <span id="study-tr-status" class="mini-status" role="status"></span>
+              <form class="jump-form study-yt-form" id="study-youtube-form">
+                <label for="study-youtube-url" class="visually-hidden">YouTube video bağlantısı</label>
+                <input id="study-youtube-url" type="url" maxlength="200" placeholder="YouTube bağlantısı (A-B döngü senkronu)" autocomplete="off" />
+                <button type="submit">YouTube bağla</button>
+              </form>
+              <span id="study-yt-status" class="mini-status" role="status"></span>
             </div>
           </div>
           <p id="settings-status" class="mini-status" role="status"></p>
@@ -472,6 +483,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
         <section class="media-stage hidden" id="media-stage" aria-label="Sahne medya oynatıcısı">
           <div class="media-viewport" id="media-viewport">
             <video id="study-media" class="study-media" controls controlslist="nofullscreen" playsinline preload="metadata"></video>
+            <iframe id="youtube-embed" class="study-media youtube-embed hidden" title="YouTube sahne oynatıcısı" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
             <button class="media-fs-corner" id="media-fullscreen-corner" type="button" aria-label="Videoyu tam ekran yap" title="Altyazılı tam ekran (F)">⛶ Tam ekran</button>
           </div>
           <div class="media-caption-box hidden" id="media-caption-box" aria-live="polite">
@@ -565,7 +577,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
     <div class="drawer-head">
       <div>
         <h2 id="vocab-drawer-title">Kelime listem <span class="badge" id="vocabulary-count">0</span></h2>
-        <p class="drawer-sub">Kayıtlı kelimelerini düzenle, kartlarla ve boşluk doldurmayla pekiştir.</p>
+        <p class="drawer-sub">Kayıtlı kelimelerini düzenle; kartlar, boşluk, dikte, 4 şıklı test ve cümle dizmeyle pekiştir.</p>
       </div>
       <button class="drawer-close" id="close-vocab-drawer" type="button" aria-label="Kelime listesini kapat">×</button>
     </div>
@@ -576,6 +588,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
       <button class="drawer-tab" id="vocab-tab-cloze" type="button" role="tab" aria-selected="false" aria-controls="cloze-view" tabindex="-1">Boşluk</button>
       <button class="drawer-tab" id="vocab-tab-dictation" type="button" role="tab" aria-selected="false" aria-controls="dictation-view" tabindex="-1">Dikte</button>
       <button class="drawer-tab" id="vocab-tab-quiz" type="button" role="tab" aria-selected="false" aria-controls="quiz-view" tabindex="-1">Test</button>
+      <button class="drawer-tab" id="vocab-tab-scramble" type="button" role="tab" aria-selected="false" aria-controls="scramble-view" tabindex="-1">Dizme</button>
     </div>
 
     <div class="drawer-body">
@@ -620,6 +633,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
       <section id="cloze-view" class="practice-view hidden" role="tabpanel" aria-labelledby="vocab-tab-cloze"></section>
       <section id="dictation-view" class="practice-view hidden" role="tabpanel" aria-labelledby="vocab-tab-dictation"></section>
       <section id="quiz-view" class="practice-view hidden" role="tabpanel" aria-labelledby="vocab-tab-quiz"></section>
+      <section id="scramble-view" class="practice-view hidden" role="tabpanel" aria-labelledby="vocab-tab-scramble"></section>
     </div>
   </aside>
 
@@ -674,7 +688,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
       <div><kbd>P</kbd> / <kbd>L</kbd></div><div>Yerel medyada repliği oynat / A-B döngüsüne al</div>
       <div><kbd>F</kbd></div><div>Videoyu altyazılı tam ekran aç / kapat</div>
       <div><kbd>T</kbd> / <kbd>Enter</kbd></div><div>Kendini dene modunda çeviriyi aç / gizle</div>
-      <div><kbd>1</kbd>–<kbd>4</kbd></div><div>Kartlarda SRS puanı (1–3), Test sekmesinde şık seçimi (1–4)</div>
+      <div><kbd>1</kbd>–<kbd>9</kbd></div><div>Kartlarda SRS puanı (1–3), Testte şık (1–4), Dizmede kelime seçimi (1–9 · Backspace geri al)</div>
       <div><kbd>B</kbd></div><div>Aktif cümleyi "Sonra bak" olarak işaretle</div>
       <div><kbd>S</kbd></div><div>Seçili kelime veya ifadeyi listeye kaydet</div>
       <div><kbd>/</kbd></div><div>Altyazı aramaya odaklan</div>

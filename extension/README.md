@@ -13,15 +13,15 @@ Kurulumdan sonra araç çubuğundan **AltSatır Köprüsü** simgesini sabitleye
 
 ## Nasıl Kullanılır?
 
-1. Bir YouTube videosu veya gömülü `<track>` altyazılı bir HTML5 video sayfası aç.
+1. Bir YouTube videosu (`watch`, `shorts`, `live`, `embed`) veya gömülü `<track>` altyazılı bir HTML5 video sayfası aç.
 2. Araç çubuğundaki **AltSatır Köprüsü** simgesine tıkla.
 3. Eklenti otomatik olarak:
-   - YouTube altyazı izlerini (İngilizce + varsa Türkçe),
+   - YouTube altyazı izlerini (İngilizce + varsa Türkçe + resmi embed zaman senkronu için video kimliği),
    - Açıksa YouTube **Transkripti göster** panelini,
    - HTML5 `<video>` `textTracks` izlerini veya ekrandaki canlı altyazıyı algılar.
 4. İhtiyacına göre seçim yap:
-   - **🚀 Tüm Bölümü AltSatır'da Aç:** Tüm zamanlı altyazıyı (ve varsa TR eşleştirmesini) doğrudan AltSatır'a aktarır.
-   - **📌 Aktif Kesiti Gönder (±3 satır):** O an izlediğin saniyenin etrafındaki kısa sahneyi odaklanarak çalışmak için gönderir.
+   - **🚀 Tüm Bölümü AltSatır'da Aç:** Tüm zamanlı altyazıyı (ve varsa TR eşleştirmesi ile YouTube embed senkronunu) açık AltSatır sekmesine odaklanarak (veya yeni sekmede) aktarır.
+   - **📌 Aktif Kesiti Gönder (±3 satır):** O an izlediğin saniyenin etrafındaki kısa sahneyi odaklanarak çalışmak için gönderir (açık AltSatır sekmesi varsa yeni sekme çoğaltmaz).
    - **📋 .srt Kopyala / ⬇ .srt İndir:** Altyazıyı çevrimdışı `.srt` dosyası olarak panoya kopyalar veya bilgisayarına indirir.
 
 ## Gizlilik ve Güvenlik

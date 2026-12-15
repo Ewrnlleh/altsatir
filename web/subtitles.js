@@ -288,13 +288,13 @@ function findMatchingSavedScene(name, enCues) {
   return saved && JSON.stringify(saved.rawCues || saved.cues) === rawJson ? saved : null;
 }
 
-function loadStudyDataset({ name, enCues, trCues = null, trName = '', syntheticTime = false, explicitTr = false, embeddedMeta = null }, existingVersion = null) {
+function loadStudyDataset({ name, enCues, trCues = null, trName = '', syntheticTime = false, explicitTr = false, embeddedMeta = null, youtubeVideoId = '' }, existingVersion = null) {
   const version = existingVersion === null ? ++loadVersion : existingVersion;
   const matchingSaved = findMatchingSavedScene(name, enCues);
   const combine = matchingSaved ? (matchingSaved.rawCues ? matchingSaved.combined !== false : false) : state.combined;
   const finish = prepared => {
     if (version !== loadVersion) return;
-    finishStudyDataset({ name, enCues, trCues, trName, syntheticTime, explicitTr, embeddedMeta }, matchingSaved, prepared);
+    finishStudyDataset({ name, enCues, trCues, trName, syntheticTime, explicitTr, embeddedMeta, youtubeVideoId }, matchingSaved, prepared);
   };
   if (enCues.length > 400 && typeof requestAnimationFrame === 'function') {
     showLoading('Sahne hazırlanıyor…');
@@ -308,14 +308,21 @@ function loadStudyDataset({ name, enCues, trCues = null, trName = '', syntheticT
   finish(null);
 }
 
-function finishStudyDataset({ name, enCues, trCues, trName, syntheticTime, explicitTr = false, embeddedMeta = null }, saved, prepared) {
+function finishStudyDataset({ name, enCues, trCues, trName, syntheticTime, explicitTr = false, embeddedMeta = null, youtubeVideoId = '' }, saved, prepared) {
   const incomingId = StudyTools.sceneId(name, enCues);
   if (state.english?.length) {
     const outgoingId = StudyTools.sceneId(fileName, state.rawCues || state.english);
     if (outgoingId !== incomingId) saveSession();
   }
   if (state.mediaUrl && state.mediaBoundSceneId && state.mediaBoundSceneId !== incomingId && !sameMediaStem(state.mediaName, name)) {
-    detachMediaFile({ silent: true });
+    detachMediaFile({ silent: true, keepYouTube: true });
+  }
+  const cleanIncomingYt = StudyTools.sanitizeYouTubeId
+    ? StudyTools.sanitizeYouTubeId(youtubeVideoId || (!syntheticTime && saved?.youtubeVideoId ? saved.youtubeVideoId : ''))
+    : '';
+  const nextYtId = (!syntheticTime && !state.mediaUrl) ? cleanIncomingYt : '';
+  if (state.youtubeVideoId && state.youtubeVideoId !== nextYtId) {
+    detachYouTubeVideo({ silent: true, skipSave: true });
   }
   if (typeof clearShadowRecording === 'function') clearShadowRecording(false);
   state.rawCues = enCues;
@@ -324,6 +331,13 @@ function finishStudyDataset({ name, enCues, trCues, trName, syntheticTime, expli
   state.turkishOffset = 0;
   state.syntheticTime = syntheticTime;
   state.studying = false;
+  if (nextYtId) {
+    state.youtubeVideoId = nextYtId;
+    state.mediaCollapsed = false;
+    $('media-filename').textContent = `YouTube (${nextYtId})`;
+  } else {
+    state.youtubeVideoId = '';
+  }
   if (embeddedMeta) {
     state.embeddedTracks = Array.isArray(embeddedMeta.tracks) ? embeddedMeta.tracks : [];
     state.selectedEmbeddedEnId = embeddedMeta.enId ?? null;
@@ -444,6 +458,7 @@ function attachMediaFile(file, options = {}) {
     }
     return false;
   }
+  if (state.youtubeVideoId) detachYouTubeVideo({ silent: true, skipSave: true });
   if (state.mediaUrl) URL.revokeObjectURL?.(state.mediaUrl);
   state.mediaUrl = URL.createObjectURL ? URL.createObjectURL(file) : `blob:local/${encodeURIComponent(file.name)}`;
   state.mediaName = file.name;
@@ -473,8 +488,80 @@ function attachMediaFile(file, options = {}) {
   return true;
 }
 
+function attachYouTubeVideo(rawUrlOrId, options = {}) {
+  const { fromSettings = false } = options;
+  const ytId = StudyTools.sanitizeYouTubeId ? StudyTools.sanitizeYouTubeId(rawUrlOrId) : '';
+  if (!ytId) {
+    if (fromSettings && $('study-yt-status')) {
+      $('study-yt-status').textContent = 'Geçerli bir YouTube bağlantısı gir (watch, shorts, live veya youtu.be).';
+    }
+    return false;
+  }
+  if (state.syntheticTime) {
+    if (fromSettings && $('study-yt-status')) {
+      $('study-yt-status').textContent = 'YouTube senkronu için zaman kodlu altyazı veya YouTube transkripti gerekir.';
+    }
+    return false;
+  }
+  if (state.mediaUrl) detachMediaFile({ silent: true, keepYouTube: true, skipSave: true });
+  if (state.youtubeVideoId && state.youtubeVideoId !== ytId) {
+    detachYouTubeVideo({ silent: true, skipSave: true });
+  }
+  state.youtubeVideoId = ytId;
+  state.mediaCollapsed = false;
+  state.ytReady = false;
+  state.ytPlaying = false;
+  state.ytCurrentTime = 0;
+  $('media-filename').textContent = `YouTube (${ytId})`;
+  $('media-status').textContent = '';
+  $('media-status').classList.add('hidden');
+  if (fromSettings && $('study-yt-status')) {
+    $('study-yt-status').textContent = `YouTube videosu (${ytId}) bağlandı.`;
+  }
+  if (typeof syncMediaStage === 'function') syncMediaStage();
+  if (state.english?.length) scheduleSave();
+  return true;
+}
+
+function detachYouTubeVideo(options = {}) {
+  const { skipSave = false } = options;
+  clearTimeout(ytTickTimer);
+  ytTickTimer = null;
+  clearTimeout(ytHandshakeTimer);
+  ytHandshakeTimer = null;
+  state.youtubeVideoId = '';
+  state.ytReady = false;
+  state.ytPlaying = false;
+  state.ytCurrentTime = 0;
+  loadedYtEmbedId = '';
+  const iframe = $('youtube-embed');
+  if (iframe) {
+    iframe.src = 'about:blank';
+    iframe.removeAttribute?.('src');
+    iframe.classList.add('hidden');
+  }
+  $('study-media')?.classList.remove('hidden');
+  if (!state.mediaUrl) {
+    state.mediaLoop = false;
+    state.mediaAutoPause = false;
+    state.mediaCollapsed = false;
+    state.mediaExpanded = false;
+    state.mediaPseudoFullscreen = false;
+    renderedMediaCaptionKey = '';
+    if (typeof isStageFullscreen === 'function' && isStageFullscreen()) {
+      document.exitFullscreen?.()?.catch?.(() => {});
+    }
+    $('media-filename').textContent = '';
+    $('media-status').textContent = '';
+    $('media-status').classList.add('hidden');
+  }
+  if ($('study-yt-status')) $('study-yt-status').textContent = '';
+  if (typeof syncMediaStage === 'function') syncMediaStage();
+  if (!skipSave && state.english?.length) scheduleSave();
+}
+
 function detachMediaFile(options = {}) {
-  const { silent = false } = options;
+  const { silent = false, keepYouTube = false, skipSave = false } = options;
   const media = $('study-media');
   media.pause?.();
   if (state.mediaUrl) URL.revokeObjectURL?.(state.mediaUrl);
@@ -493,6 +580,9 @@ function detachMediaFile(options = {}) {
   state.selectedEmbeddedTrId = null;
   state.mediaBoundSceneId = '';
   renderedMediaCaptionKey = '';
+  if (!keepYouTube && state.youtubeVideoId) {
+    detachYouTubeVideo({ silent, skipSave });
+  }
   if (typeof isStageFullscreen === 'function' && isStageFullscreen()) {
     document.exitFullscreen?.()?.catch?.(() => {});
   }
@@ -506,9 +596,11 @@ function detachMediaFile(options = {}) {
   $('landing-media-name').textContent = 'Dosya seç ya da buraya sürükle';
   $('media-drop').classList.remove('ready');
   $('clear-landing-media').classList.add('hidden');
-  $('media-filename').textContent = '';
-  $('media-status').textContent = '';
-  $('media-status').classList.add('hidden');
+  if (!state.youtubeVideoId) {
+    $('media-filename').textContent = '';
+    $('media-status').textContent = '';
+    $('media-status').classList.add('hidden');
+  }
   if (!silent && !state.studying) {
     $('upload-message').textContent = state.english?.length
       ? 'Medya kaldırıldı. Altyazıyla çalışmaya devam edebilirsin.'
@@ -968,12 +1060,26 @@ function clearPendingTurkish() {
   $('clear-turkish').classList.add('hidden');
 }
 
-async function handlePastedText(rawText, rawTitle = '', rawTrText = '') {
-  const text = (rawText || '').trim();
+async function handlePastedText(rawText, rawTitle = '', rawTrText = '', rawYoutubeUrl = '') {
+  let text = (rawText || '').trim();
   const trText = (rawTrText || '').trim();
   if (!text) {
     $('paste-message').textContent = 'Lütfen önce İngilizce altyazı, YouTube transkripti veya metin yapıştır.';
     return;
+  }
+  let youtubeVideoId = StudyTools.extractYouTubeVideoId ? StudyTools.extractYouTubeVideoId(rawYoutubeUrl) : '';
+  if (!youtubeVideoId) {
+    const rawLines = text.replace(/\r\n?/g, '\n').split('\n');
+    const firstNonEmptyIdx = rawLines.findIndex(line => line.trim());
+    if (firstNonEmptyIdx >= 0) {
+      const firstLine = rawLines[firstNonEmptyIdx].trim();
+      const extracted = StudyTools.extractYouTubeVideoId ? StudyTools.extractYouTubeVideoId(firstLine) : '';
+      const rest = rawLines.slice(firstNonEmptyIdx + 1).join('\n').trim();
+      if (extracted && rest) {
+        youtubeVideoId = extracted;
+        text = rest;
+      }
+    }
   }
   const loading = ++loadVersion;
   try {
@@ -1024,17 +1130,19 @@ async function handlePastedText(rawText, rawTitle = '', rawTrText = '') {
     }
 
     const title = rawTitle.trim() || defaultTitle;
-    if (state.mediaUrl) detachMediaFile({ silent: true });
+    if (state.mediaUrl) detachMediaFile({ silent: true, keepYouTube: true });
     await loadStudyDataset({
       name: title,
       enCues,
       trCues: trCues || null,
       trName: trCues ? `${title} (TR)` : '',
       syntheticTime,
-      explicitTr: true
+      explicitTr: true,
+      youtubeVideoId: !syntheticTime ? youtubeVideoId : ''
     }, loading);
-    if (loading === loadVersion && !syntheticTime && trCues) {
-      autoAlignTurkishIfNeeded();
+    if (loading === loadVersion) {
+      if ($('paste-youtube-url')) $('paste-youtube-url').value = '';
+      if (!syntheticTime && trCues) autoAlignTurkishIfNeeded();
     }
   } catch (error) {
     if (loading !== loadVersion) return;
