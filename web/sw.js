@@ -1,4 +1,4 @@
-const CACHE_NAME = 'altsatir-shell-v13';
+const CACHE_NAME = 'altsatir-shell-v14';
 const PENDING_SHARE_KEY = 'altsatir-pending-share-v1';
 const MAX_SHARE_FILES = 20;
 const MAX_SHARE_FILE_BYTES = 12 * 1024 * 1024;

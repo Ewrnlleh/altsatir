@@ -165,58 +165,66 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
         <div class="source-panel" id="panel-upload" role="tabpanel" aria-labelledby="tab-upload">
           <div class="workspace-head">
             <div>
-              <h2>Altyazını seç</h2>
+              <h2>Dosyalarını seç</h2>
             </div>
-            <p>SRT, VTT, ASS, ZIP veya gömülü altyazılı MP4/MKV</p>
+            <p>Tek kutuya birlikte bırakabilir veya aşağıdan ayrı ayrı seçebilirsin</p>
           </div>
           <div class="upload-grid">
-            <label class="upload-card" id="english-drop" for="english-file">
+            <label class="upload-card upload-card-primary" id="english-drop" for="english-file">
               <input id="english-file" type="file" multiple accept=".srt,.vtt,.ass,.ssa,.zip,.mp4,.mkv,.webm,.mov,application/zip,application/x-zip-compressed,video/mp4,video/webm,video/x-matroska,video/quicktime,text/plain,text/vtt" />
-              <span class="upload-icon" aria-hidden="true">EN</span>
+              <span class="upload-icon" aria-hidden="true">1</span>
               <span class="upload-copy">
-                <strong>İngilizce altyazı veya gömülü altyazılı video</strong>
-                <span id="english-name">Dosya seç ya da buraya sürükle</span>
+                <span class="upload-title-row">
+                  <strong>İngilizce altyazı</strong>
+                  <span class="slot-tag is-required">Zorunlu</span>
+                </span>
+                <span id="english-name">Tıkla veya sürükle · EN + TR altyazıyı ve videoyu tek seferde buraya birlikte de bırakabilirsin</span>
+                <span class="upload-formats" aria-hidden="true">
+                  <span>.srt</span><span>.vtt</span><span>.ass</span><span>.zip</span><span>altyazılı .mkv / .mp4</span>
+                </span>
               </span>
               <span class="upload-plus" aria-hidden="true">+</span>
             </label>
 
-            <details class="optional-upload" id="landing-tr-details">
-              <summary>Türkçe altyazı ekle <span>İsteğe bağlı</span></summary>
-              <p class="optional-help">İngilizce dosyayla birlikte sürükleyebilir, öncesinde veya çalışma sırasında ekleyebilirsin.</p>
-              <div class="upload-card-wrap">
-              <label class="upload-card upload-card-secondary" id="turkish-drop" for="turkish-file">
-                <input id="turkish-file" type="file" accept=".srt,.vtt,.ass,.ssa,.zip,application/zip,application/x-zip-compressed,text/plain,text/vtt" />
-                <span class="upload-icon tr" aria-hidden="true">TR</span>
-                <span class="upload-copy">
-                  <strong>Türkçe altyazı (isteğe bağlı)</strong>
-                  <span id="turkish-name">Çevrimdışı çalışmak için eşleştir</span>
-                </span>
-                <span class="upload-plus" aria-hidden="true">+</span>
-              </label>
-              <button class="clear-tr-button hidden" id="clear-turkish" type="button" aria-label="Türkçe altyazıyı kaldır">×</button>
-              </div>
-            </details>
+            <div class="optional-divider"><span>Ayrı klasörlerdeyse isteğe bağlı ekle</span></div>
 
-            <details class="optional-upload" id="landing-media-details">
-              <summary>Video veya ses dosyası bağla <span>Shadowing · İsteğe bağlı</span></summary>
-              <p class="optional-help">Cihazındaki .mp4, .mkv, .webm veya .mp3 dosyasıyla gerçek oyuncu sesinden çalış; gömülü altyazı varsa otomatik okunur, sunucuya yüklenmez.</p>
-              <div class="upload-card-wrap">
-                <label class="upload-card upload-card-secondary" id="media-drop" for="landing-media-file">
-                  <input id="landing-media-file" type="file" accept="video/*,audio/*,.mkv,.mp4,.webm,.mp3,.m4a,.wav,.ogg" />
-                  <span class="upload-icon media" aria-hidden="true">▶</span>
-                  <span class="upload-copy">
-                    <strong>Yerel video veya ses</strong>
-                    <span id="landing-media-name">Dosya seç ya da buraya sürükle</span>
-                  </span>
-                  <span class="upload-plus" aria-hidden="true">+</span>
-                </label>
-                <button class="clear-tr-button hidden" id="clear-landing-media" type="button" aria-label="Medya dosyasını kaldır">×</button>
-              </div>
-            </details>
+            <div class="optional-grid">
+              <details class="optional-upload is-slot" id="landing-tr-details" open>
+                <summary><span>2 · Türkçe altyazı</span> <span class="slot-tag">İsteğe bağlı</span></summary>
+                <div class="upload-card-wrap">
+                  <label class="upload-card upload-card-secondary" id="turkish-drop" for="turkish-file">
+                    <input id="turkish-file" type="file" accept=".srt,.vtt,.ass,.ssa,.zip,application/zip,application/x-zip-compressed,text/plain,text/vtt" />
+                    <span class="upload-icon tr" aria-hidden="true">TR</span>
+                    <span class="upload-copy">
+                      <strong>Türkçe .srt / .vtt</strong>
+                      <span id="turkish-name">Yoksa boş bırak, cümleler otomatik çevrilir</span>
+                    </span>
+                    <span class="upload-plus" aria-hidden="true">+</span>
+                  </label>
+                  <button class="clear-tr-button hidden" id="clear-turkish" type="button" aria-label="Türkçe altyazıyı kaldır">×</button>
+                </div>
+              </details>
+
+              <details class="optional-upload is-slot" id="landing-media-details" open>
+                <summary><span>3 · Bölüm videosu / sesi</span> <span class="slot-tag">İsteğe bağlı</span></summary>
+                <div class="upload-card-wrap">
+                  <label class="upload-card upload-card-secondary" id="media-drop" for="landing-media-file">
+                    <input id="landing-media-file" type="file" accept="video/*,audio/*,.mkv,.mp4,.webm,.mp3,.m4a,.wav,.ogg" />
+                    <span class="upload-icon media" aria-hidden="true">▶</span>
+                    <span class="upload-copy">
+                      <strong>.mp4, .mkv veya .mp3</strong>
+                      <span id="landing-media-name">Replikleri oyuncu sesinden dinlemek için</span>
+                    </span>
+                    <span class="upload-plus" aria-hidden="true">+</span>
+                  </label>
+                  <button class="clear-tr-button hidden" id="clear-landing-media" type="button" aria-label="Medya dosyasını kaldır">×</button>
+                </div>
+              </details>
+            </div>
           </div>
           <div class="upload-actions">
             <svg class="character status-character hidden" id="upload-character" viewBox="0 0 96 76" aria-hidden="true"><use id="upload-character-use" href="#satir-thinking"/></svg>
-            <span id="upload-message" role="status">Dosyanı seçtiğinde çalışma başlar.</span>
+            <span id="upload-message" role="status">1. kutuya İngilizce altyazını (veya tüm dosyaları birlikte) bırakınca çalışma başlar.</span>
             <button class="primary-button" id="start-button" type="button" disabled>Çalışmaya dön →</button>
           </div>
         </div>
@@ -229,16 +237,11 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
             <p>Otomatik cümlelere ayrılır</p>
           </div>
           <div class="paste-fields">
-            <label class="paste-title-label">
-              <span>Başlık (isteğe bağlı)</span>
-              <input id="paste-title" type="text" maxlength="120" placeholder="Örn. Kahve molası" autocomplete="off" />
-            </label>
-            <label class="paste-title-label">
-              <span>YouTube video bağlantısı (isteğe bağlı · replik senkronu ve A-B döngüsü)</span>
-              <input id="paste-youtube-url" type="url" maxlength="200" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off" />
-            </label>
             <label class="paste-body-label">
-              <span>İngilizce metin, YouTube transkripti veya SRT/VTT/ASS</span>
+              <span class="upload-title-row">
+                <span>İngilizce metin, YouTube transkripti veya SRT/VTT/ASS</span>
+                <span class="slot-tag is-required">Zorunlu</span>
+              </span>
               <textarea id="paste-input" rows="7" placeholder="Metni, YouTube zamanlı transkriptini (0:12 ...), SRT/VTT içeriğini veya &quot;İngilizce || Türkçe&quot; satırlarını yapıştır..."></textarea>
             </label>
             <details class="optional-upload" id="paste-tr-details">
@@ -249,6 +252,16 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
                 <textarea id="paste-tr-input" rows="5" placeholder="Türkçe satırları veya Türkçe altyazı/transkript içeriğini buraya yapıştır..."></textarea>
               </label>
             </details>
+            <div class="paste-meta-grid">
+              <label class="paste-title-label">
+                <span>Başlık (isteğe bağlı)</span>
+                <input id="paste-title" type="text" maxlength="120" placeholder="Örn. Kahve molası" autocomplete="off" />
+              </label>
+              <label class="paste-title-label">
+                <span>YouTube bağlantısı (isteğe bağlı · A-B döngü)</span>
+                <input id="paste-youtube-url" type="url" maxlength="200" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off" />
+              </label>
+            </div>
           </div>
           <div class="upload-actions">
             <span id="paste-message" role="status">Düz metin, YouTube transkripti, SRT/VTT veya EN || TR kullanabilirsin.</span>
@@ -312,6 +325,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
               <button class="tool-chip" id="open-scramble" type="button">🧩 Cümle diz</button>
               <button class="tool-chip" id="open-shadow-recorder" type="button">🎙 Telaffuz</button>
               <button class="tool-chip" id="open-media-picker" type="button">🎬 Medya bağla</button>
+              <button class="tool-chip" id="open-tr-picker" type="button">🇹🇷 TR altyazı ekle</button>
               <input id="study-media-file" class="visually-hidden" type="file" accept="video/*,audio/*,.mkv,.mp4,.webm,.mp3,.m4a,.wav,.ogg" />
               <button class="tool-chip" id="toggle-line-list" type="button" aria-pressed="false">Cümle listesi</button>
               <button class="tool-chip" id="toggle-study-tools" type="button" aria-expanded="false" aria-controls="study-controls">Ara ve filtrele</button>

@@ -2,7 +2,20 @@
 $('english-file').addEventListener('change', event => handleSubtitleFiles(event.target.files));
 $('turkish-file').addEventListener('change', event => handleTurkishFile(event.target.files[0], false));
 $('study-tr-file').addEventListener('change', event => handleTurkishFile(event.target.files[0], true));
-$('clear-turkish').addEventListener('click', clearPendingTurkish);
+$('clear-turkish').addEventListener('click', () => {
+  if (pendingTurkishRaw) {
+    clearPendingTurkish();
+  } else if (state.turkishRaw) {
+    state.turkishRaw = null;
+    state.turkishFileName = '';
+    state.turkishOffset = 0;
+    syncTurkishMatches();
+    updateInsightsBadge();
+    if (state.english) renderInlineTranslation(state.current);
+    syncLandingUploadCards();
+    scheduleSave();
+  }
+});
 $('landing-media-file').addEventListener('change', event => handleMediaInput(event.target.files[0], { fromStudy: false, fromMainCard: false }));
 $('study-media-file').addEventListener('change', event => handleMediaInput(event.target.files[0], { fromStudy: true, fromMainCard: false }));
 $('clear-landing-media').addEventListener('click', detachMediaFile);
@@ -139,6 +152,7 @@ $('tr-remove-button').addEventListener('click', () => {
   syncTurkishMatches();
   updateInsightsBadge();
   renderInlineTranslation(state.current);
+  syncLandingUploadCards();
   scheduleSave();
 });
 
@@ -159,6 +173,7 @@ $('new-files').addEventListener('click', () => {
   closeDrawers();
   state.studying = false;
   document.body.classList.remove('studying');
+  syncLandingUploadCards();
   updateResumeCard();
   $('study').classList.add('hidden');
   document.querySelector?.('.workspace')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
@@ -221,6 +236,10 @@ $('quick-line-list').addEventListener('click', () => {
 $('open-media-picker').addEventListener('click', () => {
   $('study-menu').open = false;
   $('study-media-file').click?.();
+});
+$('open-tr-picker')?.addEventListener('click', () => {
+  $('study-menu').open = false;
+  $('study-tr-file').click?.();
 });
 $('open-shadow-recorder')?.addEventListener('click', () => {
   $('study-menu').open = false;
@@ -546,9 +565,8 @@ $('forget-session').addEventListener('click', () => {
   document.body.classList.remove('studying');
   $('study').classList.add('hidden');
   $('forget-session').classList.add('hidden');
-  $('english-drop').classList.remove('ready');
   $('english-file').value = '';
-  $('english-name').textContent = 'Dosya seç ya da buraya sürükle';
+  syncLandingUploadCards();
   $('start-button').disabled = true;
   $('upload-message').textContent = 'Kayıt silindi. Yeni bir altyazı yükleyebilirsin.';
   $('word-popover').classList.add('hidden');

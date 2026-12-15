@@ -2295,7 +2295,7 @@ test('Service Worker çevrimdışı navigate isteğinde index.html yedeğini ve 
     },
     caches: {
       async open() { return { async addAll() {}, async put() {} }; },
-      async keys() { return ['altsatir-shell-v12', 'altsatir-shell-v13', 'other-cache']; },
+      async keys() { return ['altsatir-shell-v13', 'altsatir-shell-v14', 'other-cache']; },
       async delete(key) { deletedCaches.push(key); return true; },
       async match(req) {
         const key = typeof req === 'string' ? req : req.url;
@@ -2311,7 +2311,7 @@ test('Service Worker çevrimdışı navigate isteğinde index.html yedeğini ve 
   let waitPromise = null;
   listeners.activate({ waitUntil(p) { waitPromise = p; } });
   await waitPromise;
-  assert.deepEqual(deletedCaches, ['altsatir-shell-v12']);
+  assert.deepEqual(deletedCaches, ['altsatir-shell-v13']);
 
   // 2) Önbellek boşken çevrimdışı navigate isteği undefined değil geçerli Response.error() döndürür
   let emptyRespPromise = null;
@@ -3056,4 +3056,31 @@ test('Cümle Dizme (Dizme sekmesi) dilbilgisi önceliği, klavye kısayolları v
   vm.runInContext(`$('vocab-tab-list').focus = () => { globalThis.wrappedToList = true; }; $('vocab-tab-scramble').listeners.keydown({ key: 'ArrowRight', preventDefault() {} });`, c);
   assert.equal(c.wrappedToList, true);
   assert.equal(vm.runInContext('vocabTab', c), 'list');
+});
+
+test('yükleme slotları (1 Zorunlu, 2 TR, 3 Video) birlikte eşleştiğinde ve temizlendiğinde canlı güncellenir; çalışma menüsünden TR seçici açılır', async () => {
+  const c = withDom(app({}, {
+    URL: { createObjectURL: () => 'blob:slot-vid', revokeObjectURL() {} }
+  }));
+  const enSrt = '1\n00:00:01,000 --> 00:00:03,000\nWe should have left earlier.\n';
+  const trSrt = '1\n00:00:01,000 --> 00:00:03,000\nDaha erken çıkmalıydık.\n';
+  c.slotEn = { name: 'show.en.srt', size: enSrt.length, arrayBuffer: async () => new TextEncoder().encode(enSrt).buffer };
+  c.slotTr = { name: 'show.tr.srt', size: trSrt.length, arrayBuffer: async () => new TextEncoder().encode(trSrt).buffer };
+  c.slotVid = { name: 'show.mp4', type: 'video/mp4', size: 100 };
+
+  await vm.runInContext('handleSubtitleFiles([slotEn, slotTr, slotVid])', c);
+  assert.match(vm.runInContext('$("english-name").textContent', c), /show\.en\.srt/);
+  assert.match(vm.runInContext('$("turkish-name").textContent', c), /Eşleşti: show\.tr\.srt/);
+  assert.match(vm.runInContext('$("landing-media-name").textContent', c), /Bağlı: show\.mp4/);
+
+  // Açık TR slotundaki X düğmesi eşleşmiş TR altyazıyı kaldırır
+  vm.runInContext('$("clear-turkish").listeners.click();', c);
+  assert.equal(vm.runInContext('state.turkishRaw', c), null);
+  assert.match(vm.runInContext('$("turkish-name").textContent', c), /otomatik çevrilir/);
+
+  // Çalışma menüsündeki TR altyazı ekle düğmesi study-tr-file seçicisini tetikler
+  let trPickerClicked = false;
+  c.document.getElementById('study-tr-file').click = () => { trPickerClicked = true; };
+  vm.runInContext('$("open-tr-picker").listeners.click();', c);
+  assert.equal(trPickerClicked, true);
 });

@@ -184,8 +184,7 @@ function finishRestoreSession(saved, prepared) {
   fileName = typeof saved.fileName === 'string' ? saved.fileName : 'Son altyazı';
   restoreTranslations(saved);
   $('study-filename').textContent = fileName;
-  $('english-name').textContent = `${fileName} · ${state.english.length} satır`;
-  $('english-drop').classList.add('ready');
+  if (typeof syncLandingUploadCards === 'function') syncLandingUploadCards();
   $('start-button').disabled = false;
   $('start-button').textContent = 'Kaldığın yerden devam et →';
   $('upload-message').textContent = `Son çalışman hazır. ${state.current + 1}. satırdan devam edebilirsin.`;
