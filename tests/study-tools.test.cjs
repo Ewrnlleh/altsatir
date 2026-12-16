@@ -2295,7 +2295,7 @@ test('Service Worker çevrimdışı navigate isteğinde index.html yedeğini ve 
     },
     caches: {
       async open() { return { async addAll() {}, async put() {} }; },
-      async keys() { return ['altsatir-shell-v14', 'altsatir-shell-v15', 'other-cache']; },
+      async keys() { return ['altsatir-shell-v15', 'altsatir-shell-v16', 'other-cache']; },
       async delete(key) { deletedCaches.push(key); return true; },
       async match(req) {
         const key = typeof req === 'string' ? req : req.url;
@@ -2311,7 +2311,7 @@ test('Service Worker çevrimdışı navigate isteğinde index.html yedeğini ve 
   let waitPromise = null;
   listeners.activate({ waitUntil(p) { waitPromise = p; } });
   await waitPromise;
-  assert.deepEqual(deletedCaches, ['altsatir-shell-v14']);
+  assert.deepEqual(deletedCaches, ['altsatir-shell-v15']);
   assert.match(swSource, /\.\/packs\/travel-hotel\.json/);
   assert.match(swSource, /\.\/packs\/classic-noir\.json/);
 
@@ -3228,12 +3228,55 @@ test('sunucusuz tek bağlantı sahne paylaşımı (#s=) sıkıştırma, 40+ kesi
   assert.equal(vm.runInContext('state.english.length', cHash), 2);
   assert.equal(vm.runInContext('state.youtubeVideoId', cHash), 'dQw4w9WgXcQ');
   assert.equal(replacedUrl, '/');
+
+  // Kısmi Türkçe çevirili kısa bitişik repliklerde komşu satıra TR sızmaz ve satırlar yeniden birleştirilmez
+  const partialEnc = await c.StudyTools.encodeSharedScene({
+    title: 'Kısmi TR',
+    enCues: [
+      { start: 1.0, end: 1.5, text: 'Wait here' },
+      { start: 1.6, end: 2.1, text: 'and listen carefully' }
+    ],
+    trMatches: ['Burada bekle', ''],
+    syntheticTime: false
+  });
+  const partialDec = await c.StudyTools.decodeSharedScene(partialEnc.token);
+  assert.equal(partialDec.trCues, null, 'kısmi TR tüm sahneye trCues olarak atanmamalı');
+  assert.deepEqual(JSON.parse(JSON.stringify(partialDec.translations)), [['Wait here', 'Burada bekle']]);
+
+  // IndexedDB'deki eski oturumla açılış yarışı yaşansa bile #s= paylaşım bağlantısı kazanır
+  const idbStore = new Map([[c.StudyTools.sessionKey, {
+    id: 'old::1',
+    fileName: 'EskiOturum.srt',
+    updatedAt: Date.now() - 5000,
+    current: 0,
+    visited: [0],
+    cues: [{ start: 0, end: 2, text: 'Old session line.' }],
+    rawCues: [{ start: 0, end: 2, text: 'Old session line.' }],
+    bookmarks: [],
+    translations: []
+  }]]);
+  const cRace = withDom(app({}, {
+    indexedDB: makeMockIndexedDb(idbStore),
+    location: { origin: 'https://altsatir.vercel.app', pathname: '/', search: '', hash: `#s=${partialEnc.token}` },
+    history: { replaceState() {} }
+  }));
+  await new Promise(r => setTimeout(r, 40));
+  assert.equal(vm.runInContext('fileName', cRace), 'Kısmi TR');
+  assert.equal(vm.runInContext('state.english.length', cRace), 2, 'paylaşılan satırlar tekrar birleştirilmemeli');
+  assert.equal(vm.runInContext('state.turkishMatches', cRace), null);
+  assert.equal(vm.runInContext('state.translations.get("Wait here")?.text', cRace), 'Burada bekle');
+  assert.equal(vm.runInContext('state.translations.get("and listen carefully")', cRace), undefined, 'çevirisiz satıra komşu TR sızmamalı');
 });
 
 test('genişletilmiş çevrimdışı bağlam kuralları, ek-kök sözlük çözümü ve deyim kapsamı çalışır', () => {
   const c = app();
   assert.ok(vm.runInContext('Object.keys(CONTEXT_RULES).length >= 85', c), 'en az 85 bağlam kuralı olmalı');
-  assert.ok(vm.runInContext('SUBTITLE_IDIOMS.length >= 320', c), 'en az 320 deyim/öbek olmalı');
+  assert.ok(vm.runInContext('SUBTITLE_IDIOMS.length >= 335', c), 'en az 335 tekil deyim/öbek olmalı');
+  assert.equal(
+    vm.runInContext('new Set(SUBTITLE_IDIOMS.map(x => x[0].toLowerCase())).size', c),
+    vm.runInContext('SUBTITLE_IDIOMS.length', c),
+    'SUBTITLE_IDIOMS içinde mükerrer kalıp olmamalı'
+  );
 
   // Yeni çok anlamlı bağlam kuralları
   assert.match(c.StudyTools.contextMeaning('sharp', "Be here at seven o'clock sharp.") || '', /tam|vaktinde/i);
@@ -3251,7 +3294,7 @@ test('genişletilmiş çevrimdışı bağlam kuralları, ek-kök sözlük çöz�
   assert.equal(c.StudyTools.dictionaryLookup('unzz'), null);
 });
 
-test('eklenti Replik Sepeti, Alt+Shift+S komutu ve bağımlılıksız ZIP paketleyici çalışır', () => {
+test('eklenti Replik Sepeti, Alt+Shift+S komutu ve bağımlılıksız ZIP paketleyici çalışır', async () => {
   const core = require(path.join(__dirname, '..', 'extension', 'capture-core.js'));
   const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'extension', 'manifest.json'), 'utf8'));
 
@@ -3295,6 +3338,43 @@ test('eklenti Replik Sepeti, Alt+Shift+S komutu ve bağımlılıksız ZIP paketl
   assert.equal(payload.trCues.length, 1);
   assert.match(payload.title, /Replik Sepeti \(2 cümle\)/);
 
+  // Noktalama işaretsiz küçük harfli iki ayrı video klibi birleştirilmez ve TR komşuya sızmaz
+  const cStudy = app();
+  const unpunctuatedPayload = core.basketToImportPayload([
+    { title: 'Video A', text: "i didn't expect", trText: 'beklemiyordum' },
+    { title: 'Video B', text: 'what are we gonna do', trText: '' }
+  ]);
+  const groupedBasket = cStudy.StudyTools.groupCues(unpunctuatedPayload.enCues, true);
+  assert.equal(groupedBasket.length, 2, 'ayrı videolardan eklenen replikler birleştirilmemeli');
+  const basketTr = cStudy.StudyTools.matchTurkishCues(groupedBasket, unpunctuatedPayload.trCues, 0);
+  assert.deepEqual(Array.from(basketTr), ['beklemiyordum', null], 'TR çevirisi komşu klibe sızmamalı');
+
+  // Bölüm özeti yazdırma kâğıdı dilbilgisi ve hızlı konuşma bölümlerini de içerir
+  const cPrint = withDom(app({}, { window: { addEventListener() {}, print() {} } }));
+  const origCreate = cPrint.document.createElement;
+  cPrint.document.createElement = tag => {
+    const node = origCreate(tag);
+    node.tagName = String(tag || '').toUpperCase();
+    node.children = [];
+    node.append = (...kids) => { node.children.push(...kids); };
+    return node;
+  };
+  const printedTitles = [];
+  const collectText = node => {
+    if (!node) return;
+    if (node.tagName === 'H2' && node.textContent) printedTitles.push(node.textContent);
+    for (const ch of node.children || []) collectText(ch);
+  };
+  cPrint.document.getElementById('print-sheet').replaceChildren = (...nodes) => {
+    printedTitles.length = 0;
+    nodes.forEach(collectText);
+  };
+  cPrint._pText = 'We should have told him earlier.\nDid you tell him we are going to leave?';
+  await vm.runInContext('handlePastedText(_pText, "Yazdır Sahne")', cPrint);
+  vm.runInContext('printEpisodeSummary();', cPrint);
+  assert.ok(printedTitles.includes('Yakalanan Dilbilgisi Yapıları'), 'yazdırma özetinde dilbilgisi bölümü olmalı');
+  assert.ok(printedTitles.includes('Hızlı Konuşma ve Ses Birleşmeleri'), 'yazdırma özetinde hızlı konuşma bölümü olmalı');
+
   // Paketleyici ZIP çıktısı geçerli PK\x03\x04 yapısında olmalı ve manifest.json içermeli
   const { execFileSync } = require('node:child_process');
   const scriptPath = path.join(__dirname, '..', 'scripts', 'pack-extension.mjs');
@@ -3305,4 +3385,104 @@ test('eklenti Replik Sepeti, Alt+Shift+S komutu ve bağımlılıksız ZIP paketl
   assert.equal(zipBuf.readUInt32LE(0), 0x04034b50, 'geçerli ZIP başlığı (PK\\x03\\x04)');
   assert.ok(zipBuf.includes(Buffer.from('manifest.json')), 'ZIP içinde manifest.json olmalı');
   assert.ok(zipBuf.includes(Buffer.from('capture-core.js')), 'ZIP içinde capture-core.js olmalı');
+});
+
+test('günlük tekrar istatistikleri, seri (streak) ve tek tıkla karma tekrar turu çalışır', () => {
+  const c = withDom(app());
+  const day1 = new Date(2026, 11, 15, 10, 0, 0).getTime();
+  const day2 = new Date(2026, 11, 16, 10, 0, 0).getTime();
+  const day5 = new Date(2026, 11, 19, 10, 0, 0).getTime();
+
+  let stats = c.StudyTools.recordDailyReview(c.localStorage, 2, day1);
+  assert.equal(stats.reviewedToday, 2);
+  assert.equal(stats.streak, 1);
+
+  // Ertesi gün seri 2'ye çıkar ve günlük sayaç sıfırlanır
+  stats = c.StudyTools.recordDailyReview(c.localStorage, 1, day2);
+  assert.equal(stats.reviewedToday, 1);
+  assert.equal(stats.streak, 2);
+
+  // 3 gün ara verilince seri sıfırlanır
+  const afterGap = c.StudyTools.readDailyStats(c.localStorage, day5);
+  assert.equal(afterGap.streak, 0);
+  assert.equal(afterGap.reviewedToday, 0);
+
+  // Karma günlük tur: tekrar zamanı gelenleri öne alır ve quiz/cloze/card adımları üretir
+  const now = Date.now();
+  vm.runInContext(`
+    vocabulary = [
+      { term: 'alibi', meaning: 'suçsuzluk kanıtı', sentence: 'We checked your alibi twice.', start: 1, fileName: 'A.srt', reps: 0, interval: 0, ease: 2.5, nextReview: ${now - 1000} },
+      { term: 'evidence', meaning: 'kanıt', sentence: 'The evidence disappeared overnight.', start: 4, fileName: 'A.srt', reps: 0, interval: 0, ease: 2.5, nextReview: ${now - 1000} },
+      { term: 'verdict', meaning: 'hüküm', sentence: 'The jury reached a verdict.', start: 8, fileName: 'A.srt', reps: 2, interval: 3, ease: 2.5, nextReview: ${now + 86400000} }
+    ];
+    updateVocabBadges();
+    startDailyWorkout();
+  `, c);
+
+  assert.equal(vm.runInContext('vocabTab', c), 'daily');
+  assert.equal(vm.runInContext('dailyDeck.length', c), 3);
+  assert.equal(vm.runInContext('dailyDeck[0].mode', c), 'quiz');
+  assert.equal(vm.runInContext('dailyDeck[1].mode', c), 'cloze');
+  assert.equal(vm.runInContext('dailyDeck[2].mode', c), 'card');
+  assert.match(vm.runInContext('$("daily-review-title").textContent', c), /2 kelime tekrar bekliyor/);
+
+  // İlk adım (quiz) doğru yanıtlanınca SRS ve günlük tekrar sayacı güncellenir
+  vm.runInContext('answerDailyQuiz(dailyDeck[0].quizItem.correctIndex);', c);
+  assert.equal(vm.runInContext('dailyCorrect', c), 1);
+  assert.ok(vm.runInContext('vocabulary[0].reps >= 1', c));
+  assert.ok(c.StudyTools.readDailyStats(c.localStorage).reviewedToday >= 1);
+});
+
+test('adım adım ilk kullanım koçu, video otomatik duraklat/sürdür ve İzle & Çalış ön ayarı çalışır', async () => {
+  const c = withDom(app({}, {
+    URL: { createObjectURL: () => 'blob:usability-vid', revokeObjectURL() {} }
+  }));
+
+  let playCalls = 0;
+  let pauseCalls = 0;
+  const media = c.document.getElementById('study-media');
+  media.paused = false;
+  media.play = () => { media.paused = false; playCalls++; return Promise.resolve(); };
+  media.pause = () => { media.paused = true; pauseCalls++; };
+
+  c._uText = 'We checked your alibi carefully.\nKeep moving forward now.';
+  await vm.runInContext('handlePastedText(_uText, "Usability Sahne")', c);
+  vm.runInContext(`
+    state.syntheticTime = false;
+    state.mediaUrl = 'blob:usability-vid';
+    state.mediaName = 'demo.mp4';
+    state.mediaIsAudio = false;
+    startStudy();
+  `, c);
+
+  // Kelimeye dokununca oynayan video otomatik duraklar ve "tap" koç adımı tamamlanır
+  vm.runInContext('selectWord(0, 16, "alibi");', c);
+  assert.equal(pauseCalls, 1, 'kelimeye dokununca video otomatik duraklatılmalı');
+  assert.equal(vm.runInContext('state.pausedForWord', c), true);
+  assert.equal(vm.runInContext('readOnboardingState().tap', c), true);
+
+  // "+ Kaydet" ile "save" adımı tamamlanır
+  vm.runInContext('addVocabulary(state.selectedWord, "suçsuzluk kanıtı", "");', c);
+  assert.equal(vm.runInContext('readOnboardingState().save', c), true);
+
+  // "▶ Sürdür" ile popover kapanır ve video kaldığı yerden devam eder
+  vm.runInContext('$("popover-resume-media").listeners.click();', c);
+  assert.equal(playCalls, 1, 'Sürdür düğmesi videoyu devam ettirmeli');
+  assert.equal(vm.runInContext('state.selectedWord', c), null);
+  assert.equal(vm.runInContext('state.pausedForWord', c), false);
+
+  // Sonraki cümleye geçince "next" adımı tamamlanır; gizle/yeniden aç çalışır
+  vm.runInContext('moveLine(1);', c);
+  assert.equal(vm.runInContext('readOnboardingState().next', c), true);
+  vm.runInContext('$("dismiss-coach").listeners.click();', c);
+  assert.equal(vm.runInContext('readOnboardingState().dismissedCoach', c), true);
+  vm.runInContext('$("reopen-onboarding").listeners.click();', c);
+  assert.equal(vm.runInContext('readOnboardingState().dismissedCoach', c), false);
+
+  // "🎯 İzle & Çalış" tek tıkla büyütme + sonda otomatik duraklatmayı açar/kapatır
+  vm.runInContext('$("media-study-preset").listeners.click();', c);
+  assert.equal(vm.runInContext('state.mediaExpanded', c), true);
+  assert.equal(vm.runInContext('state.mediaAutoPause', c), true);
+  vm.runInContext('$("media-study-preset").listeners.click();', c);
+  assert.equal(vm.runInContext('state.mediaAutoPause', c), false);
 });

@@ -256,15 +256,15 @@
       .slice(0, 200);
     if (!clean.length) return null;
     const enCues = clean.map((item, idx) => ({
-      start: idx * 4,
-      end: idx * 4 + 3.5,
+      start: idx * 10,
+      end: idx * 10 + 3.5,
       text: cleanCueText(item.text)
     }));
     const hasTr = clean.some(item => typeof item.trText === 'string' && item.trText.trim());
     const trCues = hasTr
       ? clean.map((item, idx) => ({
-          start: idx * 4,
-          end: idx * 4 + 3.5,
+          start: idx * 10,
+          end: idx * 10 + 3.5,
           text: cleanCueText(item.trText || '')
         })).filter(c => c.text)
       : null;

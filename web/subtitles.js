@@ -14,7 +14,7 @@ const separablePhrasals = new Set([
   'hold back', 'lay off', 'line up', 'make out', 'pay back', 'pull over', 'put on', 'sign up',
   'think over', 'throw away', 'try on', 'turn around', 'talk through',
   'rule out', 'cover up', 'tip off', 'turn in', 'patch up', 'rat out', 'lock down', 'track down',
-  'brush off', 'cut out', 'fill in', 'hand over', 'talk over', 'wrap up'
+  'brush off', 'cut out', 'fill in', 'hand over', 'narrow down', 'talk over', 'wrap up'
 ]);
 
 const idiomsByFirstWord = new Map();
@@ -291,13 +291,15 @@ function findMatchingSavedScene(name, enCues) {
   return saved && JSON.stringify(saved.rawCues || saved.cues) === rawJson ? saved : null;
 }
 
-function loadStudyDataset({ name, enCues, trCues = null, trName = '', syntheticTime = false, explicitTr = false, embeddedMeta = null, youtubeVideoId = '' }, existingVersion = null) {
+function loadStudyDataset({ name, enCues, trCues = null, trName = '', syntheticTime = false, explicitTr = false, embeddedMeta = null, youtubeVideoId = '', combineOverride = null }, existingVersion = null) {
   const version = existingVersion === null ? ++loadVersion : existingVersion;
   const matchingSaved = findMatchingSavedScene(name, enCues);
-  const combine = matchingSaved ? (matchingSaved.rawCues ? matchingSaved.combined !== false : false) : state.combined;
+  const combine = combineOverride !== null
+    ? Boolean(combineOverride)
+    : (matchingSaved ? (matchingSaved.rawCues ? matchingSaved.combined !== false : false) : state.combined);
   const finish = prepared => {
     if (version !== loadVersion) return;
-    finishStudyDataset({ name, enCues, trCues, trName, syntheticTime, explicitTr, embeddedMeta, youtubeVideoId }, matchingSaved, prepared);
+    finishStudyDataset({ name, enCues, trCues, trName, syntheticTime, explicitTr, embeddedMeta, youtubeVideoId, combineOverride }, matchingSaved, prepared);
   };
   if (enCues.length > 400 && typeof requestAnimationFrame === 'function') {
     showLoading('Sahne hazırlanıyor…');
@@ -311,7 +313,7 @@ function loadStudyDataset({ name, enCues, trCues = null, trName = '', syntheticT
   finish(null);
 }
 
-function finishStudyDataset({ name, enCues, trCues, trName, syntheticTime, explicitTr = false, embeddedMeta = null, youtubeVideoId = '' }, saved, prepared) {
+function finishStudyDataset({ name, enCues, trCues, trName, syntheticTime, explicitTr = false, embeddedMeta = null, youtubeVideoId = '', combineOverride = null }, saved, prepared) {
   const incomingId = StudyTools.sceneId(name, enCues);
   if (state.english?.length) {
     const outgoingId = StudyTools.sceneId(fileName, state.rawCues || state.english);
@@ -375,6 +377,7 @@ function finishStudyDataset({ name, enCues, trCues, trName, syntheticTime, expli
   } else if (prepared) {
     applyPreparedCues(prepared);
   } else {
+    if (combineOverride !== null) state.combined = Boolean(combineOverride);
     rebuildEnglishCues(state.combined);
   }
   syncStudyOptions();
@@ -402,10 +405,12 @@ function syncLandingUploadCards() {
     $('turkish-name').textContent = `✓ Hazır: ${pendingTurkishName} · ${pendingTurkishRaw.length} satır`;
     $('turkish-drop').classList.add('ready');
     $('clear-turkish').classList.remove('hidden');
+    if ($('landing-tr-details')) $('landing-tr-details').open = true;
   } else if (state.turkishRaw?.length) {
     $('turkish-name').textContent = `✓ Eşleşti: ${state.turkishFileName || 'Türkçe altyazı'} · ${state.turkishRaw.length} satır`;
     $('turkish-drop').classList.add('ready');
     $('clear-turkish').classList.remove('hidden');
+    if ($('landing-tr-details')) $('landing-tr-details').open = true;
   } else {
     $('turkish-name').textContent = 'Yoksa boş bırak, cümleler otomatik çevrilir';
     $('turkish-drop').classList.remove('ready');
@@ -416,10 +421,12 @@ function syncLandingUploadCards() {
     $('landing-media-name').textContent = `✓ Bağlı: ${state.mediaName}`;
     $('media-drop').classList.add('ready');
     $('clear-landing-media').classList.remove('hidden');
+    if ($('landing-media-details')) $('landing-media-details').open = true;
   } else if (state.youtubeVideoId) {
     $('landing-media-name').textContent = `✓ YouTube bağlı (${state.youtubeVideoId})`;
     $('media-drop').classList.add('ready');
     $('clear-landing-media').classList.remove('hidden');
+    if ($('landing-media-details')) $('landing-media-details').open = true;
   } else {
     $('landing-media-name').textContent = 'Replikleri oyuncu sesinden dinlemek için';
     $('media-drop').classList.remove('ready');

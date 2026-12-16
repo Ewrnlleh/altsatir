@@ -121,6 +121,8 @@ globalThis.StudyTools = {
   vocabularyKey: 'altsatir-vocabulary-v1',
   settingsKey: 'altsatir-reading-v1',
   knownWordsKey: 'altsatir-known-words-v1',
+  dailyStatsKey: 'altsatir-daily-stats-v1',
+  onboardKey: 'altsatir-onboard-v1',
   maxKnownWords: 5000,
   limits: { fileBytes: 2 * 1024 * 1024, backupBytes: 25 * 1024 * 1024, cues: 6000, cueText: 1000, totalText: 500000, maxTime: 7 * 24 * 3600 },
   decodeEntities(text) {
@@ -1984,6 +1986,7 @@ globalThis.StudyTools = {
       if (!parsed || parsed.v !== 1 || !Array.isArray(parsed.c) || parsed.c.length < 1 || parsed.c.length > 60) return null;
       const enCues = [];
       const trCues = [];
+      const translations = [];
       let hasAnyTr = false;
       for (const row of parsed.c) {
         if (!Array.isArray(row) || row.length < 3) return null;
@@ -1994,18 +1997,100 @@ globalThis.StudyTools = {
         enCues.push({ start, end, text });
         if (typeof row[3] === 'string' && row[3].trim()) {
           hasAnyTr = true;
-          trCues.push({ start, end, text: row[3].replace(/\s+/g, ' ').trim().slice(0, 500) });
+          const trText = row[3].replace(/\s+/g, ' ').trim().slice(0, 500);
+          trCues.push({ start, end, text: trText });
+          translations.push([text, trText]);
         }
       }
       if (!this.validCues(enCues)) return null;
-      const validTr = hasAnyTr && this.validCues(trCues) ? trCues : null;
+      const hasAllTr = hasAnyTr && trCues.length === enCues.length;
+      const validTr = hasAllTr && this.validCues(trCues) ? trCues : null;
+      const partialTranslations = validTr ? [] : translations;
       const title = typeof parsed.t === 'string' && parsed.t.trim() ? parsed.t.replace(/\s+/g, ' ').trim().slice(0, 160) : 'Paylaşılan Sahne';
       const syntheticTime = Boolean(parsed.s);
       const youtubeVideoId = syntheticTime ? '' : this.sanitizeYouTubeId(parsed.y);
-      return { title, enCues, trCues: validTr, syntheticTime, youtubeVideoId };
+      return { title, enCues, trCues: validTr, translations: partialTranslations, syntheticTime, youtubeVideoId };
     } catch {
       return null;
     }
+  },
+  localDayKey(now = Date.now()) {
+    const d = new Date(Number.isFinite(now) ? now : Date.now());
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  },
+  readDailyStats(storage, now = Date.now()) {
+    const today = this.localDayKey(now);
+    const yesterday = this.localDayKey(now - 86400000);
+    const base = { date: today, reviewedToday: 0, goal: 10, streak: 0, lastActiveDate: '' };
+    if (!storage || typeof storage.getItem !== 'function') return base;
+    try {
+      const raw = storage.getItem(this.dailyStatsKey);
+      if (!raw) return base;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return base;
+      const goal = Number.isInteger(parsed.goal) && parsed.goal >= 3 && parsed.goal <= 100 ? parsed.goal : 10;
+      const lastActiveDate = typeof parsed.lastActiveDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.lastActiveDate)
+        ? parsed.lastActiveDate
+        : '';
+      const rawStreak = Number.isInteger(parsed.streak) && parsed.streak >= 0 && parsed.streak <= 10000 ? parsed.streak : 0;
+      const streak = (lastActiveDate === today || lastActiveDate === yesterday) ? rawStreak : 0;
+      const rawReviewed = Number.isInteger(parsed.reviewedToday) && parsed.reviewedToday >= 0 && parsed.reviewedToday <= 10000
+        ? parsed.reviewedToday
+        : 0;
+      const reviewedToday = parsed.date === today ? rawReviewed : 0;
+      return { date: today, reviewedToday, goal, streak, lastActiveDate };
+    } catch {
+      return base;
+    }
+  },
+  recordDailyReview(storage, count = 1, now = Date.now()) {
+    const today = this.localDayKey(now);
+    const yesterday = this.localDayKey(now - 86400000);
+    const stats = this.readDailyStats(storage, now);
+    const delta = Math.max(1, Math.min(50, Math.floor(Number(count) || 1)));
+    stats.reviewedToday = Math.min(10000, stats.reviewedToday + delta);
+    if (stats.lastActiveDate !== today) {
+      stats.streak = stats.lastActiveDate === yesterday ? stats.streak + 1 : 1;
+      stats.lastActiveDate = today;
+    }
+    stats.date = today;
+    try {
+      storage?.setItem?.(this.dailyStatsKey, JSON.stringify(stats));
+    } catch { /* Ignore storage quota errors */ }
+    return stats;
+  },
+  buildDailyWorkout(entries, randomFn = Math.random, maxItems = 10) {
+    if (!Array.isArray(entries) || !entries.length) return [];
+    const cap = Math.max(1, Math.min(30, Math.floor(Number(maxItems) || 10)));
+    const valid = entries.filter(e => e && typeof e.term === 'string' && e.term.trim() && typeof e.meaning === 'string' && e.meaning.trim());
+    if (!valid.length) return [];
+    const ordered = [
+      ...valid.filter(e => this.isDue(e)),
+      ...valid.filter(e => !this.isDue(e)).sort((a, b) => (a.reps || 0) - (b.reps || 0))
+    ].slice(0, cap);
+
+    const quizDeck = this.buildQuizDeck(ordered, valid, randomFn);
+    const quizByKey = new Map();
+    for (const q of quizDeck) {
+      quizByKey.set(`${q.entry.term.toLowerCase()}::${q.entry.sentence || ''}`, q);
+    }
+
+    return ordered.map((entry, idx) => {
+      const key = `${entry.term.toLowerCase()}::${entry.sentence || ''}`;
+      const quizItem = quizByKey.get(key) || null;
+      const cloze = entry.sentence ? this.buildClozeSentence(entry.term, entry.sentence) : null;
+      const canCloze = Boolean(cloze && entry.term.trim().split(/\s+/).length <= 3);
+      const canQuiz = Boolean(quizItem && Array.isArray(quizItem.options) && quizItem.options.length >= 2);
+      let mode = 'card';
+      if (idx % 3 === 1 && canCloze) mode = 'cloze';
+      else if (idx % 3 === 2) mode = 'card';
+      else if (canQuiz) mode = 'quiz';
+      else if (canCloze) mode = 'cloze';
+      return { entry, mode, quizItem, cloze };
+    });
   },
   exportVocabularyTsv(entries) {
     if (!Array.isArray(entries) || !entries.length) return '';

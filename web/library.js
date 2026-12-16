@@ -266,6 +266,7 @@ function addVocabulary(selected, meaning, category = '') {
   persistVocabulary();
   renderVocabulary();
   renderWordSelection();
+  if (typeof markOnboardingStep === 'function') markOnboardingStep('save');
 }
 
 function updateVocabBadges() {
@@ -276,6 +277,7 @@ function updateVocabBadges() {
   $('study-vocab-count').textContent = total;
   $('due-count').textContent = dueCount;
   $('topbar-due-dot').classList.toggle('hidden', dueCount === 0);
+  if (typeof updateDailyReviewUi === 'function') updateDailyReviewUi();
 }
 
 function getScopedVocabulary() {
@@ -490,6 +492,7 @@ function rateCurrentFlashcard(rating) {
   if (idx >= 0) vocabulary[idx] = updated;
   flashcardDeck[flashcardIndex] = updated;
   persistVocabulary();
+  recordDailyReviewProgress(1);
   updateVocabBadges();
   flashcardIndex++;
   flashcardFlipped = false;
@@ -655,6 +658,7 @@ function renderClozeView() {
           vocabulary[idx] = updated;
           currentItem.entry = updated;
           persistVocabulary();
+          recordDailyReviewProgress(1);
           updateVocabBadges();
         }
       }
@@ -918,6 +922,7 @@ function answerCurrentQuiz(optionIndex) {
     vocabulary[idx] = updated;
     q.entry = updated;
     persistVocabulary();
+    recordDailyReviewProgress(1);
     updateVocabBadges();
   }
   renderQuizView();
@@ -1094,6 +1099,7 @@ function evaluateScramble(revealOnly = false) {
       vocabulary[idx] = updated;
       item.entry = updated;
       persistVocabulary();
+      recordDailyReviewProgress(1);
       updateVocabBadges();
     }
   }
@@ -1406,6 +1412,32 @@ function printEpisodeSummary() {
     for (const exp of episodeAnalysis.expressions.slice(0, 40)) {
       const li = el('li', 'print-row');
       li.append(el('strong', '', `${exp.phrase} (${exp.count}×)`), makeText(` — ${exp.meaning}`));
+      list.append(li);
+    }
+    sec.append(list);
+    nodes.push(sec);
+  }
+
+  if (episodeAnalysis.grammarPatterns?.length) {
+    const sec = el('section', 'print-section');
+    sec.append(el('h2', '', 'Yakalanan Dilbilgisi Yapıları'));
+    const list = el('ul', 'print-list');
+    for (const g of episodeAnalysis.grammarPatterns.slice(0, 30)) {
+      const li = el('li', 'print-row');
+      li.append(el('strong', '', `${g.phrase} [${g.title}] (${g.count}×)`), makeText(` — ${g.meaning}`));
+      list.append(li);
+    }
+    sec.append(list);
+    nodes.push(sec);
+  }
+
+  if (episodeAnalysis.connectedSpeech?.length) {
+    const sec = el('section', 'print-section');
+    sec.append(el('h2', '', 'Hızlı Konuşma ve Ses Birleşmeleri'));
+    const list = el('ul', 'print-list');
+    for (const cs of episodeAnalysis.connectedSpeech.slice(0, 30)) {
+      const li = el('li', 'print-row');
+      li.append(el('strong', '', `${cs.phrase} [${cs.title}] (${cs.count}×)`), makeText(` — ${cs.meaning}`));
       list.append(li);
     }
     sec.append(list);
@@ -1752,6 +1784,7 @@ function openVocabularyDrawer(tab = vocabTab) {
   $('drawer-backdrop').classList.remove('hidden');
   $('vocabulary-panel').classList.remove('hidden');
   switchVocabTab(tab);
+  if (typeof markOnboardingStep === 'function') markOnboardingStep('next');
   $('close-vocab-drawer').focus?.();
 }
 
@@ -1806,6 +1839,7 @@ function switchVocabTab(tab) {
   $('dictation-view').classList.toggle('hidden', tab !== 'dictation');
   $('quiz-view')?.classList.toggle('hidden', tab !== 'quiz');
   $('scramble-view')?.classList.toggle('hidden', tab !== 'scramble');
+  $('daily-workout-view')?.classList.toggle('hidden', tab !== 'daily');
 
   if (tab === 'list') renderVocabulary();
   if (tab === 'cards') buildFlashcardDeck();
@@ -1813,6 +1847,380 @@ function switchVocabTab(tab) {
   if (tab === 'dictation') buildDictationDeck();
   if (tab === 'quiz') buildQuizDeckView();
   if (tab === 'scramble') buildScrambleDeckView();
+  if (tab === 'daily') buildDailyWorkoutView();
+}
+
+let dailyDeck = [];
+let dailyIndex = 0;
+let dailyCorrect = 0;
+let dailyStepDone = false;
+let dailyCardFlipped = false;
+let dailySelectedOption = -1;
+
+function readOnboardingState() {
+  const fallback = { dismissedLanding: false, dismissedCoach: false, tap: false, save: false, next: false };
+  try {
+    const raw = localStorage.getItem(StudyTools.onboardKey || 'altsatir-onboard-v1');
+    if (!raw) return fallback;
+    const p = JSON.parse(raw);
+    if (!p || typeof p !== 'object') return fallback;
+    return {
+      dismissedLanding: Boolean(p.dismissedLanding),
+      dismissedCoach: Boolean(p.dismissedCoach),
+      tap: Boolean(p.tap),
+      save: Boolean(p.save),
+      next: Boolean(p.next)
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+function writeOnboardingState(next) {
+  try {
+    localStorage.setItem(StudyTools.onboardKey || 'altsatir-onboard-v1', JSON.stringify(next));
+  } catch { /* Ignore storage errors */ }
+}
+
+function syncOnboardingUi() {
+  const ob = readOnboardingState();
+  const tapDone = ob.tap;
+  const saveDone = ob.save || vocabulary.length > 0;
+  const nextDone = ob.next;
+  const allDone = tapDone && saveDone && nextDone;
+
+  const strip = $('onboarding-strip');
+  if (strip) strip.classList.toggle('hidden', ob.dismissedLanding);
+
+  const coach = $('study-coach');
+  if (coach) {
+    const atEnd = $('scene-complete') && !$('scene-complete').classList.contains('hidden');
+    coach.classList.toggle('hidden', ob.dismissedCoach || Boolean(atEnd));
+    const stepMap = {
+      tap: [tapDone, '1. Kelimeye dokun'],
+      save: [saveDone, '2. + Kaydet'],
+      next: [nextDone, '3. İlerle / Tekrar']
+    };
+    const stepsEl = $('coach-steps');
+    if (stepsEl && typeof stepsEl.querySelectorAll === 'function') {
+      stepsEl.querySelectorAll('[data-coach-step]').forEach(node => {
+        const key = node.dataset?.coachStep;
+        if (!key || !stepMap[key]) return;
+        const [done, label] = stepMap[key];
+        node.classList.toggle('is-done', done);
+        node.textContent = done ? `✓ ${label}` : label;
+      });
+    }
+    const hintSpan = $('study-hint')?.querySelector?.('span');
+    if (hintSpan) {
+      hintSpan.textContent = allDone
+        ? 'Harika! Temel akışı tamamladın; istediğin zaman × ile gizleyebilirsin.'
+        : 'Bir kelimeye dokun, kaydet ve tekrar et.';
+    }
+  }
+}
+
+function markOnboardingStep(step) {
+  if (!['tap', 'save', 'next'].includes(step)) return;
+  const ob = readOnboardingState();
+  if (ob[step]) {
+    syncOnboardingUi();
+    return;
+  }
+  ob[step] = true;
+  writeOnboardingState(ob);
+  syncOnboardingUi();
+}
+
+function dismissLandingOnboarding() {
+  const ob = readOnboardingState();
+  ob.dismissedLanding = true;
+  writeOnboardingState(ob);
+  syncOnboardingUi();
+}
+
+function dismissStudyCoach() {
+  const ob = readOnboardingState();
+  ob.dismissedCoach = true;
+  writeOnboardingState(ob);
+  syncOnboardingUi();
+}
+
+function reopenOnboarding() {
+  const ob = readOnboardingState();
+  ob.dismissedLanding = false;
+  ob.dismissedCoach = false;
+  writeOnboardingState(ob);
+  syncOnboardingUi();
+  if ($('study-menu')) $('study-menu').open = false;
+}
+
+function recordDailyReviewProgress(count = 1) {
+  if (typeof StudyTools.recordDailyReview === 'function') {
+    StudyTools.recordDailyReview(localStorage, count);
+  }
+  updateDailyReviewUi();
+}
+
+function updateDailyReviewUi() {
+  const stats = typeof StudyTools.readDailyStats === 'function'
+    ? StudyTools.readDailyStats(localStorage)
+    : { reviewedToday: 0, goal: 10, streak: 0 };
+  const total = vocabulary.length;
+  const dueCount = vocabulary.filter(e => StudyTools.isDue(e)).length;
+  const pct = Math.min(100, Math.round((stats.reviewedToday / Math.max(1, stats.goal)) * 100));
+  const streakLabel = stats.streak > 0 ? ` · 🔥 ${stats.streak} gün seri` : '';
+  const metaText = `Bugün ${stats.reviewedToday} / ${stats.goal} tekrar${streakLabel}`;
+  const titleText = dueCount > 0
+    ? `Bugün ${dueCount} kelime tekrar bekliyor`
+    : (stats.reviewedToday >= stats.goal
+      ? 'Bugünkü tekrar hedefin tamam! 🎉'
+      : `${total} kayıtlı kelimen pekiştirmeye hazır`);
+
+  const card = $('daily-review-card');
+  if (card) {
+    card.classList.toggle('hidden', total === 0);
+    if ($('daily-review-title')) $('daily-review-title').textContent = titleText;
+    if ($('daily-review-meta')) $('daily-review-meta').textContent = metaText;
+    if ($('daily-review-bar')) $('daily-review-bar').style.width = `${pct}%`;
+  }
+
+  const banner = $('drawer-daily-banner');
+  if (banner) {
+    banner.classList.toggle('hidden', total === 0);
+    if ($('drawer-daily-title')) $('drawer-daily-title').textContent = dueCount > 0 ? `⚡ Günlük Karma Tekrar (${dueCount} bekliyor)` : '⚡ Günlük Karma Tekrar';
+    if ($('drawer-daily-meta')) $('drawer-daily-meta').textContent = metaText;
+  }
+}
+
+function startDailyWorkout() {
+  openVocabularyDrawer('daily');
+}
+
+function buildDailyWorkoutView() {
+  const pool = getScopedVocabulary().length ? getScopedVocabulary() : vocabulary;
+  dailyDeck = typeof StudyTools.buildDailyWorkout === 'function'
+    ? StudyTools.buildDailyWorkout(pool, Math.random, 10)
+    : [];
+  dailyIndex = 0;
+  dailyCorrect = 0;
+  dailyStepDone = false;
+  dailyCardFlipped = false;
+  dailySelectedOption = -1;
+  renderDailyWorkoutView();
+}
+
+function applyDailySrs(item, rating) {
+  const idx = vocabulary.indexOf(item.entry);
+  if (idx >= 0) {
+    const updated = StudyTools.reviewVocabularyItem(item.entry, rating);
+    vocabulary[idx] = updated;
+    item.entry = updated;
+    persistVocabulary();
+  }
+  recordDailyReviewProgress(1);
+  updateVocabBadges();
+}
+
+function advanceDailyStep() {
+  dailyIndex++;
+  dailyStepDone = false;
+  dailyCardFlipped = false;
+  dailySelectedOption = -1;
+  renderDailyWorkoutView();
+}
+
+function answerDailyQuiz(optionIndex) {
+  if (dailyStepDone || dailyIndex >= dailyDeck.length) return;
+  const item = dailyDeck[dailyIndex];
+  const q = item.quizItem;
+  if (!q || optionIndex < 0 || optionIndex >= q.options.length) return;
+  dailyStepDone = true;
+  dailySelectedOption = optionIndex;
+  const ok = optionIndex === q.correctIndex;
+  if (ok) dailyCorrect++;
+  applyDailySrs(item, ok ? 'good' : 'again');
+  renderDailyWorkoutView();
+}
+
+function rateDailyCard(rating) {
+  if (dailyIndex >= dailyDeck.length) return;
+  const item = dailyDeck[dailyIndex];
+  if (rating !== 'again') dailyCorrect++;
+  applyDailySrs(item, rating);
+  advanceDailyStep();
+}
+
+function renderDailyWorkoutView() {
+  const container = $('daily-workout-view');
+  if (!container) return;
+
+  const backBar = el('div', 'practice-scope-bar');
+  const backBtn = el('button', 'text-link', '← Kelime listesine dön');
+  backBtn.type = 'button';
+  backBtn.addEventListener('click', () => switchVocabTab('list'));
+  const stats = typeof StudyTools.readDailyStats === 'function' ? StudyTools.readDailyStats(localStorage) : { reviewedToday: 0, goal: 10, streak: 0 };
+  backBar.append(backBtn, el('span', '', `Bugün ${stats.reviewedToday}/${stats.goal}${stats.streak ? ` · 🔥 ${stats.streak} gün` : ''}`));
+
+  if (!dailyDeck.length) {
+    const empty = el('div', 'practice-empty');
+    empty.append(character('empty'), el('p', 'vocabulary-empty', 'Günlük karma tekrar için önce bir sahneden kelime kaydet.'));
+    container.replaceChildren(backBar, empty);
+    return;
+  }
+
+  if (dailyIndex >= dailyDeck.length) {
+    const done = el('div', 'flashcard');
+    done.append(
+      character('happy'),
+      el('h3', 'flashcard-term', 'Günlük tur tamamlandı! 🎉'),
+      el('p', 'flashcard-context', `${dailyDeck.length} adımda ${dailyCorrect} başarılı tekrar · Bugün toplam ${stats.reviewedToday}/${stats.goal}${stats.streak ? ` · 🔥 ${stats.streak} gün seri` : ''}.`)
+    );
+    const controls = el('div', 'vocab-entry-controls');
+    const againBtn = el('button', 'primary-button', 'Yeni tur başlat');
+    againBtn.type = 'button';
+    againBtn.addEventListener('click', buildDailyWorkoutView);
+    const listBtn = el('button', '', 'Listeye dön');
+    listBtn.type = 'button';
+    listBtn.addEventListener('click', () => switchVocabTab('list'));
+    controls.append(againBtn, listBtn);
+    done.append(controls);
+    container.replaceChildren(backBar, done);
+    return;
+  }
+
+  const item = dailyDeck[dailyIndex];
+  const modeLabel = item.mode === 'quiz' ? '4 Şıklı Test' : (item.mode === 'cloze' ? 'Boşluk Doldurma' : 'Tekrar Kartı');
+  const progress = el('div', 'practice-progress');
+  progress.append(
+    el('span', '', `Adım ${dailyIndex + 1} / ${dailyDeck.length}`),
+    el('span', '', `Karma Tur · ${modeLabel}`)
+  );
+
+  if (item.mode === 'quiz' && item.quizItem) {
+    const q = item.quizItem;
+    const card = el('div', 'quiz-card');
+    card.append(el('p', 'flashcard-term', item.entry.term));
+    const audioRow = el('div', 'vocab-entry-controls');
+    const listenBtn = el('button', '', '▶ Kelime');
+    listenBtn.type = 'button';
+    listenBtn.addEventListener('click', () => speakText(item.entry.term, listenBtn));
+    const sentenceBtn = el('button', '', '▶ Cümle');
+    sentenceBtn.type = 'button';
+    sentenceBtn.addEventListener('click', () => speakText(item.entry.sentence, sentenceBtn));
+    audioRow.append(listenBtn, sentenceBtn);
+    card.append(audioRow, buildHighlightedSentence('p', 'flashcard-context', item.entry.sentence, item.entry.term));
+
+    const optionsGrid = el('div', 'quiz-options');
+    q.options.forEach((optText, optIdx) => {
+      let cls = 'quiz-option';
+      if (dailyStepDone) {
+        if (optIdx === q.correctIndex) cls += ' is-correct';
+        else if (optIdx === dailySelectedOption) cls += ' is-wrong';
+      }
+      const btn = el('button', cls);
+      btn.type = 'button';
+      btn.disabled = dailyStepDone;
+      btn.append(el('span', 'quiz-key', String(optIdx + 1)), makeText(optText));
+      btn.addEventListener('click', () => answerDailyQuiz(optIdx));
+      optionsGrid.append(btn);
+    });
+    card.append(optionsGrid);
+
+    if (dailyStepDone) {
+      const ok = dailySelectedOption === q.correctIndex;
+      const fb = el('p', `cloze-feedback ${ok ? 'is-ok' : 'is-miss'}`, ok ? '✓ Doğru!' : `Doğru anlam: ${q.options[q.correctIndex]}`);
+      const nextBtn = el('button', 'primary-button', dailyIndex + 1 < dailyDeck.length ? 'Sonraki adım →' : 'Turu bitir →');
+      nextBtn.type = 'button';
+      nextBtn.addEventListener('click', advanceDailyStep);
+      card.append(fb, nextBtn);
+    }
+    container.replaceChildren(backBar, progress, card);
+    return;
+  }
+
+  if (item.mode === 'cloze' && item.cloze) {
+    const card = el('div', 'cloze-card');
+    card.append(
+      el('p', 'flashcard-context', item.cloze.masked),
+      el('p', 'vocabulary-meaning', `İpucu: ${item.entry.meaning}`)
+    );
+    const form = el('form', 'cloze-input-row');
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.placeholder = 'Eksik kelimeyi yaz...';
+    input.autocomplete = 'off';
+    input.setAttribute('aria-label', 'Eksik kelime');
+    const checkBtn = el('button', 'primary-button', 'Kontrol et');
+    checkBtn.type = 'submit';
+    form.append(input, checkBtn);
+
+    const feedback = el('p', 'cloze-feedback hidden');
+    const controls = el('div', 'vocab-entry-controls');
+    const revealBtn = el('button', '', 'Cevabı göster');
+    revealBtn.type = 'button';
+    const skipBtn = el('button', '', 'Geç →');
+    skipBtn.type = 'button';
+    skipBtn.addEventListener('click', advanceDailyStep);
+    controls.append(revealBtn, skipBtn);
+
+    let graded = false;
+    const norm = s => s.trim().toLowerCase().replace(/[’‘`]/g, "'").replace(/\s+/g, ' ');
+    const evaluate = revealOnly => {
+      dailyStepDone = true;
+      checkBtn.textContent = dailyIndex + 1 < dailyDeck.length ? 'Sonraki →' : 'Bitir →';
+      feedback.classList.remove('hidden', 'is-ok', 'is-miss');
+      const ok = !revealOnly && norm(input.value) === norm(item.cloze.answer);
+      feedback.textContent = ok ? `✓ Doğru! "${item.cloze.answer}"` : `Doğru cevap: "${item.cloze.answer}"`;
+      feedback.classList.add(ok ? 'is-ok' : 'is-miss');
+      if (!graded) {
+        graded = true;
+        if (ok) dailyCorrect++;
+        applyDailySrs(item, ok ? 'good' : 'again');
+      }
+    };
+    form.addEventListener('submit', e => {
+      e.preventDefault();
+      if (dailyStepDone) advanceDailyStep();
+      else evaluate(false);
+    });
+    revealBtn.addEventListener('click', () => evaluate(true));
+
+    card.append(form, feedback, controls);
+    container.replaceChildren(backBar, progress, card);
+    return;
+  }
+
+  // Fallback / Card step
+  const card = el('div', 'flashcard');
+  card.append(el('p', 'flashcard-term', item.entry.term));
+  const audioRow = el('div', 'vocab-entry-controls');
+  const listenBtn = el('button', '', '▶ Kelime');
+  listenBtn.type = 'button';
+  listenBtn.addEventListener('click', () => speakText(item.entry.term, listenBtn));
+  const sentenceBtn = el('button', '', '▶ Cümle');
+  sentenceBtn.type = 'button';
+  sentenceBtn.addEventListener('click', () => speakText(item.entry.sentence, sentenceBtn));
+  audioRow.append(listenBtn, sentenceBtn);
+  card.append(audioRow, buildHighlightedSentence('p', 'flashcard-context', item.entry.sentence, item.entry.term));
+
+  if (!dailyCardFlipped) {
+    const flip = el('button', 'primary-button', 'Anlamını göster');
+    flip.type = 'button';
+    flip.addEventListener('click', () => { dailyCardFlipped = true; renderDailyWorkoutView(); });
+    card.append(flip);
+  } else {
+    card.append(el('div', 'flashcard-answer', item.entry.meaning));
+    const ratings = el('div', 'srs-buttons');
+    for (const [label, r, cls] of [['Tekrar sor (5 dk)', 'again', 'again'], ['İyi', 'good', 'good'], ['Kolay', 'easy', 'easy']]) {
+      const btn = el('button', `srs-btn ${cls}`, label);
+      btn.type = 'button';
+      btn.addEventListener('click', () => rateDailyCard(r));
+      ratings.append(btn);
+    }
+    card.append(ratings);
+  }
+  container.replaceChildren(backBar, progress, card);
 }
 
 function applyReadingSettings() {

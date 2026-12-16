@@ -316,7 +316,10 @@ async function run() {
         hasFileHandlers: Array.isArray(manifest.file_handlers) && manifest.file_handlers.length > 0,
         hasShareTarget: Boolean(manifest.share_target && manifest.share_target.method === 'POST'),
         ldDesc: ld.description || '',
-        packCards
+        packCards,
+        hasOnboardingStrip: Boolean(document.getElementById('onboarding-strip') && !document.getElementById('onboarding-strip').classList.contains('hidden')),
+        quickLevelPills: document.querySelectorAll('.quick-level-pills .level-pill').length,
+        trSlotCollapsed: !document.getElementById('landing-tr-details')?.open
       };
     })()`);
     assert.equal(landingState.swReg, true);
@@ -325,6 +328,9 @@ async function run() {
     assert.equal(landingState.hasShareTarget, true);
     assert.match(landingState.ldDesc, /8\.850\+/);
     assert.equal(landingState.packCards, 5, 'Örnek sekmesinde 5 uzun sahne paketi kartı görünmeli');
+    assert.equal(landingState.hasOnboardingStrip, true, 'ilk açılışta 3 adımlı rehber şeridi görünmeli');
+    assert.equal(landingState.quickLevelPills, 3, '3 hızlı seviye başlangıç hapı olmalı');
+    assert.equal(landingState.trSlotCollapsed, true, 'isteğe bağlı TR slotu başlangıçta kapalı olmalı');
 
     // 3) Start sample scene, test offline dictionary popover + save, insights drawer, and all 6 vocab tabs + Dizme solve
     const studyResult = await cdp.eval(`(async () => {
@@ -403,29 +409,39 @@ async function run() {
       mobile: true
     });
     await new Promise(r => setTimeout(r, 80));
-    const mobileCheck = await cdp.eval(`(() => {
-      const drawerEl = document.getElementById('vocabulary-panel');
-      const drawerOverflow = drawerEl.scrollWidth > drawerEl.clientWidth + 1;
-      const tabsGridCols = getComputedStyle(drawerEl.querySelector('.drawer-tabs')).gridTemplateColumns.split(' ').length;
-      document.getElementById('close-vocab-drawer').click();
-      const studyOverflow = document.documentElement.scrollWidth > document.documentElement.clientWidth + 1;
-      return { drawerOverflow, tabsGridCols, studyOverflow };
-    })()`);
-    assert.equal(mobileCheck.drawerOverflow, false, '360px mobilde 6 sekmeli çekmece taşmamalı');
-    assert.equal(mobileCheck.tabsGridCols, 3, '360px mobilde 6 sekme 3x2 ızgarada dizilmeli');
-    assert.equal(mobileCheck.studyOverflow, false, '360px mobilde çalışma ekranı taşmamalı');
+      const mobileOverflow = await cdp.eval(`(() => {
+        const drawerEl = document.getElementById('vocabulary-panel');
+        const drawerOverflow = drawerEl.scrollWidth > drawerEl.clientWidth + 1;
+        const tabsGridCols = getComputedStyle(drawerEl.querySelector('.drawer-tabs')).gridTemplateColumns.split(' ').length;
+        document.getElementById('close-vocab-drawer').click();
+        const word = document.querySelector('#transcript .transcript-entry.is-current .subtitle-word');
+        word?.click();
+        const popStyle = getComputedStyle(document.getElementById('word-popover'));
+        const bottomSheetDocked = popStyle.position === 'fixed' && parseFloat(popStyle.bottom) >= 50;
+        document.getElementById('popover-close')?.click();
+        const studyOverflow = document.documentElement.scrollWidth > document.documentElement.clientWidth + 1;
+        return { drawerOverflow, tabsGridCols, studyOverflow, bottomSheetDocked };
+      })()`);
+      assert.equal(mobileOverflow.drawerOverflow, false, '360px mobilde 6 sekmeli çekmece taşmamalı');
+      assert.equal(mobileOverflow.tabsGridCols, 3, '360px mobilde 6 sekme 3x2 ızgarada dizilmeli');
+      assert.equal(mobileOverflow.bottomSheetDocked, true, '360px mobilde kelime kartı alt çekmece olarak yerleşmeli');
+      assert.equal(mobileOverflow.studyOverflow, false, '360px mobilde çalışma ekranı taşmamalı');
 
-    // 5) Reload persistence check (localStorage + IndexedDB)
-    await cdp.waitForLoad(() => cdp.send('Page.reload', { ignoreCache: false }));
-    await new Promise(r => setTimeout(r, 150));
-    const reloadCheck = await cdp.eval(`(() => ({
-      vocabCount: Number(document.getElementById('topbar-vocab-count')?.textContent || '0'),
-      resumeVisible: !document.getElementById('resume-card').classList.contains('hidden'),
-      domCspEvents: globalThis.__cspEvents || []
-    }))()`);
-    assert.ok(reloadCheck.vocabCount >= 1, 'yenileme sonrası kayıtlı kelime korunmalı');
-    assert.equal(reloadCheck.resumeVisible, true, 'yenileme sonrası kaldığın çalışma kartı görünmeli');
-    assert.deepEqual(reloadCheck.domCspEvents, []);
+      // 5) Reload persistence check (localStorage + IndexedDB + Daily Review card)
+      await cdp.waitForLoad(() => cdp.send('Page.reload', { ignoreCache: false }));
+      await new Promise(r => setTimeout(r, 150));
+      const reloadCheck = await cdp.eval(`(() => ({
+        vocabCount: Number(document.getElementById('topbar-vocab-count')?.textContent || '0'),
+        resumeVisible: !document.getElementById('resume-card').classList.contains('hidden'),
+        dailyCardVisible: !document.getElementById('daily-review-card').classList.contains('hidden'),
+        menuSections: document.querySelectorAll('#study-menu .menu-section').length,
+        domCspEvents: globalThis.__cspEvents || []
+      }))()`);
+      assert.ok(reloadCheck.vocabCount >= 1, 'yenileme sonrası kayıtlı kelime korunmalı');
+      assert.equal(reloadCheck.resumeVisible, true, 'yenileme sonrası kaldığın çalışma kartı görünmeli');
+      assert.equal(reloadCheck.dailyCardVisible, true, 'kayıtlı kelime varken günlük tekrar kartı görünmeli');
+      assert.equal(reloadCheck.menuSections, 3, 'Araçlar menüsü 3 kategoride gruplanmalı');
+      assert.deepEqual(reloadCheck.domCspEvents, []);
 
     assert.deepEqual(cspViolations, [], `CSP ihlali olmamalı: ${cspViolations.join('; ')}`);
     assert.deepEqual(runtimeErrors, [], `Çalışma zamanı hatası olmamalı: ${runtimeErrors.join('; ')}`);

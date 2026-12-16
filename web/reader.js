@@ -44,13 +44,21 @@ function updateProgress() {
   $('next-button').classList.toggle('hidden', atEnd);
   $('finish-practice').classList.toggle('hidden', !atEnd);
   $('scene-complete').classList.toggle('hidden', !atEnd);
-  $('study-hint').classList.toggle('hidden', state.visited.size > 1 || atEnd);
+  if ($('study-coach')) {
+    if (atEnd) $('study-coach').classList.add('hidden');
+    else if (typeof syncOnboardingUi === 'function') syncOnboardingUi();
+  } else {
+    $('study-hint').classList.toggle('hidden', state.visited.size > 1 || atEnd);
+  }
 }
 
 function moveLine(direction) {
   const visible = visibleIndices();
   const index = direction > 0 ? visible.find(i => i > state.current) : visible.filter(i => i < state.current).at(-1);
-  if (index !== undefined) selectLine(index, true, true);
+  if (index !== undefined) {
+    selectLine(index, true, true);
+    if (direction > 0 && typeof markOnboardingStep === 'function') markOnboardingStep('next');
+  }
 }
 
 function syncStudyOptions() {
@@ -391,6 +399,8 @@ function updateWordSelection() {
   const popover = $('word-popover');
   const selected = state.selectedWord;
   if (!selected || !state.english?.[selected.index]) {
+    state.pausedForWord = false;
+    $('popover-resume-media')?.classList.add('hidden');
     popover.classList.add('hidden');
     return;
   }
@@ -491,9 +501,51 @@ function updateWordSelection() {
   const lastIdx = words.findIndex(w => w.index === selected.endOffset);
   $('popover-expand-left').disabled = firstIdx <= 0;
   $('popover-expand-right').disabled = lastIdx < 0 || lastIdx >= words.length - 1;
+  $('popover-resume-media')?.classList.toggle('hidden', !(state.pausedForWord && hasActiveMedia()));
 
   popover.classList.remove('hidden');
   positionWordMeaning();
+}
+
+function pauseMediaForWordLookup() {
+  if (!hasActiveMedia()) return;
+  if (isYouTubeMediaActive()) {
+    if (state.ytPlaying) {
+      state.ytPlaying = false;
+      stopYouTubeTickTimer();
+      sendYouTubeCommand('pauseVideo', []);
+      state.pausedForWord = true;
+      syncMediaStage();
+    }
+    return;
+  }
+  const media = $('study-media');
+  if (media && media.paused === false) {
+    media.pause?.();
+    state.pausedForWord = true;
+    syncMediaStage();
+  }
+}
+
+function resumeMediaAfterWordLookup() {
+  const shouldResume = state.pausedForWord && hasActiveMedia();
+  state.pausedForWord = false;
+  state.selectedWord = null;
+  state.phraseMode = false;
+  renderWordSelection();
+  if (!shouldResume) return;
+  if (isYouTubeMediaActive()) {
+    state.ytPlaying = true;
+    ytLastSyncAt = Date.now();
+    sendYouTubeCommand('playVideo', []);
+    startYouTubeTickTimer();
+    syncMediaStage();
+    return;
+  }
+  const media = $('study-media');
+  const p = media?.play?.();
+  if (p?.catch) p.catch(() => {});
+  syncMediaStage();
 }
 
 function positionWordMeaning() {
@@ -502,6 +554,7 @@ function positionWordMeaning() {
   if (!selected || popover.classList.contains('hidden')) return;
 
   const useMediaAnchor = Boolean(selected.fromMediaOverlay || isStageFullscreen() || state.mediaPseudoFullscreen);
+  popover.classList.toggle('is-media-overlay', useMediaAnchor);
   let word = null;
   let clipBounds = null;
   if (useMediaAnchor && selected.index === state.current) {
@@ -539,6 +592,7 @@ function positionWordMeaning() {
 
 function selectIdiom(index, offset, idiom, fromMediaOverlay = false) {
   selectLine(index, false);
+  pauseMediaForWordLookup();
   clearTimeout(wordTranslationTimer);
   state.selectedWord = {
     index,
@@ -550,6 +604,7 @@ function selectIdiom(index, offset, idiom, fromMediaOverlay = false) {
     idiom,
     ...(fromMediaOverlay ? { fromMediaOverlay: true } : {})
   };
+  if (typeof markOnboardingStep === 'function') markOnboardingStep('tap');
   renderWordSelection();
 }
 
@@ -562,6 +617,7 @@ function findExactIdiom(index, startOffset, endOffset) {
 
 function selectWord(index, offset, text, translationDelay = 0, extend = false, fromMediaOverlay = false) {
   selectLine(index, false);
+  pauseMediaForWordLookup();
   clearTimeout(wordTranslationTimer);
   const anchorOffset = extend && state.selectedWord?.index === index ? state.selectedWord.anchorOffset : offset;
   const startOffset = Math.min(anchorOffset, offset);
@@ -578,6 +634,7 @@ function selectWord(index, offset, text, translationDelay = 0, extend = false, f
     ...(overlayFlag ? { fromMediaOverlay: true } : {})
   };
   state.selectedWord = selected;
+  if (typeof markOnboardingStep === 'function') markOnboardingStep('tap');
 
   const normalized = normalizeWord(selectedText);
   const hasOffline = Boolean(matchedIdiom || spokenForms[normalized] || StudyTools.contextMeaning(selectedText, cueText) || StudyTools.dictionaryLookup(selectedText));
@@ -805,9 +862,7 @@ function renderTranscript() {
     bookmark.setAttribute('aria-pressed', String(Boolean(isBookmarked(cue))));
     bookmark.addEventListener('click', event => { event.stopPropagation(); toggleBookmark(index); });
 
-    const actionMenu = el('details', 'line-tools');
-    actionMenu.append(el('summary', '', 'Satır işlemleri'), listen, slowListen, bookmark, phrase);
-    actions.append(actionMenu);
+    actions.append(listen, slowListen, bookmark, phrase);
 
     const translationWrap = el('div', 'inline-translation-wrap hidden');
     const answer = el('p', 'inline-translation');
@@ -1363,6 +1418,7 @@ function syncMediaStage() {
   $('media-autopause-toggle').setAttribute('aria-pressed', String(state.mediaAutoPause));
   $('media-follow-toggle').setAttribute('aria-pressed', String(state.mediaFollow));
   $('media-recall-toggle')?.setAttribute('aria-pressed', String(state.recallMode));
+  $('media-study-preset')?.setAttribute('aria-pressed', String(Boolean(state.mediaAutoPause && (state.mediaIsAudio || state.mediaExpanded))));
 
   const canEnlarge = !state.mediaIsAudio;
   $('media-expand-toggle')?.classList.toggle('hidden', !canEnlarge || inFullscreen);
@@ -1459,6 +1515,21 @@ function toggleCueMediaPlayback() {
 function toggleMediaLoop() {
   state.mediaLoop = !state.mediaLoop;
   syncMediaStage();
+}
+
+function toggleMediaStudyPreset() {
+  if (!hasActiveMedia()) return;
+  const active = state.mediaAutoPause && (state.mediaIsAudio || state.mediaExpanded);
+  if (!active) {
+    state.mediaAutoPause = true;
+    state.mediaFollow = true;
+    if (!state.mediaIsAudio) state.mediaExpanded = true;
+  } else {
+    state.mediaAutoPause = false;
+    if (!state.mediaIsAudio) state.mediaExpanded = false;
+  }
+  syncMediaStage();
+  positionWordMeaning();
 }
 
 function handleMediaSeeked() {

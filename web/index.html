@@ -124,6 +124,11 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
           <p>Altyazıları keşfet, kelimeleri kaydet ve kendi hızında tekrar et.</p>
           <button class="primary-button intro-action" id="quick-sample" type="button">Örnek sahneyi dene <span aria-hidden="true">→</span></button>
           <span class="intro-action-note">Dosya gerekmez · Türkçe altyazı dahil</span>
+          <div class="quick-level-pills" aria-label="Seviyeye göre hızlı başlangıç">
+            <button class="level-pill" type="button" data-quick-pack="travel-hotel">A2 · Otel &amp; Yolculuk</button>
+            <button class="level-pill" type="button" data-quick-pack="job-interview">B1 · İş Görüşmesi</button>
+            <button class="level-pill" type="button" data-quick-sample="detective">B2 · Gece Sorgusu</button>
+          </div>
         </div>
         <div class="hero-visual" aria-hidden="true">
           <svg class="hero-character" viewBox="0 0 96 76"><use href="#satir-happy"/></svg>
@@ -132,6 +137,18 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
       </section>
 
       <div class="resume-stack">
+      <section class="daily-review-card hidden" id="daily-review-card" aria-label="Günlük kelime tekrarı">
+        <div class="daily-review-copy">
+          <span class="step-label">GÜNLÜK TEKRAR</span>
+          <h2 id="daily-review-title">Günlük tekrarın hazır</h2>
+          <p id="daily-review-meta"></p>
+          <div class="resume-progress-track" aria-hidden="true"><div id="daily-review-bar"></div></div>
+        </div>
+        <div class="daily-review-actions">
+          <button class="primary-button" id="start-daily-review" type="button">⚡ Günlük Tekrarı Başlat →</button>
+        </div>
+      </section>
+
       <section class="resume-card hidden" id="resume-card" aria-label="Son çalışman">
         <div class="resume-copy">
           <span class="step-label">KALDIĞIN ÇALIŞMA</span>
@@ -153,6 +170,18 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
         <div class="shelf-list" id="shelf-list"></div>
       </section>
       </div>
+
+      <section class="onboarding-strip" id="onboarding-strip" aria-label="3 adımda kullanım rehberi">
+        <div class="onboarding-head">
+          <strong>3 Adımda Nasıl Çalışılır?</strong>
+          <button class="text-link" id="dismiss-onboarding" type="button" aria-label="Rehberi gizle">Gizle ×</button>
+        </div>
+        <ol class="onboarding-steps">
+          <li><strong>1 · Sahne Seç</strong><span>Hazır sahneye dokun, .srt/.mkv yükle veya YouTube metni yapıştır.</span></li>
+          <li><strong>2 · Kelimeye Dokun</strong><span>Çevrimdışı anlamı anında gör, dinle ve + Kaydet ile listene ekle.</span></li>
+          <li><strong>3 · Tek Tıkla Tekrar</strong><span>Günlük karma turda test, boşluk ve kartlarla kalıcı öğren.</span></li>
+        </ol>
+      </section>
 
       <section class="workspace" aria-label="Altyazı çalışma alanı">
         <div class="workspace-intro"><h2>Kendi sahnenle başla</h2></div>
@@ -189,7 +218,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
             <div class="optional-divider"><span>Ayrı klasörlerdeyse isteğe bağlı ekle</span></div>
 
             <div class="optional-grid">
-              <details class="optional-upload is-slot" id="landing-tr-details" open>
+              <details class="optional-upload is-slot" id="landing-tr-details">
                 <summary><span>2 · Türkçe altyazı</span> <span class="slot-tag">İsteğe bağlı</span></summary>
                 <div class="upload-card-wrap">
                   <label class="upload-card upload-card-secondary" id="turkish-drop" for="turkish-file">
@@ -205,7 +234,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
                 </div>
               </details>
 
-              <details class="optional-upload is-slot" id="landing-media-details" open>
+              <details class="optional-upload is-slot" id="landing-media-details">
                 <summary><span>3 · Bölüm videosu / sesi</span> <span class="slot-tag">İsteğe bağlı</span></summary>
                 <div class="upload-card-wrap">
                   <label class="upload-card upload-card-secondary" id="media-drop" for="landing-media-file">
@@ -320,31 +349,46 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
             </div>
           </div>
           <div class="study-top-actions">
+            <button class="tool-chip" id="open-insights" type="button" title="İzlemeden önce B2–C1 kelimeleri ve deyimleri gör">Hazırlan <span class="badge" id="insights-count">0</span></button>
             <button class="tool-chip study-theme-btn" id="study-theme-toggle" type="button" aria-label="Temayı değiştir" title="Temayı değiştir (Açık / Sepya / Koyu)">☀ Açık</button>
             <details class="study-menu" id="study-menu">
             <summary>Araçlar</summary>
             <div class="study-header-actions">
-              <button class="tool-chip" id="open-insights" type="button">Hazırlan <span class="badge" id="insights-count">0</span></button>
-              <button class="tool-chip" id="open-vocab" type="button">
-                <span>Kelime listem</span>
-                <span class="badge" id="study-vocab-count">0</span>
-              </button>
-              <button class="tool-chip" id="open-practice" type="button">Kartlarla tekrar</button>
-              <button class="tool-chip" id="open-dictation" type="button">🎧 Dikte</button>
-              <button class="tool-chip" id="open-scramble" type="button">🧩 Cümle diz</button>
-              <button class="tool-chip" id="open-shadow-recorder" type="button">🎙 Telaffuz</button>
-              <button class="tool-chip" id="open-media-picker" type="button">🎬 Medya bağla</button>
-              <button class="tool-chip" id="open-tr-picker" type="button">🇹🇷 TR altyazı ekle</button>
-              <input id="study-media-file" class="visually-hidden" type="file" accept="video/*,audio/*,.mkv,.mp4,.webm,.mp3,.m4a,.wav,.ogg" />
-              <button class="tool-chip" id="toggle-line-list" type="button" aria-pressed="false">Cümle listesi</button>
-              <button class="tool-chip" id="toggle-study-tools" type="button" aria-expanded="false" aria-controls="study-controls">Ara ve filtrele</button>
-              <button class="tool-chip" id="prev-button" type="button">← Önceki cümle</button>
-              <button class="tool-chip" id="current-bookmark" type="button">Cümleyi işaretle</button>
-              <button class="tool-chip" id="current-phrase" type="button">İfade seç</button>
-              <button class="tool-chip" id="current-slow" type="button">0,7× Yavaş dinle</button>
-              <button class="tool-chip" id="toggle-settings" type="button" aria-expanded="false" aria-controls="settings-panel">⚙ Ayarlar</button>
-              <button class="tool-chip" id="share-scene-btn" type="button" title="Bu sahneyi tek bağlantıyla paylaş (sunucusuz)">🔗 Sahneyi paylaş</button>
-              <button class="tool-chip" id="open-shortcuts" type="button" aria-label="Klavye kısayolları" title="Klavye kısayolları (?)">? Kısayollar</button>
+              <div class="menu-section">
+                <span class="menu-section-label">Alıştırma &amp; Tekrar</span>
+                <div class="menu-section-grid">
+                  <button class="tool-chip" id="open-vocab" type="button"><span>Kelime listem</span> <span class="badge" id="study-vocab-count">0</span></button>
+                  <button class="tool-chip" id="open-practice" type="button">Kartlarla tekrar</button>
+                  <button class="tool-chip" id="open-dictation" type="button">🎧 Dikte</button>
+                  <button class="tool-chip" id="open-scramble" type="button">🧩 Cümle diz</button>
+                  <button class="tool-chip" id="open-shadow-recorder" type="button">🎙 Telaffuz</button>
+                </div>
+              </div>
+              <div class="menu-section">
+                <span class="menu-section-label">Dosya &amp; Paylaşım</span>
+                <div class="menu-section-grid">
+                  <button class="tool-chip" id="open-media-picker" type="button">🎬 Medya bağla</button>
+                  <button class="tool-chip" id="open-tr-picker" type="button">🇹🇷 TR altyazı ekle</button>
+                  <button class="tool-chip" id="share-scene-btn" type="button" title="Bu sahneyi tek bağlantıyla paylaş (sunucusuz)">🔗 Sahneyi paylaş</button>
+                </div>
+                <input id="study-media-file" class="visually-hidden" type="file" accept="video/*,audio/*,.mkv,.mp4,.webm,.mp3,.m4a,.wav,.ogg" />
+              </div>
+              <div class="menu-section">
+                <span class="menu-section-label">Görünüm &amp; Yardım</span>
+                <div class="menu-section-grid">
+                  <button class="tool-chip" id="toggle-study-tools" type="button" aria-expanded="false" aria-controls="study-controls">Ara ve filtrele</button>
+                  <button class="tool-chip" id="toggle-settings" type="button" aria-expanded="false" aria-controls="settings-panel">⚙ Ayarlar</button>
+                  <button class="tool-chip" id="open-shortcuts" type="button" aria-label="Klavye kısayolları" title="Klavye kısayolları (?)">? Kısayollar</button>
+                  <button class="tool-chip" id="reopen-onboarding" type="button">🧭 Rehberi göster</button>
+                </div>
+              </div>
+              <div class="hidden" aria-hidden="true">
+                <button class="tool-chip" id="toggle-line-list" type="button" aria-pressed="false">Cümle listesi</button>
+                <button class="tool-chip" id="prev-button" type="button">← Önceki cümle</button>
+                <button class="tool-chip" id="current-bookmark" type="button">Cümleyi işaretle</button>
+                <button class="tool-chip" id="current-phrase" type="button">İfade seç</button>
+                <button class="tool-chip" id="current-slow" type="button">0,7× Yavaş dinle</button>
+              </div>
             </div>
             </details>
           </div>
@@ -364,7 +408,17 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
           <button class="mode-chip" id="quick-shadow" type="button" aria-pressed="false" title="Kendi sesini kaydet ve orijinal replikle karşılaştır">🎙 Telaffuz</button>
           <button class="mode-chip" id="quick-media" type="button">🎬 Medya</button>
         </div>
-        <p class="study-hint" id="study-hint"><svg class="character" viewBox="0 0 96 76" aria-hidden="true"><use href="#satir-thinking"></use></svg><span>Bir kelimeye dokun, kaydet ve tekrar et.</span></p>
+        <div class="study-coach" id="study-coach" aria-label="Hızlı başlangıç adımları">
+          <div class="study-coach-top">
+            <p class="study-hint" id="study-hint"><svg class="character" viewBox="0 0 96 76" aria-hidden="true"><use href="#satir-thinking"></use></svg><span>Bir kelimeye dokun, kaydet ve tekrar et.</span></p>
+            <button class="coach-dismiss" id="dismiss-coach" type="button" aria-label="İpucunu gizle">×</button>
+          </div>
+          <div class="coach-steps" id="coach-steps">
+            <span class="coach-step" data-coach-step="tap">1. Kelimeye dokun</span>
+            <span class="coach-step" data-coach-step="save">2. + Kaydet</span>
+            <span class="coach-step" data-coach-step="next">3. İlerle / Tekrar</span>
+          </div>
+        </div>
 
         <details class="study-controls hidden" id="study-controls">
           <summary>Arama ve filtreleme</summary>
@@ -523,19 +577,25 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
             <button class="tool-chip media-nav-only hidden" id="media-prev-cue" type="button" title="Önceki cümle (↑ / K)">← Önceki</button>
             <button class="tool-chip" id="media-play-toggle" type="button" title="Aktif repliği oynat / duraklat (P)">▶ Repliği oynat</button>
             <button class="tool-chip media-nav-only hidden" id="media-next-cue" type="button" title="Sonraki cümle (↓ / J)">Sonraki →</button>
+            <button class="mode-chip" id="media-study-preset" type="button" aria-pressed="false" title="Videoyu büyüt ve her replik sonunda otomatik duraklat">🎯 İzle &amp; Çalış</button>
             <button class="mode-chip" id="media-loop-toggle" type="button" aria-pressed="false" title="Aktif repliği A-B döngüsüne al (L)">↻ Döngü</button>
             <button class="mode-chip" id="media-autopause-toggle" type="button" aria-pressed="false" title="Replik bitince otomatik duraklat (Shadowing)">⏸ Sonda dur</button>
-            <button class="mode-chip" id="media-follow-toggle" type="button" aria-pressed="true" title="Medya akarken altyazıyı otomatik ilerlet">⇄ Takip</button>
             <button class="mode-chip media-nav-only hidden" id="media-recall-toggle" type="button" aria-pressed="false" title="Çeviriyi gizle, önce kendin tahmin et (T)">Kendini dene</button>
             <button class="mode-chip" id="media-expand-toggle" type="button" aria-pressed="false" title="Videoyu sayfa içinde büyüt / küçült">⤢ Büyüt</button>
             <button class="mode-chip" id="media-fullscreen-toggle" type="button" aria-pressed="false" title="Altyazılı tam ekran (F)">⛶ Tam ekran</button>
-            <span class="media-sync-group" id="media-sync-group" role="group" aria-label="Medya altyazı senkronu">
-              <button class="sync-step" id="media-offset-minus" type="button" title="Medya zamanını 0,5 sn geri al">-0.5</button>
-              <output id="media-offset-value" class="media-offset-value" title="Medya-altyazı zaman farkı">0.0 sn</output>
-              <button class="sync-step" id="media-offset-plus" type="button" title="Medya zamanını 0,5 sn ileri al">+0.5</button>
-            </span>
-            <span class="media-filename" id="media-filename"></span>
-            <button class="text-link" id="media-remove" type="button">Kaldır</button>
+            <details class="media-more" id="media-more">
+              <summary class="mode-chip">⚙ Senkron &amp; Dosya</summary>
+              <div class="media-more-body">
+                <button class="mode-chip" id="media-follow-toggle" type="button" aria-pressed="true" title="Medya akarken altyazıyı otomatik ilerlet">⇄ Takip</button>
+                <span class="media-sync-group" id="media-sync-group" role="group" aria-label="Medya altyazı senkronu">
+                  <button class="sync-step" id="media-offset-minus" type="button" title="Medya zamanını 0,5 sn geri al">-0.5</button>
+                  <output id="media-offset-value" class="media-offset-value" title="Medya-altyazı zaman farkı">0.0 sn</output>
+                  <button class="sync-step" id="media-offset-plus" type="button" title="Medya zamanını 0,5 sn ileri al">+0.5</button>
+                </span>
+                <span class="media-filename" id="media-filename"></span>
+                <button class="text-link" id="media-remove" type="button">Kaldır</button>
+              </div>
+            </details>
           </div>
           <div class="embedded-tracks-bar hidden" id="embedded-tracks-bar" aria-label="Gömülü altyazı kanalları">
             <label><span>EN Kanal</span><select id="embedded-en-select"></select></label>
@@ -554,6 +614,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
             <button class="dock-prev-button" id="dock-prev" type="button" aria-label="Önceki cümle" title="Önceki cümle (↑ / K)">←</button>
             <div class="dock-speech-controls">
               <button class="dock-audio-button" id="dock-speak" type="button" title="Seçili cümleyi dinle (Boşluk)">▶ Dinle</button>
+              <button class="dock-slow-button" id="dock-slow" type="button" title="0,7× yavaş dinle (R)">0,7×</button>
               <button class="dock-stop-button" id="stop-speech" type="button" disabled title="Sesi durdur (Esc)">■ Durdur</button>
               <span id="speech-status" role="status" class="visually-hidden"></span>
             </div>
@@ -590,6 +651,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
         <button class="popover-mini" id="popover-expand-right" type="button" title="Sonraki kelimeyi de dahil et">Genişlet →</button>
       </div>
       <div class="popover-primary-group">
+        <button class="save-word hidden" id="popover-resume-media" type="button" title="Videoyu kaldığı yerden sürdür">▶ Sürdür</button>
         <button class="save-word" id="popover-listen" type="button">▶ Dinle</button>
         <button class="save-word primary" id="popover-save" type="button">+ Kaydet</button>
       </div>
@@ -619,6 +681,13 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
 
     <div class="drawer-body">
       <section id="vocab-list-view" role="tabpanel" aria-labelledby="vocab-tab-list">
+        <div class="drawer-daily-banner hidden" id="drawer-daily-banner">
+          <div class="drawer-daily-copy">
+            <strong id="drawer-daily-title">Günlük Karma Tekrar</strong>
+            <span id="drawer-daily-meta"></span>
+          </div>
+          <button class="primary-button" id="drawer-start-daily" type="button">⚡ Başlat</button>
+        </div>
         <div class="vocab-toolbar">
           <label class="search-field">
             <span class="visually-hidden">Listemde ara</span>
@@ -660,6 +729,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
       <section id="dictation-view" class="practice-view hidden" role="tabpanel" aria-labelledby="vocab-tab-dictation"></section>
       <section id="quiz-view" class="practice-view hidden" role="tabpanel" aria-labelledby="vocab-tab-quiz"></section>
       <section id="scramble-view" class="practice-view hidden" role="tabpanel" aria-labelledby="vocab-tab-scramble"></section>
+      <section id="daily-workout-view" class="practice-view hidden" aria-label="Günlük karma kelime tekrarı"></section>
     </div>
   </aside>
 

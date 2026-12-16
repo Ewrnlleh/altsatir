@@ -200,6 +200,10 @@ $('current-slow').addEventListener('click', () => {
   $('study-menu').open = false;
 });
 $('dock-speak').addEventListener('click', speak);
+$('dock-slow')?.addEventListener('click', () => {
+  const cue = state.english?.[state.current];
+  if (cue) speakText(cue.text, $('dock-slow'), 0.7);
+});
 $('stop-speech').addEventListener('click', stopSpeech);
 $('speech-rate').addEventListener('change', () => { stopSpeech(); saveReadingSettings(); });
 $('speech-voice').addEventListener('change', () => { stopSpeech(); saveReadingSettings(); });
@@ -270,6 +274,7 @@ $('media-prev-cue')?.addEventListener('click', () => moveLine(-1));
 $('media-next-cue')?.addEventListener('click', () => moveLine(1));
 $('media-play-toggle').addEventListener('click', toggleCueMediaPlayback);
 $('media-loop-toggle').addEventListener('click', toggleMediaLoop);
+$('media-study-preset')?.addEventListener('click', toggleMediaStudyPreset);
 $('media-autopause-toggle').addEventListener('click', () => {
   state.mediaAutoPause = !state.mediaAutoPause;
   syncMediaStage();
@@ -337,6 +342,7 @@ $('popover-close').addEventListener('click', () => {
   state.phraseMode = false;
   renderWordSelection();
 });
+$('popover-resume-media')?.addEventListener('click', resumeMediaAfterWordLookup);
 $('popover-listen').addEventListener('click', () => {
   if (state.selectedWord) speakText(state.selectedWord.text, $('popover-listen'));
 });
@@ -361,6 +367,17 @@ $('print-insights')?.addEventListener('click', printEpisodeSummary);
 $('print-vocab')?.addEventListener('click', printVocabularySheet);
 $('open-shortcuts').addEventListener('click', openShortcutsModal);
 $('share-scene-btn')?.addEventListener('click', shareActiveSceneLink);
+$('dismiss-onboarding')?.addEventListener('click', dismissLandingOnboarding);
+$('dismiss-coach')?.addEventListener('click', dismissStudyCoach);
+$('reopen-onboarding')?.addEventListener('click', reopenOnboarding);
+$('start-daily-review')?.addEventListener('click', startDailyWorkout);
+$('drawer-start-daily')?.addEventListener('click', startDailyWorkout);
+document.querySelectorAll?.('[data-quick-pack]').forEach(btn => {
+  btn.addEventListener('click', () => loadScenePack(btn.dataset.quickPack, true));
+});
+document.querySelectorAll?.('[data-quick-sample]').forEach(btn => {
+  btn.addEventListener('click', () => loadSampleSubtitle(true, btn.dataset.quickSample));
+});
 $('close-vocab-drawer').addEventListener('click', closeDrawers);
 $('close-insights-drawer').addEventListener('click', closeDrawers);
 $('close-shortcuts-modal').addEventListener('click', closeDrawers);
@@ -630,6 +647,34 @@ document.addEventListener('keydown', event => {
         return;
       }
     }
+    if (!inEditable && !hasModifier && activeOverlay === 'vocabulary-panel' && vocabTab === 'daily' && dailyIndex < dailyDeck.length) {
+      const curDaily = dailyDeck[dailyIndex];
+      if (curDaily?.mode === 'quiz') {
+        if (!dailyStepDone && ['1', '2', '3', '4'].includes(event.key)) {
+          event.preventDefault();
+          answerDailyQuiz(Number(event.key) - 1);
+          return;
+        }
+        if (dailyStepDone && (event.key === 'Enter' || event.code === 'Space') && activeTag !== 'BUTTON') {
+          event.preventDefault();
+          advanceDailyStep();
+          return;
+        }
+      } else if (curDaily?.mode === 'card') {
+        if (!dailyCardFlipped && (event.code === 'Space' || event.key === 'Enter') && activeTag !== 'BUTTON') {
+          event.preventDefault();
+          dailyCardFlipped = true;
+          renderDailyWorkoutView();
+          return;
+        }
+        if (dailyCardFlipped && ['1', '2', '3'].includes(event.key)) {
+          event.preventDefault();
+          const ratings = { 1: 'again', 2: 'good', 3: 'easy' };
+          rateDailyCard(ratings[event.key]);
+          return;
+        }
+      }
+    }
     if (!inEditable && !hasModifier && activeOverlay === 'vocabulary-panel' && vocabTab === 'quiz' && quizIndex < quizDeck.length) {
       if (!quizAnswered && ['1', '2', '3', '4'].includes(event.key)) {
         event.preventDefault();
@@ -835,6 +880,8 @@ try {
 renderVocabulary();
 renderSampleScenes();
 if (typeof renderScenePacks === 'function') renderScenePacks();
+if (typeof syncOnboardingUi === 'function') syncOnboardingUi();
+if (typeof updateDailyReviewUi === 'function') updateDailyReviewUi();
 applyReadingSettings();
 restoreTranslationCache();
 restoreShelf();
@@ -979,20 +1026,32 @@ async function consumeSharedSceneHash() {
   if (typeof location === 'undefined' || typeof location.hash !== 'string') return;
   if (!location.hash.startsWith('#s=')) return;
   const token = location.hash.slice(3).trim();
-  if (!token || typeof StudyTools.decodeSharedScene !== 'function') return;
+  if (!token || token.length > 16384 || !/^[A-Za-z0-9_-]+$/.test(token) || typeof StudyTools.decodeSharedScene !== 'function') return;
+  const loading = ++loadVersion;
   const decoded = await StudyTools.decodeSharedScene(token);
   try { globalThis.history?.replaceState?.(null, '', `${location.pathname || '/'}${location.search || ''}`); } catch { /* Ignore */ }
-  if (!decoded) return;
+  if (!decoded || loading !== loadVersion) return;
   if (state.mediaUrl || state.youtubeVideoId) detachMediaFile({ silent: true, skipSave: true });
-  loadStudyDataset({
+  await loadStudyDataset({
     name: decoded.title,
     enCues: decoded.enCues,
     trCues: decoded.trCues,
     trName: decoded.trCues ? `${decoded.title} (TR)` : '',
     syntheticTime: decoded.syntheticTime,
     explicitTr: true,
-    youtubeVideoId: decoded.youtubeVideoId || ''
-  });
+    youtubeVideoId: decoded.youtubeVideoId || '',
+    combineOverride: false
+  }, loading);
+  if (loading === loadVersion && Array.isArray(decoded.translations) && decoded.translations.length) {
+    for (const [enText, trText] of decoded.translations) {
+      if (!enText || !trText) continue;
+      const entry = { text: trText, source: 'online' };
+      state.translations.set(enText, entry);
+      cacheTranslation(enText, entry);
+    }
+    if (state.expandedIndex !== null) renderInlineTranslation(state.expandedIndex);
+    scheduleSave();
+  }
 }
 initPwaLaunchAndShareHandlers();
 

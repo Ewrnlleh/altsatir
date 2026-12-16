@@ -63,6 +63,7 @@ const state = {
   errors: new Map(),
   mediaUrl: '',
   mediaName: '',
+  pausedForWord: false,
   mediaIsAudio: false,
   mediaLoop: false,
   mediaAutoPause: false,
