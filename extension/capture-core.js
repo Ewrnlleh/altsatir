@@ -221,6 +221,62 @@
     return DEFAULT_ORIGIN;
   }
 
+  function appendToClipBasket(existingList, capture) {
+    const list = Array.isArray(existingList) ? existingList.slice(-199) : [];
+    if (!capture) return list;
+    const around = Array.isArray(capture.enCues) && capture.enCues.length
+      ? sliceAroundTime(capture.enCues, capture.currentTime, 0)
+      : [];
+    const activeCue = around[0] || null;
+    const text = cleanCueText(activeCue?.text || capture.activeText || '');
+    if (!text) return list;
+    const norm = s => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    if (list.some(item => norm(item?.text) === norm(text))) return list;
+
+    let trText = '';
+    if (activeCue && Array.isArray(capture.trCues) && capture.trCues.length) {
+      const mid = (activeCue.start + activeCue.end) / 2;
+      const trHit = sliceAroundTime(capture.trCues, mid, 0)[0];
+      if (trHit && Math.abs(((trHit.start + trHit.end) / 2) - mid) <= 4) {
+        trText = cleanCueText(trHit.text);
+      }
+    }
+    list.push({
+      title: String(capture.title || 'Video').trim().slice(0, 140),
+      text,
+      trText,
+      addedAt: Date.now()
+    });
+    return list.slice(-200);
+  }
+
+  function basketToImportPayload(items) {
+    const clean = (Array.isArray(items) ? items : [])
+      .filter(item => item && typeof item.text === 'string' && item.text.trim())
+      .slice(0, 200);
+    if (!clean.length) return null;
+    const enCues = clean.map((item, idx) => ({
+      start: idx * 4,
+      end: idx * 4 + 3.5,
+      text: cleanCueText(item.text)
+    }));
+    const hasTr = clean.some(item => typeof item.trText === 'string' && item.trText.trim());
+    const trCues = hasTr
+      ? clean.map((item, idx) => ({
+          start: idx * 4,
+          end: idx * 4 + 3.5,
+          text: cleanCueText(item.trText || '')
+        })).filter(c => c.text)
+      : null;
+    return {
+      title: `Replik Sepeti (${enCues.length} cümle)`,
+      enCues,
+      trCues: trCues?.length ? trCues : null,
+      syntheticTime: true,
+      youtubeVideoId: ''
+    };
+  }
+
   const api = {
     DEFAULT_ORIGIN,
     decodeHtmlEntities,
@@ -233,7 +289,9 @@
     formatSrtTime,
     cuesToSrt,
     extractYouTubeVideoId,
-    sanitizeTargetOrigin
+    sanitizeTargetOrigin,
+    appendToClipBasket,
+    basketToImportPayload
   };
 
   globalThis.AltSatirCaptureCore = api;

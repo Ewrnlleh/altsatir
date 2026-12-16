@@ -271,6 +271,8 @@ input:not([type="checkbox"]):not([type="range"]):not([type="file"]), textarea, s
 textarea { min-height: 150px; resize: vertical; line-height: 1.5; }
 input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .sample-box { display: grid; gap: 18px; padding: 18px; border-radius: 12px; background: var(--surface-soft); }
+.pack-box { margin-top: 14px; border: 1.5px solid var(--line-strong); background: var(--surface); }
+.pack-card:hover { border-color: var(--comic-line); box-shadow: 3px 3px 0 var(--comic-shadow-ink); }
 .sample-info h3 { margin: 6px 0; font-size: 20px; }
 .sample-info p { margin: 0 0 12px; color: var(--muted); line-height: 1.5; }
 .sample-checkbox, .combine-option { display: inline-flex !important; align-items: center; gap: 8px; min-height: 44px; font-size: 13px; }
@@ -818,6 +820,10 @@ kbd { display: inline-block; padding: 3px 6px; border: 1px solid var(--line-stro
 .shadow-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .shadow-bar .mini-status { margin: 0; color: var(--ink); font-size: 12px; }
 #shadow-record-btn[aria-pressed="true"] { background: var(--danger); border-color: var(--danger); color: #fff; }
+#shadow-recognize-btn[aria-pressed="true"] { background: var(--teal); border-color: var(--teal); color: #fff; }
+.pattern-chip.is-connected, .popover-badge.is-connected, .badge.is-connected {
+  background: var(--surface-teal); border-color: var(--teal); color: var(--teal);
+}
 
 .not-found-shell { min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px; }
 .not-found-card {

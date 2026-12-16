@@ -66,7 +66,52 @@ const CONTEXT_RULES = {
   matter: [[/\b(doesn't|does it|no|what's the) matter\b/i, 'önemli olmak / sorun'], [/\b(dark|gray|subject|printed) matter\b/i, 'madde / konu']],
   point: [[/\b(good|valid|great|main|miss the|get to the) point\b/i, 'asıl nokta / fikir'], [/\b(point out|point at|pointing)\b/i, 'işaret etmek']],
   play: [[/\b(stage|school|broadway|written a) play\b/i, 'tiyatro oyunu'], [/\b(play the|play a|playing|fair play)\b/i, 'oynamak / çalmak']],
-  kid: [[/\b(just|no|don't|only) kid(ding)?\b/i, 'şaka yapmak'], [/\b(little|smart|new|the) kid\b/i, 'çocuk']]
+  kid: [[/\b(just|no|don't|only) kid(ding)?\b/i, 'şaka yapmak'], [/\b(little|smart|new|the) kid\b/i, 'çocuk']],
+
+  // Additional polysemous TV/movie words (43 -> 86)
+  set: [[/\b(movie|film|tv|chess|tea|dinner) set\b/i, 'set / takım'], [/\b(set up|set off|set out|set a|sun sets)\b/i, 'kurmak / ayarlamak / batmak']],
+  catch: [[/\b(good|nice|great|what's the) catch\b/i, 'püf noktası / bit yeniği / iyi yakalama'], [/\b(catch up|catch the|caught him|caught her)\b/i, 'yakalamak / yetişmek']],
+  hold: [[/\b(on|put on|take|get a) hold\b/i, 'beklemede / tutuş'], [/\b(hold on|hold up|hold back|hold my)\b/i, 'tutmak / beklemek']],
+  pick: [[/\b(take your|top|first|good) pick\b/i, 'seçim / tercih'], [/\b(pick up|pick out|picked)\b/i, 'seçmek / almak / toplamak']],
+  cover: [[/\b(book|album|magazine|front|under) cover\b|\bblow (my|your|our) cover\b/i, 'kapak / gizli kimlik / siper'], [/\b(cover up|cover for|cover the|covered)\b/i, 'örtmek / karşılamak / idare etmek']],
+  blow: [[/\b(heavy|hard|fatal|huge) blow\b/i, 'darbe'], [/\b(blow up|blow out|wind blows|blew it)\b/i, 'üflemek / patlatmak / mahvetmek']],
+  spot: [[/\b(blind|weak|sweet|soft|parking|on the) spot\b/i, 'nokta / yer / leke'], [/\b(spot the|spotted|can you spot)\b/i, 'fark etmek / gözüne çarpmak']],
+  move: [[/\b(smart|bold|good|next|your|first) move\b/i, 'hamle / adım'], [/\b(move on|move out|move in|moving)\b/i, 'hareket etmek / taşınmak']],
+  hit: [[/\b(box office|big|number one|direct) hit\b/i, 'hit / büyük başarı / isabet'], [/\b(hit the|hit me|hit him|got hit)\b/i, 'vurmak / çarpmak']],
+  cut: [[/\b(budget|tax|pay|power|deep|director's) cut\b/i, 'kesinti / yara / kurgu'], [/\b(cut off|cut out|cut it|cut down)\b/i, 'kesmek / kısmak']],
+  clear: [[/\b(crystal|loud and|make it|pretty|all) clear\b/i, 'açık / net / berrak'], [/\b(clear out|clear up|clear the)\b/i, 'temizlemek / boşaltmak / aklamak']],
+  sharp: [[/\b(nine|ten|eight|minutes|o'clock) sharp\b/i, 'tam vaktinde'], [/\b(sharp knife|sharp pain|stay sharp|sharp mind)\b/i, 'keskin / tetikte / zeki']],
+  dead: [[/\b(dead serious|dead tired|dead end|dead silence|dead wrong)\b/i, 'tamamen / kesinlikle / çıkmaz'], [/\b(found dead|is dead|was dead|dead body)\b/i, 'ölü / cansız']],
+  flat: [[/\b(flat tire|flat battery|flat out|fell flat)\b/i, 'patlak / bitik / tamamen'], [/\b(rent a|london|small|new) flat\b/i, 'daire (İngiliz İng.)']],
+  rough: [[/\b(rough day|rough night|rough shift|rough patch|rough time)\b/i, 'zorlu / çetin'], [/\b(rough draft|rough estimate|rough idea)\b/i, 'kabataslak / tahmini']],
+  tight: [[/\b(tight schedule|tight budget|tight spot|tight deadline)\b/i, 'sıkışık / kısıtlı'], [/\b(hold tight|sit tight|sleep tight|too tight)\b/i, 'sıkı / dar']],
+  wild: [[/\b(wild guess|wild idea|running wild|wild night)\b/i, 'çılgın / rastgele / kontrolsüz'], [/\b(wild animal|in the wild|wild west)\b/i, 'vahşi / yabani']],
+  lost: [[/\b(get lost|got lost|i'm lost|completely lost)\b/i, 'kaybolmak / kafası karışmak / defol'], [/\b(lost my|lost the|lost cause)\b/i, 'kaybetti / umutsuz']],
+  pull: [[/\b(pull over|pull through|pull off|pull strings|pull together)\b/i, 'çekmek / başarmak / atlatmak'], [/\b(gravity|magnetic|strong) pull\b/i, 'çekim gücü']],
+  push: [[/\b(push through|push back|pushing|don't push)\b/i, 'itmek / zorlamak / ertelemek'], [/\b(give it a|final|big) push\b/i, 'hamle / son gayret']],
+  throw: [[/\b(throw away|throw up|throw in|threw a party)\b/i, 'atmak / düzenlemek / kusmak'], [/\b(good|nice|long) throw\b/i, 'atış']],
+  hang: [[/\b(hang on|hang up|hang out|hang in there)\b/i, 'beklemek / telefonu kapatmak / takılmak'], [/\b(get the hang of)\b/i, 'püf noktasını kapmak']],
+  count: [[/\b(count on|count me in|count me out|every second counts)\b/i, 'güvenmek / hesaba katmak / önemli olmak'], [/\b(blood|white cell|body|final) count\b/i, 'sayım / sayı']],
+  spare: [[/\b(spare key|spare tire|spare room|spare time|spare change)\b/i, 'yedek / boş / bozuk'], [/\b(can you spare|spare me|no expense spared)\b/i, 'ayırmak / esirgemek / bağışlamak']],
+  afford: [[/\b(can't|cannot|couldn't) afford (to|it|the|that)\b/i, 'maddi gücü yetmek / göze alabilmek'], [/\bafford\b/i, 'karşılayabilmek']],
+  bother: [[/\b(don't|didn't|never|why) bother\b/i, 'zahmet etmek / uğraşmak'], [/\b(bother you|bothering me|sorry to bother)\b/i, 'rahatsız etmek']],
+  figure: [[/\b(figure out|i figure|figured it)\b/i, 'çözmek / tahmin etmek'], [/\b(public|father|six|sales) figure\b/i, 'kişi / rakam / siluet']],
+  bet: [[/\b(you bet|i bet|safe bet|best bet)\b/i, 'kesinlikle / eminim / en iyi seçenek'], [/\b(place a|win the|lose a) bet\b/i, 'bahis']],
+  case: [[/\b(court|murder|cold|closed|open|strong) case\b/i, 'dava / vaka / dosya'], [/\b(just in|in that|in any) case\b/i, 'durum / ihtimal']],
+  court: [[/\b(in|out of|order in the|supreme|federal) court\b/i, 'mahkeme'], [/\b(tennis|basketball|food) court\b/i, 'kort / saha / yemek katı']],
+  order: [[/\b(out of|in|law and|court|restraining) order\b/i, 'düzen / emir / arıza'], [/\b(order food|place an order|take your order)\b/i, 'sipariş vermek']],
+  sentence: [[/\b(life|prison|death|serve a) sentence\b/i, 'hapis cezası / hüküm'], [/\b(finish my|complete|read the) sentence\b/i, 'cümle']],
+  term: [[/\b(long|short|second|presidential|school) term\b/i, 'dönem / vade'], [/\b(medical|legal|on good|come to) terms?\b/i, 'terim / şart / ilişki']],
+  board: [[/\b(on|all a|boarding|above) board\b/i, 'gemi/uçakta / dahil'], [/\b(board meeting|board of directors|drawing board)\b/i, 'yönetim kurulu / tahta']],
+  line: [[/\b(out of|cross the|bottom|pickup|drop me a) line\b/i, 'sınır / özet / satır'], [/\b(wait in|stand in|iv|phone) line\b/i, 'sıra / kuyruk / hat']],
+  ground: [[/\b(common|middle|solid|higher|stand your) ground\b/i, 'zemin / ortak nokta'], [/\b(on the|hit the|under) ground\b/i, 'yer / toprak']],
+  field: [[/\b(in my|in the|medical|legal|force) field\b/i, 'alan / saha'], [/\b(football|open|corn|mine) field\b/i, 'tarla / saha']],
+  plant: [[/\b(power|nuclear|chemical|manufacturing) plant\b/i, 'santral / fabrika'], [/\b(plant evidence|planted a bug|planted)\b/i, 'yerleştirmek / kumpas kurmak']],
+  issue: [[/\b(big|real|trust|health|major|have an) issue\b/i, 'sorun / mesele'], [/\b(issue a|issued a warrant|latest issue)\b/i, 'çıkarmak / yayınlamak / sayı']],
+  state: [[/\b(state of mind|mental state|in a bad state)\b/i, 'hal / durum'], [/\b(state witness|united|police|state department)\b/i, 'devlet / eyalet']],
+  party: [[/\b(search|third|guilty|political) party\b/i, 'taraf / ekip / parti'], [/\b(birthday|house|dinner|throw a) party\b/i, 'parti / kutlama']],
+  company: [[/\b(keep you|good|in bad|enjoy your) company\b/i, 'eşlik / arkadaşlık'], [/\b(tech|shipping|the|my) company\b/i, 'şirket']],
+  track: [[/\b(on|off|lose|keep|fast) track\b/i, 'yol / iz / takip'], [/\b(train|rail|race|sound) track\b/i, 'ray / pist / parça']]
 };
 
 globalThis.StudyTools = {
@@ -624,7 +669,7 @@ globalThis.StudyTools = {
       };
     } catch { return null; }
   },
-  dictionaryLookup(word) {
+  dictionaryLookup(word, allowAffix = true) {
     const dict = globalThis.CORE_DICTIONARY;
     if (!word || !(dict instanceof Map) || !dict.size) return null;
     const raw = String(word).toLowerCase().replace(/[’‘`]/g, "'").trim();
@@ -680,6 +725,50 @@ globalThis.StudyTools = {
     for (const key of candidates) {
       const entry = dict.get(key);
       if (entry) return { term: raw, lemma: key, meaning: entry.meaning, level: entry.level };
+    }
+    if (!allowAffix || w.includes('-')) return null;
+
+    const suffixes = [
+      ['ness', 'isim eki (-lik/-lık)'],
+      ['less', 'yokluk eki (-siz/-sız)'],
+      ['ment', 'isim eki'],
+      ['able', '-ebilir / uygun'],
+      ['ible', '-ebilir / uygun'],
+      ['ful', 'dolu / -li']
+    ];
+    for (const [suf, note] of suffixes) {
+      if (w.endsWith(suf) && w.length - suf.length >= 4) {
+        const stem = w.slice(0, -suf.length);
+        const stemVariants = [stem];
+        if (stem.endsWith('i')) stemVariants.push(`${stem.slice(0, -1)}y`);
+        stemVariants.push(`${stem}e`);
+        for (const v of stemVariants) {
+          const hit = dict.get(v);
+          if (hit) {
+            return { term: raw, lemma: v, meaning: `${hit.meaning} (${note})`, level: hit.level };
+          }
+        }
+      }
+    }
+
+    const prefixes = [
+      ['un', 'olumsuz: '],
+      ['re', 'yeniden: '],
+      ['mis', 'yanlış: '],
+      ['over', 'aşırı: '],
+      ['under', 'yetersiz / alt: '],
+      ['non', 'olmayan: '],
+      ['pre', 'ön / önceden: '],
+      ['dis', 'olumsuz / ters: ']
+    ];
+    for (const [pre, label] of prefixes) {
+      if (w.startsWith(pre) && w.length - pre.length >= 4) {
+        const base = w.slice(pre.length);
+        const hit = this.dictionaryLookup(base, false);
+        if (hit) {
+          return { term: raw, lemma: hit.lemma, meaning: `${label}${hit.meaning}`, level: hit.level };
+        }
+      }
     }
     return null;
   },
@@ -914,6 +1003,105 @@ globalThis.StudyTools = {
     }
     return results.sort((a, b) => a.startOffset - b.startOffset);
   },
+  findConnectedSpeech(text, existingIdioms = [], existingGrammar = []) {
+    if (!text || typeof text !== 'string') return [];
+    const wordRe = /[A-Za-z]+(?:['’-][A-Za-z]+)*/g;
+    const rules = [
+      {
+        title: 'want to → "wanna"',
+        meaning: 'Hızlı konuşmada "t" yutulur; tek kelime gibi "wanna" duyulur.',
+        regex: /\bwant(?:ed)?\s+to\b/gi
+      },
+      {
+        title: 'going to → "gonna"',
+        meaning: 'Eylem öncesi "going to" hızlı konuşmada "gonna" şeklinde kısaltılır.',
+        regex: /\bgoing\s+to\b(?=\s+(?!(?:the|a|an|my|your|his|her|our|their|this|that|work|school|bed|town|jail|prison|court|hospital|church|college|home)\b)[a-z]{2,})/gi
+      },
+      {
+        title: 'have / has to → "hafta / hasta"',
+        meaning: 'Zorunluluk anlamında /v/ ve /z/ sertleşerek "hafta / hasta" gibi duyulur.',
+        regex: /\b(?:have|has)\s+to\b/gi
+      },
+      {
+        title: 'got to → "gotta"',
+        meaning: 'Hızlı konuşmada "got to" tek parça "gotta / gada" gibi duyulur.',
+        regex: /\bgot\s+to\b/gi
+      },
+      {
+        title: 'supposed to → "sıpousta"',
+        meaning: 'Aradaki /d/ sesi düşer; "sıpousta" gibi tek parça duyulur.',
+        regex: /\bsupposed\s+to\b/gi
+      },
+      {
+        title: 'used to → "yusta"',
+        meaning: 'Aradaki /d/ düşer ve /z/ sertleşerek "yusta" gibi duyulur.',
+        regex: /\bused\s+to\b/gi
+      },
+      {
+        title: 'out of → "outta"',
+        meaning: '"of" vurgusuzlaşır; hızlı konuşmada "outta / auda" gibi birleşir.',
+        regex: /\bout\s+of\b/gi
+      },
+      {
+        title: '... of → "kinda / sorta / lotta"',
+        meaning: '"of" kelimesindeki /v/ düşer ve önceki kelimeye kısa "ı/a" sesiyle eklenir.',
+        regex: /\b(?:kind|sort|lot|lots)\s+of\b/gi
+      },
+      {
+        title: 'let me / give me → "lemme / gimme"',
+        meaning: 'Sessiz harfler kaynaşır; "lemi / gimi" gibi tek kelime duyulur.',
+        regex: /\b(?:let|give)\s+me\b/gi
+      },
+      {
+        title: '... + you → /c/ - /ç/ kaynaşması',
+        meaning: '/d/ veya /t/ ile biten kelime "you" ile birleşince "dicu, wucu, kucu, donçu" gibi duyulur.',
+        regex: /\b(?:did|would|could|should|don['’]t|didn['’]t|won['’]t|can['’]t|what)\s+you\b/gi
+      },
+      {
+        title: 'modal + have → "shoulda / coulda / -ıv"',
+        meaning: 'Yardımcı "have" vurgusuzdur; çoğu zaman kısa bir "-ıv" veya "-a" sesi olarak duyulur.',
+        regex: /\b(?:should|could|would|must|might|may)\s+have\b/gi
+      },
+      {
+        title: 'Düşen "h / th" → zamir kaynaşması',
+        meaning: 'Hızlı konuşmada "him / her / them" başındaki ses düşer ("tell\'im / ask\'er / told\'em" gibi önceki kelimeye yapışır).',
+        regex: /\b(?:tell|told|ask|asked|give|gave|call|called|find|found|see|saw|seen|help|helped|let|keep|kept|leave|left|with|for|at|to|from)\s+(?:him|her|them)\b/gi
+      }
+    ];
+
+    const idioms = Array.isArray(existingIdioms) ? existingIdioms : [];
+    const results = [];
+    for (const rule of rules) {
+      rule.regex.lastIndex = 0;
+      let match;
+      while ((match = rule.regex.exec(text)) !== null) {
+        if (results.length >= 3) break;
+        const start = match.index;
+        const end = start + match[0].length;
+        const spanText = text.slice(start, end);
+        const words = [...spanText.matchAll(wordRe)];
+        if (words.length < 2) continue;
+        const firstWordStart = start + words[0].index;
+        const lastWord = words[words.length - 1];
+        const lastWordStart = start + lastWord.index;
+        const lastWordEnd = lastWordStart + lastWord[0].length;
+        const exactIdiom = idioms.some(it => it.startOffset === firstWordStart && it.end === lastWordEnd);
+        if (exactIdiom) continue;
+        if (results.some(r => firstWordStart < r.end && lastWordEnd > r.startOffset)) continue;
+        results.push({
+          startOffset: firstWordStart,
+          endOffset: lastWordStart,
+          end: lastWordEnd,
+          canonical: rule.title,
+          title: rule.title,
+          meaning: rule.meaning,
+          category: 'connected'
+        });
+      }
+      if (results.length >= 3) break;
+    }
+    return results.sort((a, b) => a.startOffset - b.startOffset);
+  },
   buildQuizDeck(scopedEntries, allEntries = [], randomFn = Math.random) {
     if (!Array.isArray(scopedEntries) || !scopedEntries.length) return [];
     const ordered = [
@@ -1023,6 +1211,7 @@ globalThis.StudyTools = {
       wordsPerMinute: 0,
       expressions: [],
       grammarPatterns: [],
+      connectedSpeech: [],
       topWords: [],
       cefrCounts: { A1: 0, A2: 0, B1: 0, B2: 0, C1: 0 },
       cefrTotal: 0,
@@ -1036,6 +1225,7 @@ globalThis.StudyTools = {
     const wordCounts = new Map();
     const expressionMap = new Map();
     const grammarMap = new Map();
+    const connectedMap = new Map();
     const spokenForms = globalThis.SPOKEN_FORMS || {};
     const lookupCache = new Map();
     const seenLemmas = new Map();
@@ -1156,6 +1346,26 @@ globalThis.StudyTools = {
           });
         }
       }
+      const cMatches = Array.isArray(cue.connected) ? cue.connected : this.findConnectedSpeech(text, idiomMatches, gMatches);
+      for (const cs of cMatches) {
+        const rawPhrase = text.slice(cs.startOffset, cs.end);
+        const key = (cs.title || cs.canonical || rawPhrase).toLowerCase();
+        const existing = connectedMap.get(key);
+        if (existing) {
+          existing.count++;
+          if (existing.indices.at(-1) !== index) existing.indices.push(index);
+        } else {
+          connectedMap.set(key, {
+            phrase: rawPhrase,
+            title: cs.title || cs.canonical,
+            meaning: cs.meaning,
+            category: 'connected',
+            count: 1,
+            firstIndex: index,
+            indices: [index]
+          });
+        }
+      }
       if (index % 100 === 99) yield;
     }
 
@@ -1163,6 +1373,7 @@ globalThis.StudyTools = {
     const wordsPerMinute = durationSeconds >= 10 ? Math.round((wordCount / durationSeconds) * 60) : 0;
     const expressions = [...expressionMap.values()].sort((a, b) => b.count - a.count || a.firstIndex - b.firstIndex);
     const grammarPatterns = [...grammarMap.values()].sort((a, b) => b.count - a.count || a.firstIndex - b.firstIndex);
+    const connectedSpeech = [...connectedMap.values()].sort((a, b) => b.count - a.count || a.firstIndex - b.firstIndex);
     const topWords = [...wordCounts.values()]
       .filter(entry => entry.count >= 2)
       .sort((a, b) => b.count - a.count || a.firstIndex - b.firstIndex)
@@ -1181,6 +1392,7 @@ globalThis.StudyTools = {
       wordsPerMinute,
       expressions,
       grammarPatterns,
+      connectedSpeech,
       topWords,
       cefrCounts,
       cefrTotal,
@@ -1664,6 +1876,136 @@ globalThis.StudyTools = {
       total: expected.length,
       slots
     };
+  },
+  async encodeSharedScene({ title = '', enCues = [], trMatches = null, currentIndex = 0, youtubeVideoId = '', syntheticTime = false } = {}) {
+    if (!Array.isArray(enCues) || !enCues.length || typeof globalThis.CompressionStream !== 'function') return null;
+    const clipped = enCues.length > 40;
+    let from = 0;
+    let to = enCues.length;
+    if (clipped) {
+      const safeCur = Math.max(0, Math.min(Number.isInteger(currentIndex) ? currentIndex : 0, enCues.length - 1));
+      from = Math.max(0, Math.min(enCues.length - 15, safeCur - 7));
+      to = Math.min(enCues.length, from + 15);
+    }
+    const slice = enCues.slice(from, to);
+    const baseTitle = String(title || 'Paylaşılan Sahne').trim().slice(0, 140) || 'Paylaşılan Sahne';
+    const clipTitle = clipped && !baseTitle.includes('(Kesit)') ? `${baseTitle} (Kesit)` : baseTitle;
+    const ytId = syntheticTime ? '' : this.sanitizeYouTubeId(youtubeVideoId);
+    const payload = {
+      v: 1,
+      t: clipTitle.slice(0, 160),
+      s: syntheticTime ? 1 : 0,
+      ...(ytId ? { y: ytId } : {}),
+      c: slice.map((cue, idx) => {
+        const start = Number((Number(cue.start) || 0).toFixed(2));
+        const end = Number(Math.max(start + 0.25, Number(cue.end) || start + 2.5).toFixed(2));
+        const en = String(cue.text || '').replace(/\s+/g, ' ').trim().slice(0, 500);
+        const tr = String(trMatches?.[from + idx] || '').replace(/\s+/g, ' ').trim().slice(0, 500);
+        return tr ? [start, end, en, tr] : [start, end, en];
+      })
+    };
+
+    const rawBytes = new TextEncoder().encode(JSON.stringify(payload));
+    const cs = new globalThis.CompressionStream('deflate-raw');
+    const writer = cs.writable.getWriter();
+    writer.write(rawBytes);
+    writer.close();
+    const reader = cs.readable.getReader();
+    const chunks = [];
+    let total = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      total += value.byteLength;
+    }
+    const compressed = new Uint8Array(total);
+    let offset = 0;
+    for (const ch of chunks) { compressed.set(ch, offset); offset += ch.byteLength; }
+
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    let token = '';
+    for (let i = 0; i < compressed.length; i += 3) {
+      const b0 = compressed[i];
+      const has1 = i + 1 < compressed.length;
+      const has2 = i + 2 < compressed.length;
+      const b1 = has1 ? compressed[i + 1] : 0;
+      const b2 = has2 ? compressed[i + 2] : 0;
+      token += alphabet[b0 >> 2];
+      token += alphabet[((b0 & 3) << 4) | (b1 >> 4)];
+      if (has1) token += alphabet[((b1 & 15) << 2) | (b2 >> 6)];
+      if (has2) token += alphabet[b2 & 63];
+    }
+    return { token, cueCount: slice.length, clipped };
+  },
+  async decodeSharedScene(token) {
+    if (typeof token !== 'string' || !token || token.length > 16384 || !/^[A-Za-z0-9_-]+$/.test(token)) return null;
+    if (typeof globalThis.DecompressionStream !== 'function') return null;
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    const lookup = new Int16Array(128).fill(-1);
+    for (let i = 0; i < alphabet.length; i++) lookup[alphabet.charCodeAt(i)] = i;
+    const outLen = Math.floor((token.length * 3) / 4);
+    const bytes = new Uint8Array(outLen);
+    let pos = 0;
+    for (let i = 0; i < token.length; i += 4) {
+      const c0 = lookup[token.charCodeAt(i)];
+      const c1 = i + 1 < token.length ? lookup[token.charCodeAt(i + 1)] : -1;
+      const c2 = i + 2 < token.length ? lookup[token.charCodeAt(i + 2)] : -1;
+      const c3 = i + 3 < token.length ? lookup[token.charCodeAt(i + 3)] : -1;
+      if (c0 < 0 || c1 < 0) return null;
+      bytes[pos++] = (c0 << 2) | (c1 >> 4);
+      if (c2 >= 0 && pos < outLen) bytes[pos++] = ((c1 & 15) << 4) | (c2 >> 2);
+      if (c3 >= 0 && pos < outLen) bytes[pos++] = ((c2 & 3) << 6) | c3;
+    }
+
+    try {
+      const ds = new globalThis.DecompressionStream('deflate-raw');
+      const writer = ds.writable.getWriter();
+      writer.write(bytes).catch(() => {});
+      writer.close().catch(() => {});
+      const reader = ds.readable.getReader();
+      const chunks = [];
+      let total = 0;
+      const MAX_DECOMPRESSED = 65536;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > MAX_DECOMPRESSED) {
+          await reader.cancel().catch(() => {});
+          return null;
+        }
+        chunks.push(value);
+      }
+      const combined = new Uint8Array(total);
+      let off = 0;
+      for (const ch of chunks) { combined.set(ch, off); off += ch.byteLength; }
+      const parsed = JSON.parse(new TextDecoder().decode(combined));
+      if (!parsed || parsed.v !== 1 || !Array.isArray(parsed.c) || parsed.c.length < 1 || parsed.c.length > 60) return null;
+      const enCues = [];
+      const trCues = [];
+      let hasAnyTr = false;
+      for (const row of parsed.c) {
+        if (!Array.isArray(row) || row.length < 3) return null;
+        const start = Number(row[0]);
+        const end = Number(row[1]);
+        const text = typeof row[2] === 'string' ? row[2].replace(/\s+/g, ' ').trim() : '';
+        if (!text || text.length > 500 || !Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start || end > this.limits.maxTime) return null;
+        enCues.push({ start, end, text });
+        if (typeof row[3] === 'string' && row[3].trim()) {
+          hasAnyTr = true;
+          trCues.push({ start, end, text: row[3].replace(/\s+/g, ' ').trim().slice(0, 500) });
+        }
+      }
+      if (!this.validCues(enCues)) return null;
+      const validTr = hasAnyTr && this.validCues(trCues) ? trCues : null;
+      const title = typeof parsed.t === 'string' && parsed.t.trim() ? parsed.t.replace(/\s+/g, ' ').trim().slice(0, 160) : 'Paylaşılan Sahne';
+      const syntheticTime = Boolean(parsed.s);
+      const youtubeVideoId = syntheticTime ? '' : this.sanitizeYouTubeId(parsed.y);
+      return { title, enCues, trCues: validTr, syntheticTime, youtubeVideoId };
+    } catch {
+      return null;
+    }
   },
   exportVocabularyTsv(entries) {
     if (!Array.isArray(entries) || !entries.length) return '';

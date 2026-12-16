@@ -1352,6 +1352,27 @@ function renderSampleScenes() {
   grid.replaceChildren(...cards);
 }
 
+function renderScenePacks() {
+  const grid = $('scene-pack-grid');
+  const packs = Array.isArray(globalThis.SCENE_PACKS) ? globalThis.SCENE_PACKS : [];
+  if (!grid || !packs.length) return;
+  const cards = packs.map(pack => {
+    const card = el('button', 'sample-scene-card pack-card');
+    card.type = 'button';
+    card.dataset.packId = pack.id;
+    const meta = el('div', 'sample-scene-meta');
+    meta.append(el('span', 'badge', pack.level), el('span', 'sample-scene-genre', `${pack.genre} · ${pack.cueCount} cümle`));
+    card.append(meta, el('strong', '', pack.title), el('span', 'sample-scene-desc', pack.description));
+    card.addEventListener('click', () => {
+      if (typeof loadScenePack === 'function') {
+        loadScenePack(pack.id, $('sample-with-tr')?.checked !== false);
+      }
+    });
+    return card;
+  });
+  grid.replaceChildren(...cards);
+}
+
 function printEpisodeSummary() {
   if (!episodeAnalysis || !state.english?.length) return;
   const sheet = $('print-sheet');
@@ -1622,6 +1643,32 @@ function renderInsightsDrawer() {
       }));
     } else {
       grammarList.replaceChildren();
+    }
+  }
+
+  const connectedSec = $('insights-connected-section');
+  const connectedList = $('insights-connected');
+  const cItems = episodeAnalysis.connectedSpeech || [];
+  if (connectedSec && connectedList) {
+    connectedSec.classList.toggle('hidden', !cItems.length);
+    if (cItems.length) {
+      connectedList.replaceChildren(...cItems.map(cs => {
+        const item = el('div', 'insight-item');
+        const main = el('div', 'insight-item-main');
+        const titleRow = el('div', 'insight-title-row');
+        titleRow.append(el('strong', '', `🎧 ${cs.phrase} (${cs.count}×)`), el('span', 'badge is-connected', cs.title));
+        main.append(titleRow, el('p', '', cs.meaning));
+        const actions = el('div', 'insight-item-actions');
+        const jumpLabel = state.syntheticTime ? `#${cs.firstIndex + 1}` : fmt(state.english[cs.firstIndex]?.start || 0);
+        const goBtn = el('button', '', `${jumpLabel} ↗`);
+        goBtn.type = 'button';
+        goBtn.addEventListener('click', () => { closeDrawers(); selectLine(cs.firstIndex, true); });
+        actions.append(goBtn);
+        item.append(main, actions);
+        return item;
+      }));
+    } else {
+      connectedList.replaceChildren();
     }
   }
 

@@ -249,6 +249,7 @@ $('quick-shadow')?.addEventListener('click', () => toggleShadowBar());
 $('shadow-record-btn')?.addEventListener('click', toggleShadowRecording);
 $('shadow-play-btn')?.addEventListener('click', playShadowRecording);
 $('shadow-compare-btn')?.addEventListener('click', compareShadowRecording);
+$('shadow-recognize-btn')?.addEventListener('click', toggleShadowSpeechCheck);
 $('shadow-close-btn')?.addEventListener('click', () => toggleShadowBar(false));
 $('quick-media').addEventListener('click', () => {
   if (hasActiveMedia()) {
@@ -359,6 +360,7 @@ $('open-insights').addEventListener('click', openInsightsDrawer);
 $('print-insights')?.addEventListener('click', printEpisodeSummary);
 $('print-vocab')?.addEventListener('click', printVocabularySheet);
 $('open-shortcuts').addEventListener('click', openShortcutsModal);
+$('share-scene-btn')?.addEventListener('click', shareActiveSceneLink);
 $('close-vocab-drawer').addEventListener('click', closeDrawers);
 $('close-insights-drawer').addEventListener('click', closeDrawers);
 $('close-shortcuts-modal').addEventListener('click', closeDrawers);
@@ -832,6 +834,7 @@ try {
 
 renderVocabulary();
 renderSampleScenes();
+if (typeof renderScenePacks === 'function') renderScenePacks();
 applyReadingSettings();
 restoreTranslationCache();
 restoreShelf();
@@ -926,6 +929,70 @@ function initPwaLaunchAndShareHandlers() {
     });
   }
   consumePendingPwaShare();
+  consumeSharedSceneHash();
+  window.addEventListener?.('hashchange', consumeSharedSceneHash);
+}
+
+async function shareActiveSceneLink() {
+  if (!state.english?.length || typeof StudyTools.encodeSharedScene !== 'function') return;
+  const btn = $('share-scene-btn');
+  try {
+    const trList = state.english.map((cue, idx) => state.turkishMatches?.[idx] || state.translations.get(cue.text)?.text || '');
+    const encoded = await StudyTools.encodeSharedScene({
+      title: fileName || 'Paylaşılan Sahne',
+      enCues: state.english,
+      trMatches: trList,
+      currentIndex: state.current,
+      youtubeVideoId: state.youtubeVideoId || '',
+      syntheticTime: state.syntheticTime
+    });
+    if (!encoded?.token) throw new Error('Paylaşım bağlantısı oluşturulamadı.');
+    const base = typeof location !== 'undefined' && location.origin && location.origin !== 'null'
+      ? `${location.origin}${location.pathname || '/'}`
+      : 'https://altsatir.vercel.app/';
+    const shareUrl = `${base}#s=${encoded.token}`;
+    let copied = false;
+    if (globalThis.navigator?.clipboard?.writeText) {
+      try {
+        await globalThis.navigator.clipboard.writeText(shareUrl);
+        copied = true;
+      } catch { copied = false; }
+    }
+    const label = encoded.clipped
+      ? `✓ Kesit linki kopyalandı (${encoded.cueCount} cümle)`
+      : `✓ Sahne linki kopyalandı (${encoded.cueCount} cümle)`;
+    $('browse-status').textContent = copied ? `${label} — sunucusuz link panonda.` : shareUrl;
+    if (btn) {
+      const prev = btn.textContent;
+      btn.textContent = copied ? '✓ Link kopyalandı!' : '🔗 Link hazır';
+      setTimeout(() => { btn.textContent = prev; }, 2400);
+    }
+    $('study-menu').open = false;
+    return shareUrl;
+  } catch {
+    $('browse-status').textContent = 'Paylaşım bağlantısı oluşturulamadı.';
+    return '';
+  }
+}
+
+async function consumeSharedSceneHash() {
+  if (typeof location === 'undefined' || typeof location.hash !== 'string') return;
+  if (!location.hash.startsWith('#s=')) return;
+  const token = location.hash.slice(3).trim();
+  if (!token || typeof StudyTools.decodeSharedScene !== 'function') return;
+  const decoded = await StudyTools.decodeSharedScene(token);
+  try { globalThis.history?.replaceState?.(null, '', `${location.pathname || '/'}${location.search || ''}`); } catch { /* Ignore */ }
+  if (!decoded) return;
+  if (state.mediaUrl || state.youtubeVideoId) detachMediaFile({ silent: true, skipSave: true });
+  loadStudyDataset({
+    name: decoded.title,
+    enCues: decoded.enCues,
+    trCues: decoded.trCues,
+    trName: decoded.trCues ? `${decoded.title} (TR)` : '',
+    syntheticTime: decoded.syntheticTime,
+    explicitTr: true,
+    youtubeVideoId: decoded.youtubeVideoId || ''
+  });
 }
 initPwaLaunchAndShareHandlers();
 

@@ -277,7 +277,64 @@ globalThis.SUBTITLE_IDIOMS = [
   ['zone out', 'dalıp gitmek / odaklanamamak', 'phrasal'],
   ['storm out', 'öfkeyle çıkıp gitmek', 'phrasal'],
   ['track down', 'izini sürüp bulmak', 'phrasal'],
-  ['break down', 'çökmek / bozulmak / parçalara ayırmak', 'phrasal']
+  ['break down', 'çökmek / bozulmak / parçalara ayırmak', 'phrasal'],
+
+  // Expanded everyday TV/movie idioms, phrasal verbs & spoken expressions
+  ['get carried away', 'kendini kaptırmak / aşırıya kaçmak', 'idiom'],
+  ['make up your mind', 'karar vermek / aklını toplamak', 'idiom'],
+  ['give me a break', 'yapma ama / biraz ara ver', 'expression'],
+  ['sleep on it', 'üstüne bir gece uyuyup düşünmek', 'idiom'],
+  ['call it a night', 'bu gecelik bitirmek / paydos etmek', 'idiom'],
+  ['take a rain check', 'başka bir zamana ertelemek', 'idiom'],
+  ['get cold feet', 'son anda gözü korkmak / vazgeçecek gibi olmak', 'idiom'],
+  ['cut me some slack', 'biraz anlayış göster / üstüme fazla gelme', 'idiom'],
+  ['play it by ear', 'duruma göre hareket etmek / doğaçlama yapmak', 'idiom'],
+  ['off the record', 'kayıt dışı / aramızda kalsın', 'expression'],
+  ['out of the blue', 'durup dururken / hiç beklenmedik anda', 'idiom'],
+  ['ring a bell', 'bir yerden tanıdık gelmek / çağrışım yapmak', 'idiom'],
+  ['keep me posted', 'beni gelişmelerden haberdar et', 'expression'],
+  ['on second thought', 'yeniden düşününce / vazgeçtim', 'expression'],
+  ['long story short', 'uzun lafın kısası', 'expression'],
+  ['get over it', 'atlat / takılmayı bırak', 'phrasal'],
+  ['rub it in', 'yüzüne vurmak / yaraya tuz basmak', 'idiom'],
+  ['pull strings', 'torpil yapmak / arkadan iş çevirmek', 'idiom'],
+  ['have second thoughts', 'tereddüt etmek / pişman olmaya başlamak', 'idiom'],
+  ['brush off', 'geçiştirmek / umursamamak', 'phrasal'],
+  ['come across', 'tesadüfen rastlamak / bir izlenim bırakmak', 'phrasal'],
+  ['fall apart', 'dağılmak / parçalanmak / çökmek', 'phrasal'],
+  ['get away with', 'yanına kâr kalmak / cezasız sıyrılmak', 'phrasal'],
+  ['hold on to', 'sıkıca tutmak / elden bırakmamak', 'phrasal'],
+  ['look forward to', 'dört gözle beklemek', 'phrasal'],
+  ['make up for', 'telafi etmek', 'phrasal'],
+  ['put up with', 'katlanmak / tahammül etmek', 'phrasal'],
+  ['run out of', 'tükenmek / bitmek', 'phrasal'],
+  ['show off', 'hava atmak / gösteriş yapmak', 'phrasal'],
+  ['stand up for', 'savunmak / hakkını aramak', 'phrasal'],
+  ['take after', 'birine (ailede) benzemek / çekmek', 'phrasal'],
+  ['turn out', 'sonuçlanmak / ortaya çıkmak', 'phrasal'],
+  ['watch out', 'dikkat et / kolla kendini', 'phrasal'],
+  ['wrap up', 'toparlayıp bitirmek / sonlandırmak', 'phrasal'],
+  ['count on', 'güvenmek / bel bağlamak', 'phrasal'],
+  ['fill in', 'eksik bilgiyi tamamlamak / yerine bakmak', 'phrasal'],
+  ['hand over', 'teslim etmek / uzatmak', 'phrasal'],
+  ['let go of', 'bırakmak / salıvermek', 'phrasal'],
+  ['own up to', 'hatasını kabullenmek / itiraf etmek', 'phrasal'],
+  ['pay attention', 'dikkat etmek / kulak vermek', 'expression'],
+  ['see through', 'gerçek niyetini görmek / sonuna kadar götürmek', 'phrasal'],
+  ['stick up for', 'arka çıkmak / savunmak', 'phrasal'],
+  ['take for granted', 'çantada keklik sanmak / kıymetini bilmemek', 'idiom'],
+  ['talk over', 'enine boyuna konuşmak / görüşmek', 'phrasal'],
+  ['wind up', 'sonunda bir yerde/durumda bulmak', 'phrasal'],
+  ['out of the loop', 'gelişmelerin dışında / habersiz', 'idiom'],
+  ['read your mind', 'aklını okumak / içinden geçeni bilmek', 'idiom'],
+  ['heads up', 'dikkat / önceden haber vereyim', 'expression'],
+  ['set foot', 'adım atmak', 'idiom'],
+  ['jump at shadows', 'gölgesinden korkmak / boş yere kuruntulanmak', 'idiom'],
+  ['cut out', 'çıkarmak / kesmek / bırakmak', 'phrasal'],
+  ['go off', 'çalmak (alarm) / patlamak / bozulmak', 'phrasal'],
+  ['shake up', 'sarsmak / altüst etmek', 'phrasal'],
+  ['walk through', 'adım adım anlatmak / üzerinden geçmek', 'phrasal'],
+  ['out of order', 'bozuk / arızalı', 'expression']
 ];
 
 globalThis.VERB_FORMS = [
@@ -383,7 +440,16 @@ globalThis.VERB_FORMS = [
   ['jump', 'jumps', 'jumped', 'jumping'],
   ['plead', 'pleads', 'pleaded', 'pled', 'pleading'],
   ['press', 'presses', 'pressed', 'pressing'],
-  ['black', 'blacks', 'blacked', 'blacking']
+  ['black', 'blacks', 'blacked', 'blacking'],
+  ['brush', 'brushes', 'brushed', 'brushing'],
+  ['wrap', 'wraps', 'wrapped', 'wrapping'],
+  ['rub', 'rubs', 'rubbed', 'rubbing'],
+  ['hand', 'hands', 'handed', 'handing'],
+  ['own', 'owns', 'owned', 'owning'],
+  ['ring', 'rings', 'rang', 'rung', 'ringing'],
+  ['shake', 'shakes', 'shook', 'shaken', 'shaking'],
+  ['walk', 'walks', 'walked', 'walking'],
+  ['sleep', 'sleeps', 'slept', 'sleeping']
 ];
 
 globalThis.SPOKEN_FORMS = {
@@ -639,3 +705,51 @@ globalThis.SAMPLE_SCENES = [
 ];
 
 globalThis.SAMPLE_SUBTITLE = globalThis.SAMPLE_SCENES[0];
+
+globalThis.SCENE_PACKS = [
+  {
+    id: 'travel-hotel',
+    title: 'Otel Girişi ve Şehir Rehberi',
+    level: 'A2',
+    genre: 'Seyahat',
+    cueCount: 24,
+    description: 'Check-in, oda isteği, yol tarifi, eczane ve günlük seyahat ifadeleri.',
+    path: './packs/travel-hotel.json'
+  },
+  {
+    id: 'job-interview',
+    title: 'İş Görüşmesi ve Proje Teslimi',
+    level: 'B1',
+    genre: 'İş & Kariyer',
+    cueCount: 24,
+    description: 'Mülakat soruları, uzaktan çalışma, ekip yönetimi ve iş deyimleri.',
+    path: './packs/job-interview.json'
+  },
+  {
+    id: 'er-shift',
+    title: 'Acil Servis Gece Nöbeti',
+    level: 'B1–B2',
+    genre: 'Tıp Draması',
+    cueCount: 24,
+    description: 'Hastane dizisi temposunda tıbbi terimler, hızlı konuşma ve fiil kalıpları.',
+    path: './packs/er-shift.json'
+  },
+  {
+    id: 'courtroom-cross',
+    title: 'Mahkeme Çapraz Sorgu',
+    level: 'B2',
+    genre: 'Hukuk & Gerilim',
+    cueCount: 24,
+    description: 'Duruşma salonu dili, koşul/edilgen dilbilgisi yapıları ve hukuk terimleri.',
+    path: './packs/courtroom-cross.json'
+  },
+  {
+    id: 'classic-noir',
+    title: 'Gece Treni: Klasik Gerilim',
+    level: 'B2–C1',
+    genre: 'Klasik Sinema',
+    cueCount: 24,
+    description: 'Klasik sinema atmosferinde ileri seviye deyimler ve ses birleşmeleri.',
+    path: './packs/classic-noir.json'
+  }
+];

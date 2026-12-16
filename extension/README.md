@@ -14,7 +14,7 @@ Kurulumdan sonra araç çubuğundan **AltSatır Köprüsü** simgesini sabitleye
 ## Nasıl Kullanılır?
 
 1. Bir YouTube videosu (`watch`, `shorts`, `live`, `embed`) veya gömülü `<track>` altyazılı bir HTML5 video sayfası aç.
-2. Araç çubuğundaki **AltSatır Köprüsü** simgesine tıkla.
+2. Araç çubuğundaki **AltSatır Köprüsü** simgesine tıkla (veya **`Alt+Shift+S`** kısayoluna bas).
 3. Eklenti otomatik olarak:
    - YouTube altyazı izlerini (İngilizce + varsa Türkçe + resmi embed zaman senkronu için video kimliği),
    - Açıksa YouTube **Transkripti göster** panelini,
@@ -22,7 +22,18 @@ Kurulumdan sonra araç çubuğundan **AltSatır Köprüsü** simgesini sabitleye
 4. İhtiyacına göre seçim yap:
    - **🚀 Tüm Bölümü AltSatır'da Aç:** Tüm zamanlı altyazıyı (ve varsa TR eşleştirmesi ile YouTube embed senkronunu) açık AltSatır sekmesine odaklanarak (veya yeni sekmede) aktarır.
    - **📌 Aktif Kesiti Gönder (±3 satır):** O an izlediğin saniyenin etrafındaki kısa sahneyi odaklanarak çalışmak için gönderir (açık AltSatır sekmesi varsa yeni sekme çoğaltmaz).
+   - **🧺 Replik Sepeti'ne Ekle (`+ Sepete ekle` / `Sepeti aç`):** O anki repliği (varsa TR eşleşmesiyle) yerel `chrome.storage.local` sepetine biriktirir; farklı videolardan topladığın replikleri tek tıkla AltSatır'da çalışma listesi olarak açabilirsin.
    - **📋 .srt Kopyala / ⬇ .srt İndir:** Altyazıyı çevrimdışı `.srt` dosyası olarak panoya kopyalar veya bilgisayarına indirir.
+
+## Mağaza için ZIP Paketleme
+
+Proje kökünde bağımlılıksız olarak Chrome Web Store / Edge Add-ons paketini oluşturmak için:
+
+```sh
+npm run pack:ext
+```
+
+Çıktı `dist/altsatir-extension-v1.0.0.zip` yoluna yazılır (`dist/` klasörü `.gitignore` ile hariç tutulur).
 
 ## Gizlilik ve Güvenlik
 

@@ -79,6 +79,7 @@ const state = {
   mediaBoundSceneId: '',
   shadowBarOpen: false,
   shadowRecording: false,
+  shadowRecognizing: false,
   shadowAudioUrl: '',
   shadowCueIndex: -1,
   youtubeVideoId: '',
@@ -152,6 +153,7 @@ let deferredInstallPrompt = null;
 let shadowMediaRecorder = null;
 let shadowMediaStream = null;
 let shadowAudioPlayer = null;
+let shadowRecognizer = null;
 let shadowCompareSession = 0;
 let ytTickTimer = null;
 let ytLastSyncAt = 0;

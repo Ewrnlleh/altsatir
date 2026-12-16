@@ -13,7 +13,8 @@ const separablePhrasals = new Set([
   'kick out', 'knock out', 'back up', 'blow up', 'cheer up', 'fill out', 'give away', 'give up',
   'hold back', 'lay off', 'line up', 'make out', 'pay back', 'pull over', 'put on', 'sign up',
   'think over', 'throw away', 'try on', 'turn around', 'talk through',
-  'rule out', 'cover up', 'tip off', 'turn in', 'patch up', 'rat out', 'lock down', 'track down'
+  'rule out', 'cover up', 'tip off', 'turn in', 'patch up', 'rat out', 'lock down', 'track down',
+  'brush off', 'cut out', 'fill in', 'hand over', 'talk over', 'wrap up'
 ]);
 
 const idiomsByFirstWord = new Map();
@@ -209,7 +210,8 @@ function rebuildEnglishCues(combine) {
   state.english = StudyTools.groupCues(sourceCues, combine).map(cue => {
     const idioms = findIdiomMatches(cue.text);
     const grammar = StudyTools.findGrammarMatches ? StudyTools.findGrammarMatches(cue.text, idioms) : [];
-    return { ...cue, idioms, grammar };
+    const connected = StudyTools.findConnectedSpeech ? StudyTools.findConnectedSpeech(cue.text, idioms, grammar) : [];
+    return { ...cue, idioms, grammar, connected };
   });
   syncTurkishMatches();
   episodeAnalysis = StudyTools.analyzeEpisode(state.english, (_text, index) => state.english[index].idioms);
@@ -225,7 +227,8 @@ async function prepareEnglishCues(rawCues, combine, cancelled) {
     for (const cue of grouped.slice(start, start + 75)) {
       const idioms = findIdiomMatches(cue.text);
       const grammar = StudyTools.findGrammarMatches ? StudyTools.findGrammarMatches(cue.text, idioms) : [];
-      english.push({ ...cue, idioms, grammar });
+      const connected = StudyTools.findConnectedSpeech ? StudyTools.findConnectedSpeech(cue.text, idioms, grammar) : [];
+      english.push({ ...cue, idioms, grammar, connected });
     }
     await yieldToBrowser();
   }
@@ -1198,6 +1201,43 @@ function loadSampleSubtitle(withTurkish = true, sceneId = '') {
     syntheticTime: false,
     explicitTr: true
   });
+}
+
+async function loadScenePack(packId, withTurkish = true) {
+  const packs = Array.isArray(globalThis.SCENE_PACKS) ? globalThis.SCENE_PACKS : [];
+  const pack = packs.find(p => p.id === packId);
+  if (!pack || !pack.path) return false;
+  const loading = ++loadVersion;
+  const statusEl = $('pack-status');
+  if (statusEl) statusEl.textContent = `${pack.title} paketi yükleniyor…`;
+  showLoading(`${pack.title} hazırlanıyor…`);
+  try {
+    const res = await fetch(pack.path);
+    if (!res.ok) throw new Error(`Paket yüklenemedi (${res.status}).`);
+    const data = await res.json();
+    if (loading !== loadVersion) return false;
+    if (!data || !StudyTools.validCues(data.enCues)) throw new Error('Sahne paketi geçersiz.');
+    const trCues = withTurkish && Array.isArray(data.trCues) && StudyTools.validCues(data.trCues)
+      ? data.trCues.map(c => ({ ...c }))
+      : null;
+    if (state.mediaUrl || state.youtubeVideoId) detachMediaFile({ silent: true, skipSave: true });
+    if (statusEl) statusEl.textContent = '';
+    await loadStudyDataset({
+      name: data.fileName || `${pack.title}.srt`,
+      enCues: data.enCues.map(c => ({ ...c })),
+      trCues,
+      trName: trCues ? (data.trFileName || `${pack.title}.tr.srt`) : '',
+      syntheticTime: false,
+      explicitTr: true,
+      youtubeVideoId: StudyTools.sanitizeYouTubeId ? StudyTools.sanitizeYouTubeId(data.youtubeVideoId) : ''
+    }, loading);
+    return true;
+  } catch (err) {
+    if (loading !== loadVersion) return false;
+    hideLoading();
+    if (statusEl) statusEl.textContent = err.message || 'Sahne paketi açılamadı.';
+    return false;
+  }
 }
 
 function splitForTranslation(text) {

@@ -1,7 +1,7 @@
 function isBookmarked(cue) { return cue.sourceIndices?.some(index => state.bookmarks.has(index)); }
 
 function hasPattern(cue) {
-  if (cue.idioms?.length || cue.grammar?.length) return true;
+  if (cue.idioms?.length || cue.grammar?.length || cue.connected?.length) return true;
   for (const match of cue.text.matchAll(wordPattern)) {
     if (spokenForms[normalizeWord(match[0])]?.slang) return true;
   }
@@ -424,12 +424,18 @@ function updateWordSelection() {
 
   let meaning = '';
   if (selected.idiom) {
-    const labels = { idiom: 'Deyim adayı', phrasal: 'Fiil kalıbı', expression: 'Konuşma kalıbı', grammar: 'Dilbilgisi yapısı' };
+    const labels = { idiom: 'Deyim adayı', phrasal: 'Fiil kalıbı', expression: 'Konuşma kalıbı', grammar: 'Dilbilgisi yapısı', connected: 'Hızlı konuşma' };
     badge.textContent = labels[selected.idiom.category] || 'Kalıp';
     if (selected.idiom.category === 'grammar') {
       badge.classList.add('is-grammar');
       if (selected.idiom.title) {
         expandedEl.textContent = `Kalıp: ${selected.idiom.title}`;
+        expandedEl.classList.remove('hidden');
+      }
+    } else if (selected.idiom.category === 'connected') {
+      badge.classList.add('is-connected');
+      if (selected.idiom.title) {
+        expandedEl.textContent = `Ses birleşmesi: ${selected.idiom.title}`;
         expandedEl.classList.remove('hidden');
       }
     }
@@ -550,6 +556,7 @@ function selectIdiom(index, offset, idiom, fromMediaOverlay = false) {
 function findExactIdiom(index, startOffset, endOffset) {
   return (state.english?.[index]?.idioms || []).find(item => item.startOffset === startOffset && item.endOffset === endOffset)
     || (state.english?.[index]?.grammar || []).find(item => item.startOffset === startOffset && item.endOffset === endOffset)
+    || (state.english?.[index]?.connected || []).find(item => item.startOffset === startOffset && item.endOffset === endOffset)
     || null;
 }
 
@@ -690,6 +697,20 @@ function buildRowPatterns(cue, index) {
     chip.addEventListener('click', event => {
       event.stopPropagation();
       selectIdiom(index, g.startOffset, g);
+    });
+    box.append(chip);
+  }
+  for (const cs of (cue.connected || []).slice(0, 2)) {
+    const label = cue.text.slice(cs.startOffset, cs.end);
+    const key = `c:${label.toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const chip = el('button', 'pattern-chip is-connected');
+    chip.type = 'button';
+    chip.append(el('strong', '', `🎧 ${label}`), document.createTextNode(` · ${cs.title}`));
+    chip.addEventListener('click', event => {
+      event.stopPropagation();
+      selectIdiom(index, cs.startOffset, cs);
     });
     box.append(chip);
   }
@@ -1706,6 +1727,18 @@ function initSwipeNavigation() {
   bindSwipeSurface($('media-caption-box'), false);
 }
 
+function getSpeechRecognitionCtor() {
+  return globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition || null;
+}
+
+function stopShadowRecognizer() {
+  if (shadowRecognizer) {
+    try { shadowRecognizer.abort?.(); } catch { /* Ignore */ }
+    shadowRecognizer = null;
+  }
+  state.shadowRecognizing = false;
+}
+
 function syncShadowBar() {
   const bar = $('shadow-bar');
   const chip = $('quick-shadow');
@@ -1720,6 +1753,13 @@ function syncShadowBar() {
   const hasClip = Boolean(state.shadowAudioUrl) && !state.shadowRecording;
   if ($('shadow-play-btn')) $('shadow-play-btn').disabled = !hasClip;
   if ($('shadow-compare-btn')) $('shadow-compare-btn').disabled = !hasClip;
+  const speechBtn = $('shadow-recognize-btn');
+  if (speechBtn) {
+    const supported = Boolean(getSpeechRecognitionCtor());
+    speechBtn.classList.toggle('hidden', !supported);
+    speechBtn.textContent = state.shadowRecognizing ? '⏹ Dinleniyor…' : '🗣 Söyle & Kontrol Et';
+    speechBtn.setAttribute('aria-pressed', String(state.shadowRecognizing));
+  }
 }
 
 function stopShadowStream() {
@@ -1741,12 +1781,18 @@ function clearShadowRecording(keepBarOpen = true) {
     shadowAudioPlayer = null;
   }
   stopShadowStream();
+  stopShadowRecognizer();
   if (state.shadowAudioUrl) {
     URL.revokeObjectURL?.(state.shadowAudioUrl);
     state.shadowAudioUrl = '';
   }
   state.shadowCueIndex = -1;
   if (!keepBarOpen) state.shadowBarOpen = false;
+  const diffBox = $('shadow-speech-diff');
+  if (diffBox) {
+    diffBox.replaceChildren();
+    diffBox.classList.add('hidden');
+  }
   if ($('shadow-status')) {
     $('shadow-status').textContent = 'Repliği dinle, ardından kendi sesinle tekrar edip karşılaştır (yalnızca bu cihazda bellekte tutulur).';
   }
@@ -1760,8 +1806,80 @@ function toggleShadowBar(force) {
     shadowCompareSession++;
     if (shadowAudioPlayer) { shadowAudioPlayer.pause?.(); shadowAudioPlayer = null; }
     stopShadowStream();
+    stopShadowRecognizer();
   }
   syncShadowBar();
+}
+
+function toggleShadowSpeechCheck() {
+  const cue = state.english?.[state.current];
+  if (!cue) return;
+  if (state.shadowRecognizing) {
+    stopShadowRecognizer();
+    if ($('shadow-status')) $('shadow-status').textContent = 'Konuşma kontrolü durduruldu.';
+    syncShadowBar();
+    return;
+  }
+  const Ctor = getSpeechRecognitionCtor();
+  if (!Ctor) {
+    if ($('shadow-status')) $('shadow-status').textContent = 'Bu tarayıcı konuşma tanımayı desteklemiyor.';
+    return;
+  }
+  stopSpeech();
+  stopShadowStream();
+  const cueIdx = state.current;
+  const targetText = StudyTools.cleanSpeechText ? StudyTools.cleanSpeechText(cue.text) : cue.text;
+  try {
+    const rec = new Ctor();
+    shadowRecognizer = rec;
+    rec.lang = 'en-US';
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    rec.onresult = event => {
+      if (shadowRecognizer !== rec || state.current !== cueIdx) return;
+      const transcript = String(event?.results?.[0]?.[0]?.transcript || '').trim();
+      const grade = StudyTools.gradeDictation(targetText, transcript);
+      const diffBox = $('shadow-speech-diff');
+      if (diffBox) {
+        diffBox.replaceChildren(...grade.tokens.map(tok => el('span', `dictation-token ${tok.ok ? 'is-ok' : 'is-miss'}`, tok.word)));
+        diffBox.classList.remove('hidden');
+      }
+      if ($('shadow-status')) {
+        $('shadow-status').textContent = grade.exact
+          ? `✓ Harika telaffuz! %100 eşleşme (“${transcript}”)`
+          : `%${grade.accuracy} eşleşme (${grade.matchedCount}/${grade.expectedCount} kelime) — Algılanan: “${transcript}”`;
+      }
+    };
+    rec.onerror = event => {
+      if (shadowRecognizer !== rec) return;
+      state.shadowRecognizing = false;
+      shadowRecognizer = null;
+      const code = event?.error || '';
+      if ($('shadow-status')) {
+        $('shadow-status').textContent = code === 'not-allowed'
+          ? 'Mikrofon izni verilmedi.'
+          : (code === 'no-speech' ? 'Ses algılanamadı, tekrar deneyebilirsin.' : 'Konuşma tanıma başlatılamadı (çevrimdışı veya desteklenmiyor olabilir).');
+      }
+      syncShadowBar();
+    };
+    rec.onend = () => {
+      if (shadowRecognizer === rec) {
+        shadowRecognizer = null;
+        state.shadowRecognizing = false;
+        syncShadowBar();
+      }
+    };
+    state.shadowRecognizing = true;
+    const diffBox = $('shadow-speech-diff');
+    if (diffBox) { diffBox.replaceChildren(); diffBox.classList.add('hidden'); }
+    if ($('shadow-status')) $('shadow-status').textContent = 'Dinleniyor… Aktif İngilizce repliği yüksek sesle oku.';
+    syncShadowBar();
+    rec.start();
+  } catch {
+    stopShadowRecognizer();
+    if ($('shadow-status')) $('shadow-status').textContent = 'Konuşma tanıma başlatılamadı.';
+    syncShadowBar();
+  }
 }
 
 async function toggleShadowRecording() {

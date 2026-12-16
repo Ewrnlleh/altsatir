@@ -307,12 +307,16 @@ async function run() {
       const manifest = await manifestResp.json();
       const overflow = document.documentElement.scrollWidth > document.documentElement.clientWidth;
       const ld = JSON.parse(document.querySelector('script[type="application/ld+json"]')?.textContent || '{}');
+      document.getElementById('tab-sample')?.click();
+      const packCards = document.querySelectorAll('#scene-pack-grid .pack-card').length;
+      document.getElementById('tab-upload')?.click();
       return {
         swReg,
         overflow,
         hasFileHandlers: Array.isArray(manifest.file_handlers) && manifest.file_handlers.length > 0,
         hasShareTarget: Boolean(manifest.share_target && manifest.share_target.method === 'POST'),
-        ldDesc: ld.description || ''
+        ldDesc: ld.description || '',
+        packCards
       };
     })()`);
     assert.equal(landingState.swReg, true);
@@ -320,6 +324,7 @@ async function run() {
     assert.equal(landingState.hasFileHandlers, true);
     assert.equal(landingState.hasShareTarget, true);
     assert.match(landingState.ldDesc, /8\.850\+/);
+    assert.equal(landingState.packCards, 5, 'Örnek sekmesinde 5 uzun sahne paketi kartı görünmeli');
 
     // 3) Start sample scene, test offline dictionary popover + save, insights drawer, and all 6 vocab tabs + Dizme solve
     const studyResult = await cdp.eval(`(async () => {
@@ -374,7 +379,9 @@ async function run() {
         insightsVisible,
         tabCount: document.querySelectorAll('#vocabulary-panel .drawer-tab').length,
         scrambleFeedback,
-        desktopDrawerOverflow
+        desktopDrawerOverflow,
+        hasShareBtn: Boolean(document.getElementById('share-scene-btn')),
+        hasConnectedSection: Boolean(document.getElementById('insights-connected-section'))
       };
     })()`);
 
@@ -385,6 +392,8 @@ async function run() {
     assert.equal(studyResult.tabCount, 6);
     assert.match(studyResult.scrambleFeedback, /Doğru dizilim/);
     assert.equal(studyResult.desktopDrawerOverflow, false);
+    assert.equal(studyResult.hasShareBtn, true, 'çalışma menüsünde sahneyi paylaş düğmesi olmalı');
+    assert.equal(studyResult.hasConnectedSection, true, 'bölüm özetinde hızlı konuşma bölümü olmalı');
 
     // 4) Mobile 360x640 overflow check on 6-tab drawer and study view
     await cdp.send('Emulation.setDeviceMetricsOverride', {

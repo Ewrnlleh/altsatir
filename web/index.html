@@ -283,6 +283,15 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
             </div>
             <button class="primary-button" id="load-sample" type="button">Örnekle başla <span>→</span></button>
           </div>
+          <div class="sample-box pack-box">
+            <div class="sample-info">
+              <span class="step-label">UZUN SAHNE PAKETLERİ · 24 CÜMLE · ÇEVRİMDIŞI</span>
+              <h3>Tam uzunlukta bölüm kesiti seç</h3>
+              <p>Altyazı dosyası aramadan seyahat, iş görüşmesi, acil servis, mahkeme veya klasik sinema sahnesiyle hemen çalış.</p>
+              <div class="sample-scene-grid" id="scene-pack-grid" aria-label="Uzun sahne paketleri"></div>
+              <p class="mini-status" id="pack-status" role="status"></p>
+            </div>
+          </div>
         </div>
 
         <details class="guide-note" id="how-it-works">
@@ -334,6 +343,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
               <button class="tool-chip" id="current-phrase" type="button">İfade seç</button>
               <button class="tool-chip" id="current-slow" type="button">0,7× Yavaş dinle</button>
               <button class="tool-chip" id="toggle-settings" type="button" aria-expanded="false" aria-controls="settings-panel">⚙ Ayarlar</button>
+              <button class="tool-chip" id="share-scene-btn" type="button" title="Bu sahneyi tek bağlantıyla paylaş (sunucusuz)">🔗 Sahneyi paylaş</button>
               <button class="tool-chip" id="open-shortcuts" type="button" aria-label="Klavye kısayolları" title="Klavye kısayolları (?)">? Kısayollar</button>
             </div>
             </details>
@@ -489,8 +499,10 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
             <button class="tool-chip" id="shadow-record-btn" type="button">🎙 Kaydet</button>
             <button class="tool-chip" id="shadow-play-btn" type="button" disabled>▶ Kaydımı dinle</button>
             <button class="tool-chip" id="shadow-compare-btn" type="button" disabled>⇄ Karşılaştır</button>
+            <button class="tool-chip hidden" id="shadow-recognize-btn" type="button" title="Cümleyi sesli oku ve kelime kelime kontrol et">🗣 Söyle & Kontrol Et</button>
             <button class="text-link" id="shadow-close-btn" type="button">Gizle</button>
           </div>
+          <div class="dictation-diff hidden" id="shadow-speech-diff" aria-live="polite"></div>
           <p class="mini-status" id="shadow-status" role="status">Repliği dinle, ardından kendi sesinle tekrar edip karşılaştır (yalnızca bu cihazda bellekte tutulur).</p>
         </section>
 
@@ -677,6 +689,10 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
       <section class="insights-section hidden" id="insights-grammar-section">
         <h3>Yakalanan Dilbilgisi Yapıları</h3>
         <div id="insights-grammar"></div>
+      </section>
+      <section class="insights-section hidden" id="insights-connected-section">
+        <h3>Hızlı Konuşma ve Ses Birleşmeleri</h3>
+        <div id="insights-connected"></div>
       </section>
       <section class="insights-section">
         <h3>Bölümde En Sık Geçen Kelimeler</h3>

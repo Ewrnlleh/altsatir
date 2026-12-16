@@ -100,6 +100,9 @@ body {
 
 .actions { display: grid; gap: 8px; }
 .action-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.basket-bar { display: flex; gap: 6px; align-items: stretch; }
+.btn-basket { flex: 1; min-height: 36px; padding: 7px 10px; background: var(--teal); box-shadow: 0 3px 0 #12493b; }
+.btn-basket:hover:not(:disabled) { background: #165544; }
 
 button {
   font: inherit;

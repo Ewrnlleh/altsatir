@@ -36,6 +36,14 @@
       "512": "icons/icon-512.png"
     }
   },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+Shift+S"
+      },
+      "description": "AltSatır Köprüsünü Aç"
+    }
+  },
   "content_scripts": [
     {
       "matches": [

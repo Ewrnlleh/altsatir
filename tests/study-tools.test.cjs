@@ -2295,7 +2295,7 @@ test('Service Worker çevrimdışı navigate isteğinde index.html yedeğini ve 
     },
     caches: {
       async open() { return { async addAll() {}, async put() {} }; },
-      async keys() { return ['altsatir-shell-v13', 'altsatir-shell-v14', 'other-cache']; },
+      async keys() { return ['altsatir-shell-v14', 'altsatir-shell-v15', 'other-cache']; },
       async delete(key) { deletedCaches.push(key); return true; },
       async match(req) {
         const key = typeof req === 'string' ? req : req.url;
@@ -2311,7 +2311,9 @@ test('Service Worker çevrimdışı navigate isteğinde index.html yedeğini ve 
   let waitPromise = null;
   listeners.activate({ waitUntil(p) { waitPromise = p; } });
   await waitPromise;
-  assert.deepEqual(deletedCaches, ['altsatir-shell-v13']);
+  assert.deepEqual(deletedCaches, ['altsatir-shell-v14']);
+  assert.match(swSource, /\.\/packs\/travel-hotel\.json/);
+  assert.match(swSource, /\.\/packs\/classic-noir\.json/);
 
   // 2) Önbellek boşken çevrimdışı navigate isteği undefined değil geçerli Response.error() döndürür
   let emptyRespPromise = null;
@@ -3083,4 +3085,224 @@ test('yükleme slotları (1 Zorunlu, 2 TR, 3 Video) birlikte eşleştiğinde ve 
   c.document.getElementById('study-tr-file').click = () => { trPickerClicked = true; };
   vm.runInContext('$("open-tr-picker").listeners.click();', c);
   assert.equal(trPickerClicked, true);
+});
+
+test('5 çevrimdışı uzun sahne paketi geçerli çift dilli replikler içerir ve tembel yüklenir', async () => {
+  const packsDir = path.join(__dirname, '..', 'web');
+  const c = withDom(app({}, {
+    fetch: async url => {
+      const rel = String(url || '').replace(/^\.\//, '');
+      const full = path.join(packsDir, rel);
+      const raw = fs.readFileSync(full, 'utf8');
+      return { ok: true, status: 200, async json() { return JSON.parse(raw); } };
+    }
+  }));
+
+  const packs = vm.runInContext('SCENE_PACKS', c);
+  assert.equal(packs.length, 5, '5 uzun sahne paketi tanımlı olmalı');
+  assert.equal(vm.runInContext('SAMPLE_SCENES.length', c), 4, 'kısa örnek sahneler korunmalı');
+
+  for (const pack of packs) {
+    const filePath = path.join(packsDir, pack.path.replace(/^\.\//, ''));
+    assert.ok(fs.existsSync(filePath), `paket dosyası bulunmalı: ${pack.path}`);
+    const data = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    assert.ok(data.enCues.length >= 20, `${pack.id} en az 20 EN replik içermeli`);
+    assert.equal(data.trCues.length, data.enCues.length, `${pack.id} EN ve TR satır sayısı eşit olmalı`);
+    assert.equal(c.StudyTools.validCues(data.enCues), true, `${pack.id} EN validCues geçmeli`);
+    assert.equal(c.StudyTools.validCues(data.trCues), true, `${pack.id} TR validCues geçmeli`);
+  }
+
+  const loaded = await vm.runInContext('loadScenePack("job-interview", true)', c);
+  assert.equal(loaded, true);
+  assert.ok(vm.runInContext('state.english.length >= 20', c));
+  assert.ok(vm.runInContext('state.turkishMatches.some(Boolean)', c));
+  assert.match(vm.runInContext('fileName', c), /Is-Gorusmesi/i);
+});
+
+test('Neden Duyamadım (hızlı konuşma) yakalayıcısı, popover etiketi ve SpeechRecognition telaffuz kontrolü çalışır', async () => {
+  let recInstance = null;
+  class FakeSpeechRecognition {
+    constructor() { recInstance = this; this.lang = ''; }
+    start() { this.started = true; }
+    abort() { this.aborted = true; }
+  }
+
+  const c = withDom(app({}, {
+    SpeechRecognition: FakeSpeechRecognition
+  }));
+
+  const didYou = c.StudyTools.findConnectedSpeech('Did you tell him what happened?', [], []);
+  assert.ok(didYou.some(m => /you/.test(m.title)), 'did you yakalanmalı');
+  assert.ok(didYou.some(m => /zamir kaynaşması/i.test(m.title)), 'tell him H-düşmesi yakalanmalı');
+
+  const gonnaVerb = c.StudyTools.findConnectedSpeech('We are going to leave before noon.', [], []);
+  assert.ok(gonnaVerb.some(m => /gonna/.test(m.title)), 'going to + fiil yakalanmalı');
+
+  const gonnaPlace = c.StudyTools.findConnectedSpeech('We are going to the bank now.', [], []);
+  assert.equal(gonnaPlace.some(m => /gonna/.test(m.title)), false, 'going to + the bank (yer adı) gonna olarak işaretlenmemeli');
+
+  const outOf = c.StudyTools.findConnectedSpeech('We are out of time and could have missed it.', [], []);
+  assert.ok(outOf.some(m => /outta/.test(m.title)), 'out of yakalanmalı');
+  assert.ok(outOf.some(m => /coulda/.test(m.title)), 'could have yakalanmalı');
+
+  // Okuyucu + Popover + Bölüm Özeti + SpeechRecognition entegrasyonu
+  c._csText = 'Did you tell him we are going to leave?\nWe are out of time.';
+  await vm.runInContext('handlePastedText(_csText, "Hızlı Konuşma Sahnesi")', c);
+  assert.ok(vm.runInContext('state.english[0].connected.length >= 1', c));
+  assert.equal(vm.runInContext('hasPattern(state.english[0])', c), true);
+
+  vm.runInContext('const cs = state.english[0].connected[0]; selectIdiom(0, cs.startOffset, cs);', c);
+  assert.equal(vm.runInContext('$("popover-badge").textContent', c), 'Hızlı konuşma');
+  assert.match(vm.runInContext('$("popover-expanded").textContent', c), /Ses birleşmesi:/);
+
+  vm.runInContext('openInsightsDrawer();', c);
+  assert.ok(vm.runInContext('episodeAnalysis.connectedSpeech.length >= 2', c), 'bölüm özetinde hızlı konuşma listelenmeli');
+
+  // SpeechRecognition telaffuz kontrolü
+  vm.runInContext('toggleShadowBar(true); toggleShadowSpeechCheck();', c);
+  assert.equal(vm.runInContext('state.shadowRecognizing', c), true);
+  assert.ok(recInstance && recInstance.started && recInstance.lang === 'en-US');
+  recInstance.onresult({ results: [[{ transcript: 'Did you tell him we are going to leave' }]] });
+  assert.match(vm.runInContext('$("shadow-status").textContent', c), /%100|eşleşme/);
+  recInstance.onend();
+  assert.equal(vm.runInContext('state.shadowRecognizing', c), false);
+});
+
+test('sunucusuz tek bağlantı sahne paylaşımı (#s=) sıkıştırma, 40+ kesit kırpma ve 64 KiB zip-bomb korumasıyla çalışır', async () => {
+  const c = withDom(app());
+
+  const enCues = [
+    { start: 1, end: 3.5, text: 'Did you get the file?' },
+    { start: 4, end: 6.5, text: 'Yes, I put it on your desk.' }
+  ];
+  const encoded = await c.StudyTools.encodeSharedScene({
+    title: 'Kısa Sahne',
+    enCues,
+    trMatches: ['Dosyayı aldın mı?', 'Evet, masana bıraktım.'],
+    syntheticTime: false,
+    youtubeVideoId: 'dQw4w9WgXcQ',
+    currentIndex: 0
+  });
+  assert.ok(encoded && encoded.token.length > 10 && encoded.clipped === false);
+  assert.match(encoded.token, /^[A-Za-z0-9_-]+$/);
+
+  const decoded = await c.StudyTools.decodeSharedScene(encoded.token);
+  assert.equal(decoded.title, 'Kısa Sahne');
+  assert.equal(decoded.enCues.length, 2);
+  assert.equal(decoded.trCues[1].text, 'Evet, masana bıraktım.');
+  assert.equal(decoded.youtubeVideoId, 'dQw4w9WgXcQ');
+  assert.equal(decoded.syntheticTime, false);
+
+  // 40+ cümleli uzun sahne aktif cümle etrafında 15 cümleye otomatik kırpılır
+  const longCues = Array.from({ length: 60 }, (_, i) => ({
+    start: i * 3,
+    end: i * 3 + 2.5,
+    text: `Line number ${i + 1} in the episode.`
+  }));
+  const longEnc = await c.StudyTools.encodeSharedScene({
+    title: 'Uzun Bölüm',
+    enCues: longCues,
+    trMatches: longCues.map((_, i) => `Satır ${i + 1}`),
+    currentIndex: 30
+  });
+  assert.equal(longEnc.clipped, true);
+  assert.equal(longEnc.cueCount, 15);
+  const longDec = await c.StudyTools.decodeSharedScene(longEnc.token);
+  assert.equal(longDec.enCues.length, 15);
+  assert.match(longDec.title, /\(Kesit\)/);
+
+  // Geçersiz token ve >64 KiB sıkıştırılmış zip-bomb reddedilir
+  assert.equal(await c.StudyTools.decodeSharedScene('!!!invalid!!!'), null);
+  assert.equal(await c.StudyTools.decodeSharedScene('a'.repeat(17000)), null);
+  const bombBytes = zlib.deflateRawSync(Buffer.alloc(90000, 65));
+  const bombToken = bombBytes.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  assert.equal(await c.StudyTools.decodeSharedScene(bombToken), null, '64 KiB üstü açılan paylaşım verisi reddedilmeli');
+
+  // Hash tüketici (#s=...) sahneyi doğrudan yükler ve URL hash'ini temizler
+  let replacedUrl = '';
+  const cHash = withDom(app({}, {
+    location: { origin: 'https://altsatir.vercel.app', pathname: '/', search: '', hash: `#s=${encoded.token}` },
+    history: { replaceState(_s, _t, u) { replacedUrl = u; } }
+  }));
+  await vm.runInContext('consumeSharedSceneHash()', cHash);
+  assert.equal(vm.runInContext('state.english.length', cHash), 2);
+  assert.equal(vm.runInContext('state.youtubeVideoId', cHash), 'dQw4w9WgXcQ');
+  assert.equal(replacedUrl, '/');
+});
+
+test('genişletilmiş çevrimdışı bağlam kuralları, ek-kök sözlük çözümü ve deyim kapsamı çalışır', () => {
+  const c = app();
+  assert.ok(vm.runInContext('Object.keys(CONTEXT_RULES).length >= 85', c), 'en az 85 bağlam kuralı olmalı');
+  assert.ok(vm.runInContext('SUBTITLE_IDIOMS.length >= 320', c), 'en az 320 deyim/öbek olmalı');
+
+  // Yeni çok anlamlı bağlam kuralları
+  assert.match(c.StudyTools.contextMeaning('sharp', "Be here at seven o'clock sharp.") || '', /tam|vaktinde/i);
+  assert.match(c.StudyTools.contextMeaning('spare', 'We have a spare key in the car.') || '', /yedek/i);
+  assert.match(c.StudyTools.contextMeaning('case', 'The detective closed the murder case.') || '', /dava|dosya/i);
+
+  // Önek / sonek kök çıkarımı (doğrudan sözlükte yoksa güvenli ek çözümlemesi)
+  const rewatch = c.StudyTools.dictionaryLookup('rewatch');
+  assert.ok(rewatch && rewatch.lemma === 'watch' && /yeniden:/i.test(rewatch.meaning), 'rewatch öneki çözülmeli');
+  const breakable = c.StudyTools.dictionaryLookup('breakable');
+  assert.ok(breakable && breakable.lemma === 'break' && /-ebilir/i.test(breakable.meaning), 'breakable soneki çözülmeli');
+  const misread = c.StudyTools.dictionaryLookup('misread');
+  assert.ok(misread && /yanlış:/i.test(misread.meaning), 'misread öneki çözülmeli');
+  // Kısa/uydurma dizelerde yanlış eşleşme üretmez
+  assert.equal(c.StudyTools.dictionaryLookup('unzz'), null);
+});
+
+test('eklenti Replik Sepeti, Alt+Shift+S komutu ve bağımlılıksız ZIP paketleyici çalışır', () => {
+  const core = require(path.join(__dirname, '..', 'extension', 'capture-core.js'));
+  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'extension', 'manifest.json'), 'utf8'));
+
+  assert.equal(manifest.commands?._execute_action?.suggested_key?.default, 'Alt+Shift+S');
+
+  let basket = [];
+  basket = core.appendToClipBasket(basket, {
+    title: 'Dedektif Bölümü',
+    currentTime: 5.2,
+    enCues: [
+      { start: 1, end: 3.5, text: 'Wait outside.' },
+      { start: 4.5, end: 7, text: 'Did you check the lock?' }
+    ],
+    trCues: [
+      { start: 1, end: 3.5, text: 'Dışarıda bekle.' },
+      { start: 4.5, end: 7, text: 'Kilidi kontrol ettin mi?' }
+    ]
+  });
+  assert.equal(basket.length, 1);
+  assert.equal(basket[0].text, 'Did you check the lock?');
+  assert.equal(basket[0].trText, 'Kilidi kontrol ettin mi?');
+
+  // Aynı replik tekrar eklenmez (dedup)
+  basket = core.appendToClipBasket(basket, {
+    title: 'Dedektif Bölümü',
+    currentTime: 5.5,
+    enCues: [{ start: 4.5, end: 7, text: 'Did you check the lock?' }]
+  });
+  assert.equal(basket.length, 1);
+
+  basket = core.appendToClipBasket(basket, {
+    title: 'İkinci Sahne',
+    activeText: 'We need a backup plan.'
+  });
+  assert.equal(basket.length, 2);
+
+  const payload = core.basketToImportPayload(basket);
+  assert.ok(payload);
+  assert.equal(payload.syntheticTime, true);
+  assert.equal(payload.enCues.length, 2);
+  assert.equal(payload.trCues.length, 1);
+  assert.match(payload.title, /Replik Sepeti \(2 cümle\)/);
+
+  // Paketleyici ZIP çıktısı geçerli PK\x03\x04 yapısında olmalı ve manifest.json içermeli
+  const { execFileSync } = require('node:child_process');
+  const scriptPath = path.join(__dirname, '..', 'scripts', 'pack-extension.mjs');
+  execFileSync(process.execPath, [scriptPath], { cwd: path.join(__dirname, '..') });
+  const zipPath = path.join(__dirname, '..', 'dist', `altsatir-extension-v${manifest.version}.zip`);
+  assert.ok(fs.existsSync(zipPath), 'ZIP paketi üretilmeli');
+  const zipBuf = fs.readFileSync(zipPath);
+  assert.equal(zipBuf.readUInt32LE(0), 0x04034b50, 'geçerli ZIP başlığı (PK\\x03\\x04)');
+  assert.ok(zipBuf.includes(Buffer.from('manifest.json')), 'ZIP içinde manifest.json olmalı');
+  assert.ok(zipBuf.includes(Buffer.from('capture-core.js')), 'ZIP içinde capture-core.js olmalı');
 });

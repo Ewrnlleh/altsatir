@@ -2,9 +2,11 @@
   const core = globalThis.AltSatirCaptureCore;
   const ORIGIN_STORAGE_KEY = 'altsatirTargetOrigin';
   const IMPORT_STORAGE_KEY = 'altsatirPendingImport';
+  const BASKET_STORAGE_KEY = 'altsatirClipBasket';
   const $ = id => document.getElementById(id);
 
   let captured = null;
+  let clipBasket = [];
   let targetOrigin = core.DEFAULT_ORIGIN;
 
   function setFeedback(text, isError = false) {
@@ -22,8 +24,37 @@
   function setButtonsEnabled(enabled) {
     $('send-full').disabled = !enabled;
     $('send-clip').disabled = !enabled;
+    if ($('basket-add')) $('basket-add').disabled = !enabled;
     $('copy-srt').disabled = !enabled;
     $('download-srt').disabled = !enabled;
+  }
+
+  function renderBasketBar() {
+    const bar = $('basket-bar');
+    const countEl = $('basket-count');
+    if (!bar || !countEl) return;
+    countEl.textContent = String(clipBasket.length);
+    bar.classList.toggle('hidden', clipBasket.length === 0);
+  }
+
+  function loadBasket() {
+    chrome.storage.local.get(BASKET_STORAGE_KEY, result => {
+      clipBasket = Array.isArray(result?.[BASKET_STORAGE_KEY]) ? result[BASKET_STORAGE_KEY] : [];
+      renderBasketBar();
+    });
+  }
+
+  function addCurrentCueToBasket() {
+    if (!captured?.ok) return;
+    const before = clipBasket.length;
+    clipBasket = core.appendToClipBasket(clipBasket, captured);
+    chrome.storage.local.set({ [BASKET_STORAGE_KEY]: clipBasket });
+    renderBasketBar();
+    if (clipBasket.length > before) {
+      setFeedback(`✓ Replik sepete eklendi (${clipBasket.length} kayıt). İzlemeye devam edebilirsin.`);
+    } else {
+      setFeedback('Bu replik zaten sepetinde kayıtlı.');
+    }
   }
 
   function sourceLabel(source) {
@@ -111,31 +142,7 @@
     }
   }
 
-  async function sendToAltSatir(clipOnly) {
-    if (!captured?.enCues?.length) return;
-    let enCues = captured.enCues;
-    let trCues = captured.trCues || null;
-    let title = captured.title;
-
-    if (clipOnly && enCues.length > 1) {
-      enCues = core.sliceAroundTime(enCues, captured.currentTime, 3);
-      if (trCues?.length && enCues.length) {
-        const minT = Math.max(0, enCues[0].start - 2);
-        const maxT = enCues[enCues.length - 1].end + 2;
-        const slicedTr = trCues.filter(c => c.end >= minT && c.start <= maxT);
-        trCues = slicedTr.length ? slicedTr : null;
-      }
-      title = `${captured.title} (Kesit)`;
-    }
-
-    const payload = {
-      title,
-      enCues,
-      trCues,
-      syntheticTime: captured.source === 'live-caption',
-      youtubeVideoId: captured.source === 'live-caption' ? '' : (captured.youtubeVideoId || '')
-    };
-
+  async function deliverPayloadToAltSatir(payload) {
     try {
       const importId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       const parsedOrigin = new URL(targetOrigin);
@@ -166,9 +173,45 @@
         await chrome.tabs.create({ url });
         setFeedback('AltSatır açılıyor ve altyazı aktarılıyor…');
       }
+      return true;
     } catch {
       setFeedback('AltSatır sekmesi açılamadı. Tekrar dene.', true);
+      return false;
     }
+  }
+
+  async function sendToAltSatir(clipOnly) {
+    if (!captured?.enCues?.length) return;
+    let enCues = captured.enCues;
+    let trCues = captured.trCues || null;
+    let title = captured.title;
+
+    if (clipOnly && enCues.length > 1) {
+      enCues = core.sliceAroundTime(enCues, captured.currentTime, 3);
+      if (trCues?.length && enCues.length) {
+        const minT = Math.max(0, enCues[0].start - 2);
+        const maxT = enCues[enCues.length - 1].end + 2;
+        const slicedTr = trCues.filter(c => c.end >= minT && c.start <= maxT);
+        trCues = slicedTr.length ? slicedTr : null;
+      }
+      title = `${captured.title} (Kesit)`;
+    }
+
+    const payload = {
+      title,
+      enCues,
+      trCues,
+      syntheticTime: captured.source === 'live-caption',
+      youtubeVideoId: captured.source === 'live-caption' ? '' : (captured.youtubeVideoId || '')
+    };
+
+    await deliverPayloadToAltSatir(payload);
+  }
+
+  async function sendBasketToAltSatir() {
+    const payload = core.basketToImportPayload(clipBasket);
+    if (!payload) return;
+    await deliverPayloadToAltSatir(payload);
   }
 
   async function copyAsSrt() {
@@ -210,6 +253,14 @@
 
   $('send-full').addEventListener('click', () => sendToAltSatir(false));
   $('send-clip').addEventListener('click', () => sendToAltSatir(true));
+  $('basket-add')?.addEventListener('click', addCurrentCueToBasket);
+  $('basket-open')?.addEventListener('click', sendBasketToAltSatir);
+  $('basket-clear')?.addEventListener('click', () => {
+    clipBasket = [];
+    chrome.storage.local.remove(BASKET_STORAGE_KEY);
+    renderBasketBar();
+    setFeedback('Replik sepeti temizlendi.');
+  });
   $('copy-srt').addEventListener('click', copyAsSrt);
   $('download-srt').addEventListener('click', downloadAsSrt);
   $('rescan').addEventListener('click', scanActiveTab);
@@ -221,5 +272,6 @@
   });
 
   loadOriginSetting();
+  loadBasket();
   scanActiveTab();
 })();

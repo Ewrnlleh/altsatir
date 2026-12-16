@@ -28,6 +28,11 @@
     <div class="actions">
       <button class="btn-primary" id="send-full" type="button" disabled>🚀 Tüm Bölümü AltSatır'da Aç</button>
       <button class="btn-secondary" id="send-clip" type="button" disabled>📌 Aktif Kesiti Gönder (±3 satır)</button>
+      <button class="btn-secondary" id="basket-add" type="button" disabled>➕ Aktif Cümleyi Sepete Ekle</button>
+      <div class="basket-bar hidden" id="basket-bar">
+        <button class="btn-primary btn-basket" id="basket-open" type="button">📥 Sepeti Aç (<span id="basket-count">0</span>)</button>
+        <button class="btn-mini" id="basket-clear" type="button" title="Biriktirilen replikleri temizle">Temizle</button>
+      </div>
       <div class="action-row">
         <button class="btn-mini" id="copy-srt" type="button" disabled>📋 .srt Kopyala</button>
         <button class="btn-mini" id="download-srt" type="button" disabled>⬇ .srt İndir</button>
