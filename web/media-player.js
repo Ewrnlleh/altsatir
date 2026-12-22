@@ -282,30 +282,10 @@ function renderMediaCaption() {
   }
   if (!trEl) return;
 
-  const trSubtitle = state.turkishMatches?.[index];
-  if (trSubtitle) {
-    const pill = el('span', 'tr-source-pill', 'TR Altyazı');
-    trEl.replaceChildren(pill, document.createTextNode(trSubtitle));
-    return;
-  }
-
-  const result = state.translations.get(cue.text);
-  if (result) {
-    if (result.source === 'device') {
-      const pill = el('span', 'tr-source-pill', 'Cihaz içi');
-      trEl.replaceChildren(pill, document.createTextNode(result.text));
-    } else {
-      trEl.textContent = result.text;
-    }
-  } else if (state.errors.has(cue.text)) {
-    const errMsg = state.errors.get(cue.text)?.message || '';
-    trEl.textContent = navigatorIsOffline()
-      ? 'İnternet bağlantısı yok. Bağlandıktan sonra tekrar deneyebilirsin.'
-      : (/kota doldu/i.test(errMsg) ? errMsg : 'Çeviri hizmetinden yanıt alınamadı. Tekrar deneyebilirsin.');
-    trEl.append(createTranslationRetry(cue.text, () => renderInlineTranslation(index)));
-    appendOfflineGlossaryHint(trEl, cue);
-  } else {
-    trEl.textContent = 'Çevriliyor…';
+  const status = typeof populateCueTranslationElement === 'function'
+    ? populateCueTranslationElement(trEl, index, () => renderInlineTranslation(index))
+    : 'pending';
+  if (status === 'pending') {
     const version = sessionVersion;
     const expectedText = cue.text;
     ensureTranslation(expectedText)

@@ -55,8 +55,15 @@ function moveLine(direction) {
   const visible = visibleIndices();
   const index = direction > 0 ? visible.find(i => i > state.current) : visible.filter(i => i < state.current).at(-1);
   if (index !== undefined) {
+    const coachAlreadyCompleted = direction > 0 && typeof readOnboardingState === 'function' && (() => {
+      const ob = readOnboardingState();
+      return !ob.dismissedCoach && ob.tap && (ob.save || vocabulary.length > 0) && ob.next;
+    })();
     selectLine(index, true, true);
-    if (direction > 0 && typeof markOnboardingStep === 'function') markOnboardingStep('next');
+    if (direction > 0) {
+      if (coachAlreadyCompleted && typeof dismissStudyCoach === 'function') dismissStudyCoach();
+      else if (typeof markOnboardingStep === 'function') markOnboardingStep('next');
+    }
   }
 }
 
@@ -239,6 +246,37 @@ function renderInlineTranslation(index) {
   return result;
 }
 
+function populateCueTranslationElement(targetEl, index, onRetry) {
+  const cue = state.english?.[index];
+  if (!targetEl || !cue) return 'empty';
+  const text = cue.text;
+  const trSubtitle = state.turkishMatches?.[index];
+  if (trSubtitle) {
+    targetEl.replaceChildren(el('span', 'tr-source-pill', 'TR Altyazı'), document.createTextNode(trSubtitle));
+    return 'matched';
+  }
+  const result = state.translations.get(text);
+  if (result) {
+    if (result.source === 'device') {
+      targetEl.replaceChildren(el('span', 'tr-source-pill', 'Cihaz içi'), document.createTextNode(result.text));
+    } else {
+      targetEl.textContent = result.text;
+    }
+    return 'translated';
+  }
+  if (state.errors.has(text)) {
+    const errMsg = state.errors.get(text)?.message || '';
+    targetEl.textContent = navigatorIsOffline()
+      ? 'İnternet bağlantısı yok. Bağlandıktan sonra tekrar deneyebilirsin.'
+      : (/kota doldu/i.test(errMsg) ? errMsg : 'Çeviri hizmetinden yanıt alınamadı. Tekrar deneyebilirsin.');
+    targetEl.append(createTranslationRetry(text, onRetry));
+    appendOfflineGlossaryHint(targetEl, cue);
+    return 'error';
+  }
+  targetEl.textContent = 'Çevriliyor…';
+  return 'pending';
+}
+
 function updateInlineTranslation(index) {
   if (!state.english?.[index]) return;
   const row = $('transcript').querySelector(`[data-index="${index}"]`);
@@ -270,32 +308,10 @@ function updateInlineTranslation(index) {
 
   if (!expanded) return;
 
-  const trSubtitle = state.turkishMatches?.[index];
-  if (trSubtitle) {
-    const pill = el('span', 'tr-source-pill', 'TR Altyazı');
-    answer.replaceChildren(pill, document.createTextNode(trSubtitle));
-    return;
-  }
-
-  const result = state.translations.get(text);
-  if (result) {
-    if (result.source === 'device') {
-      const pill = el('span', 'tr-source-pill', 'Cihaz içi');
-      answer.replaceChildren(pill, document.createTextNode(result.text));
-    } else {
-      answer.textContent = result.text;
-    }
-  } else if (state.errors.has(text)) {
-    const errMsg = state.errors.get(text)?.message || '';
-    answer.textContent = navigatorIsOffline()
-      ? 'İnternet bağlantısı yok. Bağlandıktan sonra tekrar deneyebilirsin.'
-      : (/kota doldu/i.test(errMsg) ? errMsg : 'Çeviri hizmetinden yanıt alınamadı. Tekrar deneyebilirsin.');
-    answer.append(createTranslationRetry(text, () => renderInlineTranslation(index)));
-    appendOfflineGlossaryHint(answer, state.english[index]);
+  const status = populateCueTranslationElement(answer, index, () => renderInlineTranslation(index));
+  if (status === 'error') {
     fallback.href = `https://translate.google.com/?sl=en&tl=tr&text=${encodeURIComponent(text)}&op=translate`;
     fallback.classList.remove('hidden');
-  } else {
-    answer.textContent = 'Çevriliyor…';
   }
 }
 
@@ -737,13 +753,15 @@ function appendSelectableWords(line, text, index, fromMediaOverlay = false) {
       : `${match[0]} kelimesinin Türkçe anlamı`);
     word.addEventListener('click', event => {
       event.stopPropagation();
-      if (fromMediaOverlay) {
-        if (isYouTubeMediaActive()) {
-          if (state.ytPlaying) sendYouTubeCommand('pauseVideo');
-        } else {
-          const media = $('study-media');
-          if (media && media.paused === false) media.pause?.();
-        }
+      const sameTarget = !event.shiftKey && !state.phraseMode && state.selectedWord?.index === index &&
+        (idiom
+          ? (state.selectedWord.startOffset === idiom.startOffset && state.selectedWord.endOffset === idiom.endOffset)
+          : (state.selectedWord.startOffset === match.index && state.selectedWord.endOffset === match.index));
+      if (sameTarget) {
+        state.selectedWord = null;
+        state.phraseMode = false;
+        renderWordSelection();
+        return;
       }
       if (state.phraseMode && state.selectedWord?.index === index) {
         state.phraseMode = false;
@@ -868,12 +886,12 @@ function renderTranscript() {
     button.addEventListener('click', () => selectLine(index, false));
 
     const actions = el('div', 'inline-actions');
-    const listen = el('button', '', '▶ Dinle');
+    const listen = el('button', 'inline-listen', '▶ Dinle');
     listen.type = 'button';
     listen.setAttribute('aria-label', `${state.syntheticTime ? `${index + 1}.` : fmt(cue.start)} satırını dinle`);
     listen.addEventListener('click', event => { event.stopPropagation(); speakText(cue.text, listen); });
 
-    const slowListen = el('button', '', '0,7× Yavaş');
+    const slowListen = el('button', 'inline-slow', '0,7× Yavaş');
     slowListen.type = 'button';
     slowListen.title = 'Yavaş hızda dinle (R)';
     slowListen.addEventListener('click', event => { event.stopPropagation(); speakText(cue.text, slowListen, 0.7); });
@@ -965,12 +983,13 @@ function renderTranscript() {
     updateBrowseStatus();
   };
 
-  if (source.length > 400 && typeof requestAnimationFrame === 'function') {
+  const listOpen = Boolean($('study')?.classList?.contains?.('show-lines'));
+  if (listOpen && source.length > 400 && typeof requestAnimationFrame === 'function') {
     list.replaceChildren(el('p', 'transcript-empty', 'Cümleler hazırlanıyor…'));
     let offset = 0;
     const buildChunk = () => {
       if (version !== transcriptRenderVersion || source !== state.english) return;
-      const end = Math.min(offset + 15, matches.length);
+      const end = Math.min(offset + 40, matches.length);
       while (offset < end) buildRow(matches[offset++]);
       if (offset < matches.length) yieldToBrowser().then(buildChunk);
       else finish();
@@ -999,26 +1018,26 @@ function parseJumpLine(value) {
   return Number.isInteger(line) && line >= 1 ? line : null;
 }
 
-function jumpToLineNumber(lineNumber) {
-  const targetIndex = Math.max(0, Math.min(state.english.length - 1, lineNumber - 1));
+function clearFiltersForCueAndSelect(targetIndex, scroll = true) {
+  if (typeof subtitleSearchTimer !== 'undefined') clearTimeout(subtitleSearchTimer);
   $('subtitle-search').value = '';
   if (state.onlyBookmarks && !isBookmarked(state.english[targetIndex])) state.onlyBookmarks = false;
   if (state.onlyIdioms && !hasPattern(state.english[targetIndex])) state.onlyIdioms = false;
   syncStudyOptions();
   renderTranscript();
-  selectLine(targetIndex);
+  selectLine(targetIndex, scroll);
+}
+
+function jumpToLineNumber(lineNumber) {
+  const targetIndex = Math.max(0, Math.min(state.english.length - 1, lineNumber - 1));
+  clearFiltersForCueAndSelect(targetIndex);
   $('browse-status').textContent = `#${targetIndex + 1}. cümleye geçildi.`;
 }
 
 function jumpToTime(seconds) {
   const index = state.english.findIndex(cue => cue.end >= seconds);
   const targetIndex = index < 0 ? state.english.length - 1 : index;
-  $('subtitle-search').value = '';
-  if (state.onlyBookmarks && !isBookmarked(state.english[targetIndex])) state.onlyBookmarks = false;
-  if (state.onlyIdioms && !hasPattern(state.english[targetIndex])) state.onlyIdioms = false;
-  syncStudyOptions();
-  renderTranscript();
-  selectLine(targetIndex);
+  clearFiltersForCueAndSelect(targetIndex);
   $('browse-status').textContent = `${fmt(seconds)} için en yakın satır: ${fmt(state.english[state.current].start)}`;
 }
 
@@ -1277,10 +1296,8 @@ function stopShadowRecognizer() {
 
 function syncShadowBar() {
   const bar = $('shadow-bar');
-  const chip = $('quick-shadow');
   const open = Boolean(state.shadowBarOpen && state.english?.length);
   if (bar) bar.classList.toggle('hidden', !open);
-  if (chip) chip.setAttribute('aria-pressed', String(open));
   const recBtn = $('shadow-record-btn');
   if (recBtn) {
     recBtn.textContent = state.shadowRecording ? '⏹ Durdur' : '🎙 Kaydet';

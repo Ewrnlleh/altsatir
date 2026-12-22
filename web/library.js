@@ -353,32 +353,55 @@ function persistVocabulary() {
   }
 }
 
-function addVocabulary(selected, meaning, category = '') {
-  const cue = state.english?.[selected.index];
-  if (!cue || state.selectedWord !== selected) return;
-  if (!meaning || vocabulary.some(entry => entry.term.toLowerCase() === selected.text.toLowerCase() && entry.sentence === cue.text)) return;
-  if (vocabulary.length >= 2000) {
-    $('vocabulary-status').textContent = 'Liste 2000 kayda ulaştı. Yeni kelime eklemek için bazı kayıtları kaldır.';
-    openVocabularyDrawer('list');
-    return;
+function insertVocabularyEntry({ term, meaning, sentence, start = 0, sourceFile = fileName, category = '', note = '', markCoach = true }) {
+  const cleanTerm = String(term || '').trim().slice(0, 120);
+  const cleanMeaning = String(meaning || '').trim().slice(0, 240);
+  if (!cleanTerm || !cleanMeaning) return { status: 'invalid' };
+  const cleanSentence = String(sentence || cleanTerm).trim().slice(0, 500) || cleanTerm;
+  if (vocabulary.some(v => v.term.toLowerCase() === cleanTerm.toLowerCase() && v.sentence === cleanSentence)) {
+    return { status: 'duplicate' };
   }
-  vocabulary.push({
-    term: selected.text,
-    meaning,
-    sentence: cue.text,
-    start: cue.start,
-    fileName,
+  if (vocabulary.length >= 2000) return { status: 'limit' };
+  const entry = {
+    term: cleanTerm,
+    meaning: cleanMeaning,
+    sentence: cleanSentence,
+    start: Number.isFinite(start) ? start : 0,
+    fileName: sourceFile || 'Kişisel liste',
     addedAt: Date.now(),
     reps: 0,
     interval: 0,
     ease: 2.5,
     nextReview: Date.now(),
+    ...(category ? { category } : {}),
+    ...(note ? { note: String(note).trim().slice(0, 500) } : {})
+  };
+  vocabulary.push(entry);
+  persistVocabulary();
+  updateVocabBadges();
+  if (markCoach && typeof markOnboardingStep === 'function') markOnboardingStep('save');
+  return { status: 'added', entry };
+}
+
+function addVocabulary(selected, meaning, category = '') {
+  const cue = state.english?.[selected.index];
+  if (!cue || state.selectedWord !== selected || !meaning) return;
+  const res = insertVocabularyEntry({
+    term: selected.text,
+    meaning,
+    sentence: cue.text,
+    start: cue.start,
+    sourceFile: fileName,
     category
   });
-  persistVocabulary();
+  if (res.status === 'limit') {
+    $('vocabulary-status').textContent = 'Liste 2000 kayda ulaştı. Yeni kelime eklemek için bazı kayıtları kaldır.';
+    openVocabularyDrawer('list');
+    return;
+  }
+  if (res.status !== 'added') return;
   renderVocabulary();
   renderWordSelection();
-  if (typeof markOnboardingStep === 'function') markOnboardingStep('save');
 }
 
 function updateVocabBadges() {
@@ -584,12 +607,7 @@ function renderVocabulary() {
         const exact = state.english.findIndex(c => c.text === entry.sentence && Math.abs(c.start - entry.start) < 2);
         const targetIdx = exact >= 0 ? exact : state.english.findIndex(c => c.text === entry.sentence);
         if (targetIdx >= 0) {
-          $('subtitle-search').value = '';
-          if (state.onlyBookmarks && !isBookmarked(state.english[targetIdx])) state.onlyBookmarks = false;
-          if (state.onlyIdioms && !hasPattern(state.english[targetIdx])) state.onlyIdioms = false;
-          syncStudyOptions();
-          renderTranscript();
-          selectLine(targetIdx, true);
+          clearFiltersForCueAndSelect(targetIdx, true);
         } else {
           jumpToTime(entry.start);
         }
@@ -903,24 +921,20 @@ function renderInsightsDrawer() {
         const exists = cue && vocabulary.some(v => v.term.toLowerCase() === termToSave.toLowerCase() && v.sentence === cue.text);
         if (exists) { saveBtn.textContent = '✓ Kayıtlı'; saveBtn.disabled = true; }
         saveBtn.addEventListener('click', () => {
-          if (!cue || vocabulary.length >= 2000) return;
-          vocabulary.push({
+          if (!cue) return;
+          const res = insertVocabularyEntry({
             term: termToSave,
             meaning: adv.meaning,
             sentence: cue.text,
             start: cue.start,
-            fileName,
-            addedAt: Date.now(),
-            reps: 0,
-            interval: 0,
-            ease: 2.5,
-            nextReview: Date.now(),
+            sourceFile: fileName,
             category: adv.level
           });
-          persistVocabulary();
-          renderVocabulary();
-          saveBtn.textContent = '✓ Kayıtlı';
-          saveBtn.disabled = true;
+          if (res.status === 'added' || res.status === 'duplicate') {
+            renderVocabulary();
+            saveBtn.textContent = '✓ Kayıtlı';
+            saveBtn.disabled = true;
+          }
         });
         const knownBtn = el('button', 'known-word-btn', '✓ Biliyorum');
         knownBtn.type = 'button';
@@ -959,24 +973,20 @@ function renderInsightsDrawer() {
       const exists = cue && vocabulary.some(v => v.term.toLowerCase() === exp.phrase.toLowerCase() && v.sentence === cue.text);
       if (exists) { saveBtn.textContent = '✓ Kayıtlı'; saveBtn.disabled = true; }
       saveBtn.addEventListener('click', () => {
-        if (!cue || vocabulary.length >= 2000) return;
-        vocabulary.push({
+        if (!cue) return;
+        const res = insertVocabularyEntry({
           term: exp.phrase,
           meaning: exp.meaning,
           sentence: cue.text,
           start: cue.start,
-          fileName,
-          addedAt: Date.now(),
-          reps: 0,
-          interval: 0,
-          ease: 2.5,
-          nextReview: Date.now(),
+          sourceFile: fileName,
           category: exp.category
         });
-        persistVocabulary();
-        renderVocabulary();
-        saveBtn.textContent = '✓ Kayıtlı';
-        saveBtn.disabled = true;
+        if (res.status === 'added' || res.status === 'duplicate') {
+          renderVocabulary();
+          saveBtn.textContent = '✓ Kayıtlı';
+          saveBtn.disabled = true;
+        }
       });
       actions.append(goBtn, saveBtn);
       item.append(main, actions);
@@ -1161,39 +1171,26 @@ function openShortcutsModal() {
 
 function switchVocabTab(tab) {
   vocabTab = tab;
-  $('vocab-tab-list').classList.toggle('is-active', tab === 'list');
-  $('vocab-tab-cards').classList.toggle('is-active', tab === 'cards');
-  $('vocab-tab-cloze').classList.toggle('is-active', tab === 'cloze');
-  $('vocab-tab-dictation').classList.toggle('is-active', tab === 'dictation');
-  $('vocab-tab-quiz')?.classList.toggle('is-active', tab === 'quiz');
-  $('vocab-tab-scramble')?.classList.toggle('is-active', tab === 'scramble');
-  $('vocab-tab-list').setAttribute('aria-selected', String(tab === 'list'));
-  $('vocab-tab-cards').setAttribute('aria-selected', String(tab === 'cards'));
-  $('vocab-tab-cloze').setAttribute('aria-selected', String(tab === 'cloze'));
-  $('vocab-tab-dictation').setAttribute('aria-selected', String(tab === 'dictation'));
-  $('vocab-tab-quiz')?.setAttribute('aria-selected', String(tab === 'quiz'));
-  $('vocab-tab-scramble')?.setAttribute('aria-selected', String(tab === 'scramble'));
-  $('vocab-tab-list').tabIndex = tab === 'list' ? 0 : -1;
-  $('vocab-tab-cards').tabIndex = tab === 'cards' ? 0 : -1;
-  $('vocab-tab-cloze').tabIndex = tab === 'cloze' ? 0 : -1;
-  $('vocab-tab-dictation').tabIndex = tab === 'dictation' ? 0 : -1;
-  if ($('vocab-tab-quiz')) $('vocab-tab-quiz').tabIndex = tab === 'quiz' ? 0 : -1;
-  if ($('vocab-tab-scramble')) $('vocab-tab-scramble').tabIndex = tab === 'scramble' ? 0 : -1;
-
-  $('vocab-list-view').classList.toggle('hidden', tab !== 'list');
-  $('flashcard-view').classList.toggle('hidden', tab !== 'cards');
-  $('cloze-view').classList.toggle('hidden', tab !== 'cloze');
-  $('dictation-view').classList.toggle('hidden', tab !== 'dictation');
-  $('quiz-view')?.classList.toggle('hidden', tab !== 'quiz');
-  $('scramble-view')?.classList.toggle('hidden', tab !== 'scramble');
+  const tabs = [
+    ['list', 'vocab-tab-list', 'vocab-list-view', renderVocabulary],
+    ['cards', 'vocab-tab-cards', 'flashcard-view', buildFlashcardDeck],
+    ['cloze', 'vocab-tab-cloze', 'cloze-view', buildClozeDeck],
+    ['dictation', 'vocab-tab-dictation', 'dictation-view', buildDictationDeck],
+    ['quiz', 'vocab-tab-quiz', 'quiz-view', buildQuizDeckView],
+    ['scramble', 'vocab-tab-scramble', 'scramble-view', buildScrambleDeckView]
+  ];
+  for (const [key, btnId, viewId, renderFn] of tabs) {
+    const active = tab === key;
+    const btn = $(btnId);
+    if (btn) {
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-selected', String(active));
+      btn.tabIndex = active ? 0 : -1;
+    }
+    $(viewId)?.classList.toggle('hidden', !active);
+    if (active) renderFn();
+  }
   $('daily-workout-view')?.classList.toggle('hidden', tab !== 'daily');
-
-  if (tab === 'list') renderVocabulary();
-  if (tab === 'cards') buildFlashcardDeck();
-  if (tab === 'cloze') buildClozeDeck();
-  if (tab === 'dictation') buildDictationDeck();
-  if (tab === 'quiz') buildQuizDeckView();
-  if (tab === 'scramble') buildScrambleDeckView();
   if (tab === 'daily') buildDailyWorkoutView();
 }
 

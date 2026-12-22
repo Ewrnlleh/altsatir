@@ -87,13 +87,19 @@ $('cancel-loading').addEventListener('click', () => {
   }
 });
 
+let subtitleSearchTimer = null;
 $('subtitle-search').addEventListener('input', () => {
   if (!state.english) return;
-  if ($('subtitle-search').value.trim()) setLineListVisible(true);
-  renderTranscript();
-  updateProgress();
+  clearTimeout(subtitleSearchTimer);
+  subtitleSearchTimer = setTimeout(() => {
+    if (!state.english) return;
+    if ($('subtitle-search').value.trim()) setLineListVisible(true);
+    renderTranscript();
+    updateProgress();
+  }, 100);
 });
 $('clear-search').addEventListener('click', () => {
+  clearTimeout(subtitleSearchTimer);
   $('subtitle-search').value = '';
   if (state.english) { renderTranscript(); updateProgress(); }
   $('subtitle-search').focus?.();
@@ -107,12 +113,16 @@ $('clean-sdh').addEventListener('change', event => changeSdhCleaning(event.targe
 
 const toggleRecallMode = () => {
   state.recallMode = !state.recallMode;
+  if (state.recallMode && state.blindListen) state.blindListen = false;
   readingSettings.recallMode = state.recallMode;
+  readingSettings.blindListen = state.blindListen;
   saveReadingSettings();
 };
 const toggleBlindListenMode = () => {
   state.blindListen = !state.blindListen;
+  if (state.blindListen && state.recallMode) state.recallMode = false;
   readingSettings.blindListen = state.blindListen;
+  readingSettings.recallMode = state.recallMode;
   state.revealedEnIndices?.clear?.();
   state.revealedIndices?.clear?.();
   saveReadingSettings();
@@ -236,7 +246,6 @@ $('open-shadow-recorder')?.addEventListener('click', () => {
   $('study-menu').open = false;
   toggleShadowBar(true);
 });
-$('quick-shadow')?.addEventListener('click', () => toggleShadowBar());
 $('shadow-record-btn')?.addEventListener('click', toggleShadowRecording);
 $('shadow-play-btn')?.addEventListener('click', playShadowRecording);
 $('shadow-compare-btn')?.addEventListener('click', compareShadowRecording);
@@ -345,7 +354,6 @@ $('open-vocab').addEventListener('click', () => openVocabularyDrawer('list'));
 $('open-practice').addEventListener('click', () => openVocabularyDrawer('cards'));
 $('open-dictation').addEventListener('click', () => openVocabularyDrawer('dictation'));
 $('open-scramble')?.addEventListener('click', () => openVocabularyDrawer('scramble'));
-$('quick-dictation').addEventListener('click', () => openVocabularyDrawer('dictation'));
 $('quick-review').addEventListener('click', () => openVocabularyDrawer('cards'));
 $('finish-practice').addEventListener('click', () => openVocabularyDrawer('cards'));
 $('open-insights').addEventListener('click', openInsightsDrawer);
@@ -381,39 +389,30 @@ $('vocab-add-form')?.addEventListener('submit', event => {
   const rawSentence = ($('manual-vocab-sentence')?.value || '').trim().slice(0, 500);
   const note = ($('manual-vocab-note')?.value || '').trim().slice(0, 500);
   const statusEl = $('vocabulary-status');
-  if (!term || !meaning) {
+  const res = insertVocabularyEntry({
+    term,
+    meaning,
+    sentence: rawSentence || term,
+    start: 0,
+    sourceFile: state.english?.length && fileName ? fileName : 'Kişisel liste',
+    note
+  });
+  if (res.status === 'invalid') {
     if (statusEl) statusEl.textContent = 'Lütfen İngilizce kelime/ifade ve Türkçe anlamını gir.';
     return;
   }
-  const sentence = rawSentence || term;
-  if (vocabulary.some(v => v.term.toLowerCase() === term.toLowerCase() && v.sentence === sentence)) {
+  if (res.status === 'duplicate') {
     if (statusEl) statusEl.textContent = `"${term}" zaten listende kayıtlı.`;
     return;
   }
-  if (vocabulary.length >= 2000) {
+  if (res.status === 'limit') {
     if (statusEl) statusEl.textContent = 'Kelime listesi sınırına (2.000 kayıt) ulaşıldı.';
     return;
   }
-  const entry = {
-    term,
-    meaning,
-    sentence,
-    start: 0,
-    fileName: state.english?.length && fileName ? fileName : 'Kişisel liste',
-    addedAt: Date.now(),
-    reps: 0,
-    interval: 0,
-    ease: 2.5,
-    nextReview: Date.now()
-  };
-  if (note) entry.note = note;
-  vocabulary.push(entry);
-  persistVocabulary();
-  updateVocabBadges();
   renderVocabulary();
   event.target.reset?.();
   if ($('vocab-add-details')) $('vocab-add-details').open = false;
-  if (statusEl) statusEl.textContent = `"${term}" listene eklendi.`;
+  if (statusEl) statusEl.textContent = `"${res.entry.term}" listene eklendi.`;
 });
 $('dismiss-onboarding')?.addEventListener('click', dismissLandingOnboarding);
 $('dismiss-coach')?.addEventListener('click', dismissStudyCoach);
@@ -830,6 +829,18 @@ document.addEventListener('keydown', event => {
       syncMediaStage();
       return;
     }
+    const menu = $('study-menu');
+    if (menu?.open) {
+      menu.open = false;
+      menu.querySelector?.('summary')?.focus?.();
+      return;
+    }
+    const settingsPanel = $('settings-panel');
+    if (settingsPanel && !settingsPanel.classList.contains('hidden')) {
+      settingsPanel.classList.add('hidden');
+      $('toggle-settings')?.setAttribute('aria-expanded', 'false');
+      return;
+    }
     closeDrawers();
     state.selectedWord = null;
     state.phraseMode = false;
@@ -928,7 +939,11 @@ document.addEventListener('keydown', event => {
 });
 
 window.addEventListener('pagehide', saveSession);
-$('vocabulary-search').addEventListener('input', renderVocabulary);
+let vocabSearchTimer = null;
+$('vocabulary-search').addEventListener('input', () => {
+  clearTimeout(vocabSearchTimer);
+  vocabSearchTimer = setTimeout(renderVocabulary, 100);
+});
 for (const id of ['reading-theme', 'reading-size', 'reading-spacing']) {
   $(id).addEventListener('input', saveReadingSettings);
   $(id).addEventListener('change', saveReadingSettings);

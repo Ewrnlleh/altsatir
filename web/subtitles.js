@@ -278,7 +278,7 @@ function updateInsightsBadge() {
   const parts = [`${state.english?.length || 0} cümle`];
   if (wordCount) parts.push(`${wordCount} kelime`);
   if (minCount && !state.syntheticTime) parts.push(`${minCount} dk`);
-  if (state.turkishRaw?.length) parts.push('TR eşleşmeli');
+  if (state.turkishRaw?.length) parts.push('TR ✓');
   $('study-meta').textContent = parts.join(' · ');
 }
 

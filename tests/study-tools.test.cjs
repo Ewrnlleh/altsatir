@@ -2295,7 +2295,7 @@ test('Service Worker çevrimdışı navigate isteğinde index.html yedeğini ve 
     },
     caches: {
       async open() { return { async addAll() {}, async put() {} }; },
-      async keys() { return ['altsatir-shell-v18', 'altsatir-shell-v19', 'other-cache']; },
+      async keys() { return ['altsatir-shell-v19', 'altsatir-shell-v20', 'other-cache']; },
       async delete(key) { deletedCaches.push(key); return true; },
       async match(req) {
         const key = typeof req === 'string' ? req : req.url;
@@ -2311,7 +2311,7 @@ test('Service Worker çevrimdışı navigate isteğinde index.html yedeğini ve 
   let waitPromise = null;
   listeners.activate({ waitUntil(p) { waitPromise = p; } });
   await waitPromise;
-  assert.deepEqual(deletedCaches, ['altsatir-shell-v18']);
+  assert.deepEqual(deletedCaches, ['altsatir-shell-v19']);
   assert.match(swSource, /\.\/media-player\.js/);
   assert.match(swSource, /\.\/practice\.js/);
   assert.match(swSource, /\.\/packs\/travel-hotel\.json/);
@@ -3649,9 +3649,9 @@ test('SRS Zor (hard) puanlaması ve SRT/VTT altyazı dışa aktarımı çalış�
   assert.match(vtt, /^WEBVTT\n\n00:00:01\.250 --> 00:00:03\.500\nHello world\.\nMerhaba dünya\.\n\n01:01:01\.005 --> 01:01:03\.200\nSee you later\.\n$/);
 });
 
-test('SW v19 güncelleme bildirimi, çevrimdışı şerit, geri al ve manuel kelime ekleme bağlantıları hazırdır', () => {
+test('SW v20 güncelleme bildirimi, çevrimdışı şerit, geri al ve manuel kelime ekleme bağlantıları hazırdır', () => {
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'web', 'sw.js'), 'utf8');
-  assert.match(swSrc, /const CACHE_NAME = 'altsatir-shell-v19'/);
+  assert.match(swSrc, /const CACHE_NAME = 'altsatir-shell-v20'/);
   assert.match(swSrc, /SKIP_WAITING/);
   const html = fs.readFileSync(path.join(__dirname, '..', 'web', 'index.html'), 'utf8');
   for (const id of ['sw-update-banner', 'offline-notice', 'undo-banner', 'clear-all-data', 'export-srt-btn', 'export-vtt-btn', 'vocab-add-form']) {
@@ -3664,4 +3664,65 @@ test('SW v19 güncelleme bildirimi, çevrimdışı şerit, geri al ve manuel kel
   assert.match(html, /extension/i);
   const css = fs.readFileSync(path.join(__dirname, '..', 'web', 'styles.css'), 'utf8');
   assert.equal(css.includes('.learning-route'), false);
+  assert.equal(css.includes('.study-nav-center'), false);
+});
+
+test('Kendini dene ile Önce dinle çakışmaz, aynı kelimeye ikinci dokunuş kartı kapatır ve video üstü kelimede sürdür çalışır', () => {
+  const c = withDom(app());
+  vm.runInContext(`
+    state.rawCues = [{ start: 0, end: 4, text: 'Hold on tight.' }];
+    rebuildEnglishCues(false);
+    state.studying = true;
+    state.mediaUrl = 'blob:demo';
+    const media = $('study-media');
+    media.paused = false;
+    media.pause = () => { media.paused = true; };
+    media.play = () => { media.paused = false; return Promise.resolve(); };
+
+    // 1) Recall and Blind Listen are mutually exclusive
+    toggleRecallMode();
+    globalThis.mode1 = { recall: state.recallMode, blind: state.blindListen };
+    toggleBlindListenMode();
+    globalThis.mode2 = { recall: state.recallMode, blind: state.blindListen };
+    toggleRecallMode();
+    globalThis.mode3 = { recall: state.recallMode, blind: state.blindListen };
+
+    // 2) Clicking a word in enlarged video overlay pauses AND sets pausedForWord = true
+    const appended = [];
+    const cap = { append(...args) { appended.push(...args); } };
+    appendSelectableWords(cap, state.english[0].text, 0, true);
+    const wordBtns = appended.filter(n => n && typeof n === 'object' && n.className && n.className.includes('subtitle-word'));
+    wordBtns[0].listeners.click({ stopPropagation() {}, shiftKey: false });
+    globalThis.afterOverlayClick = { paused: media.paused, pausedForWord: state.pausedForWord, selected: Boolean(state.selectedWord) };
+
+    // 3) Second click on the same word toggles popover closed
+    wordBtns[0].listeners.click({ stopPropagation() {}, shiftKey: false });
+    globalThis.afterSecondClick = { selected: Boolean(state.selectedWord) };
+  `, c);
+  assert.deepEqual(JSON.parse(JSON.stringify(c.mode1)), { recall: true, blind: false });
+  assert.deepEqual(JSON.parse(JSON.stringify(c.mode2)), { recall: false, blind: true });
+  assert.deepEqual(JSON.parse(JSON.stringify(c.mode3)), { recall: true, blind: false });
+  assert.deepEqual(JSON.parse(JSON.stringify(c.afterOverlayClick)), { paused: true, pausedForWord: true, selected: true });
+  assert.deepEqual(JSON.parse(JSON.stringify(c.afterSecondClick)), { selected: false });
+
+  vm.runInContext(`
+    state.rawCues = [
+      { start: 0, end: 2, text: 'First line.' },
+      { start: 2, end: 4, text: 'Second line.' },
+      { start: 4, end: 6, text: 'Third line.' }
+    ];
+    rebuildEnglishCues(false);
+    state.current = 0;
+    const r1 = insertVocabularyEntry({ term: 'tight', meaning: 'sıkı', sentence: 'First line.' });
+    const r2 = insertVocabularyEntry({ term: 'TIGHT', meaning: 'sıkı', sentence: 'First line.' });
+    markOnboardingStep('tap');
+    moveLine(1);
+    globalThis.coachAfterStep3 = readOnboardingState().dismissedCoach;
+    moveLine(1);
+    globalThis.coachAfterNextMove = readOnboardingState().dismissedCoach;
+    globalThis.insertResults = [r1.status, r2.status];
+  `, c);
+  assert.deepEqual(JSON.parse(JSON.stringify(c.insertResults)), ['added', 'duplicate']);
+  assert.equal(c.coachAfterStep3, false, '3. adım tamamlandığı anda tebrik görünür kalmalı');
+  assert.equal(c.coachAfterNextMove, true, 'bir sonraki ilerleyişte koç otomatik gizlenmeli');
 });

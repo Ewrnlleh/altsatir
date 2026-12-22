@@ -1,3 +1,40 @@
+function normalizePracticeText(value) {
+  return String(value || '').trim().toLowerCase().replace(/[’‘`]/g, "'").replace(/\s+/g, ' ');
+}
+
+function createTermAudioRow(term, sentence) {
+  const row = el('div', 'vocab-entry-controls');
+  const listenBtn = el('button', '', '▶ Kelime');
+  listenBtn.type = 'button';
+  listenBtn.addEventListener('click', () => speakText(term, listenBtn));
+  const sentenceBtn = el('button', '', '▶ Cümle');
+  sentenceBtn.type = 'button';
+  sentenceBtn.addEventListener('click', () => speakText(sentence, sentenceBtn));
+  row.append(listenBtn, sentenceBtn);
+  return row;
+}
+
+function createSceneClipButton(startSec) {
+  const clipBtn = el('button', '', '🎬 Sahne sesi');
+  clipBtn.type = 'button';
+  clipBtn.addEventListener('click', () => {
+    stopSpeech();
+    const target = Math.max(0, startSec + (state.mediaOffset || 0) - 0.04);
+    if (!state.mediaUrl && state.youtubeVideoId && typeof sendYouTubeCommand === 'function') {
+      state.ytCurrentTime = target;
+      ytLastSyncAt = Date.now();
+      sendYouTubeCommand('seekTo', [target, true]);
+      sendYouTubeCommand('playVideo', []);
+      return;
+    }
+    const media = $('study-media');
+    if (typeof markProgrammaticSeek === 'function') markProgrammaticSeek();
+    media.currentTime = target;
+    media.play?.()?.catch?.(() => {});
+  });
+  return clipBtn;
+}
+
 function rateCurrentFlashcard(rating) {
   if (flashcardIndex >= flashcardDeck.length) return;
   const cardData = flashcardDeck[flashcardIndex];
@@ -59,17 +96,7 @@ function renderFlashcardView() {
 
   const card = el('div', 'flashcard');
   card.append(el('p', 'flashcard-term', cardData.term));
-
-  const audioRow = el('div', 'vocab-entry-controls');
-  const listenBtn = el('button', '', '▶ Kelime');
-  listenBtn.type = 'button';
-  listenBtn.addEventListener('click', () => speakText(cardData.term, listenBtn));
-  const sentenceBtn = el('button', '', '▶ Cümle');
-  sentenceBtn.type = 'button';
-  sentenceBtn.addEventListener('click', () => speakText(cardData.sentence, sentenceBtn));
-  audioRow.append(listenBtn, sentenceBtn);
-  card.append(audioRow);
-
+  card.append(createTermAudioRow(cardData.term, cardData.sentence));
   card.append(buildHighlightedSentence('p', 'flashcard-context', cardData.sentence, cardData.term));
 
   if (!flashcardFlipped) {
@@ -160,12 +187,11 @@ function renderClozeView() {
   controls.append(showAnswerBtn, listenSentenceBtn, nextBtn);
 
   let clozeReviewed = false;
-  const norm = s => s.trim().toLowerCase().replace(/[’‘`]/g, "'").replace(/\s+/g, ' ');
   const evaluate = revealOnly => {
     clozeChecked = true;
     checkBtn.textContent = 'Sonraki →';
     feedback.classList.remove('hidden', 'is-ok', 'is-miss');
-    if (!revealOnly && norm(input.value) === norm(cloze.answer)) {
+    if (!revealOnly && normalizePracticeText(input.value) === normalizePracticeText(cloze.answer)) {
       feedback.textContent = `✓ Doğru! "${cloze.answer}"`;
       feedback.classList.add('is-ok');
       if (!clozeReviewed) {
@@ -317,24 +343,7 @@ function renderDictationView() {
   slowBtn.addEventListener('click', () => speakText(item.text, slowBtn, 0.7));
   audioRow.append(playBtn, slowBtn);
   if (item.fromScene && (state.mediaUrl || state.youtubeVideoId) && !state.syntheticTime) {
-    const clipBtn = el('button', '', '🎬 Sahne sesi');
-    clipBtn.type = 'button';
-    clipBtn.addEventListener('click', () => {
-      stopSpeech();
-      if (!state.mediaUrl && state.youtubeVideoId && typeof sendYouTubeCommand === 'function') {
-        const target = Math.max(0, item.start + (state.mediaOffset || 0) - 0.04);
-        state.ytCurrentTime = target;
-        ytLastSyncAt = Date.now();
-        sendYouTubeCommand('seekTo', [target, true]);
-        sendYouTubeCommand('playVideo', []);
-        return;
-      }
-      const media = $('study-media');
-      if (typeof markProgrammaticSeek === 'function') markProgrammaticSeek();
-      media.currentTime = Math.max(0, item.start + (state.mediaOffset || 0) - 0.04);
-      media.play?.()?.catch?.(() => {});
-    });
-    audioRow.append(clipBtn);
+    audioRow.append(createSceneClipButton(item.start));
   }
   card.append(audioRow);
 
@@ -485,17 +494,7 @@ function renderQuizView() {
 
   const card = el('div', 'quiz-card');
   card.append(el('p', 'flashcard-term', q.entry.term));
-
-  const audioRow = el('div', 'vocab-entry-controls');
-  const listenBtn = el('button', '', '▶ Kelime');
-  listenBtn.type = 'button';
-  listenBtn.addEventListener('click', () => speakText(q.entry.term, listenBtn));
-  const sentenceBtn = el('button', '', '▶ Cümle');
-  sentenceBtn.type = 'button';
-  sentenceBtn.addEventListener('click', () => speakText(q.entry.sentence, sentenceBtn));
-  audioRow.append(listenBtn, sentenceBtn);
-  card.append(audioRow);
-
+  card.append(createTermAudioRow(q.entry.term, q.entry.sentence));
   card.append(buildHighlightedSentence('p', 'flashcard-context', q.entry.sentence, q.entry.term));
 
   const optionsGrid = el('div', 'quiz-options');
@@ -582,16 +581,15 @@ function removeScrambleSlot(slotIdx) {
 function giveScrambleHint() {
   if (scrambleChecked || scrambleIndex >= scrambleDeck.length) return;
   const item = scrambleDeck[scrambleIndex];
-  const norm = w => String(w || '').toLowerCase().replace(/[’‘`]/g, "'");
   // Trim any wrong suffix first so hint places the next correct token cleanly
   while (scramblePlaced.length > 0) {
     const idx = scramblePlaced.length - 1;
-    if (norm(scramblePlaced[idx].word) === norm(item.tokens[idx])) break;
+    if (normalizePracticeText(scramblePlaced[idx].word) === normalizePracticeText(item.tokens[idx])) break;
     scramblePlaced.pop();
   }
   const nextPos = scramblePlaced.length;
   if (nextPos >= item.tokens.length) return;
-  const targetNorm = norm(item.tokens[nextPos]);
+  const targetNorm = normalizePracticeText(item.tokens[nextPos]);
   const usedIds = new Set(scramblePlaced.map(p => p.id));
   const candidate = item.shuffled.find(chip => !usedIds.has(chip.id) && chip.norm === targetNorm);
   if (candidate) {
@@ -606,7 +604,7 @@ function evaluateScramble(revealOnly = false) {
   const item = scrambleDeck[scrambleIndex];
   if (revealOnly) {
     scrambleUsedHint = true;
-    scramblePlaced = item.tokens.map((word, id) => ({ id, word, norm: word.toLowerCase().replace(/[’‘`]/g, "'") }));
+    scramblePlaced = item.tokens.map((word, id) => ({ id, word, norm: normalizePracticeText(word) }));
   }
   const grade = StudyTools.checkScrambleAnswer(item.tokens, scramblePlaced.map(p => p.word));
   scrambleChecked = true;
@@ -696,24 +694,7 @@ function renderScrambleView() {
   slowBtn.addEventListener('click', () => speakText(item.sentence, slowBtn, 0.7));
   audioRow.append(listenBtn, slowBtn);
   if (item.fromScene && (state.mediaUrl || state.youtubeVideoId) && !state.syntheticTime) {
-    const clipBtn = el('button', '', '🎬 Sahne sesi');
-    clipBtn.type = 'button';
-    clipBtn.addEventListener('click', () => {
-      stopSpeech();
-      if (!state.mediaUrl && state.youtubeVideoId && typeof sendYouTubeCommand === 'function') {
-        const target = Math.max(0, item.start + (state.mediaOffset || 0) - 0.04);
-        state.ytCurrentTime = target;
-        ytLastSyncAt = Date.now();
-        sendYouTubeCommand('seekTo', [target, true]);
-        sendYouTubeCommand('playVideo', []);
-        return;
-      }
-      const media = $('study-media');
-      if (typeof markProgrammaticSeek === 'function') markProgrammaticSeek();
-      media.currentTime = Math.max(0, item.start + (state.mediaOffset || 0) - 0.04);
-      media.play?.()?.catch?.(() => {});
-    });
-    audioRow.append(clipBtn);
+    audioRow.append(createSceneClipButton(item.start));
   }
   card.append(audioRow);
 
@@ -925,15 +906,7 @@ function renderDailyWorkoutView() {
     const q = item.quizItem;
     const card = el('div', 'quiz-card');
     card.append(el('p', 'flashcard-term', item.entry.term));
-    const audioRow = el('div', 'vocab-entry-controls');
-    const listenBtn = el('button', '', '▶ Kelime');
-    listenBtn.type = 'button';
-    listenBtn.addEventListener('click', () => speakText(item.entry.term, listenBtn));
-    const sentenceBtn = el('button', '', '▶ Cümle');
-    sentenceBtn.type = 'button';
-    sentenceBtn.addEventListener('click', () => speakText(item.entry.sentence, sentenceBtn));
-    audioRow.append(listenBtn, sentenceBtn);
-    card.append(audioRow, buildHighlightedSentence('p', 'flashcard-context', item.entry.sentence, item.entry.term));
+    card.append(createTermAudioRow(item.entry.term, item.entry.sentence), buildHighlightedSentence('p', 'flashcard-context', item.entry.sentence, item.entry.term));
 
     const optionsGrid = el('div', 'quiz-options');
     q.options.forEach((optText, optIdx) => {
@@ -989,12 +962,11 @@ function renderDailyWorkoutView() {
     controls.append(revealBtn, skipBtn);
 
     let graded = false;
-    const norm = s => s.trim().toLowerCase().replace(/[’‘`]/g, "'").replace(/\s+/g, ' ');
     const evaluate = revealOnly => {
       dailyStepDone = true;
       checkBtn.textContent = dailyIndex + 1 < dailyDeck.length ? 'Sonraki →' : 'Bitir →';
       feedback.classList.remove('hidden', 'is-ok', 'is-miss');
-      const ok = !revealOnly && norm(input.value) === norm(item.cloze.answer);
+      const ok = !revealOnly && normalizePracticeText(input.value) === normalizePracticeText(item.cloze.answer);
       feedback.textContent = ok ? `✓ Doğru! "${item.cloze.answer}"` : `Doğru cevap: "${item.cloze.answer}"`;
       feedback.classList.add(ok ? 'is-ok' : 'is-miss');
       if (!graded) {
@@ -1018,15 +990,7 @@ function renderDailyWorkoutView() {
   // Fallback / Card step
   const card = el('div', 'flashcard');
   card.append(el('p', 'flashcard-term', item.entry.term));
-  const audioRow = el('div', 'vocab-entry-controls');
-  const listenBtn = el('button', '', '▶ Kelime');
-  listenBtn.type = 'button';
-  listenBtn.addEventListener('click', () => speakText(item.entry.term, listenBtn));
-  const sentenceBtn = el('button', '', '▶ Cümle');
-  sentenceBtn.type = 'button';
-  sentenceBtn.addEventListener('click', () => speakText(item.entry.sentence, sentenceBtn));
-  audioRow.append(listenBtn, sentenceBtn);
-  card.append(audioRow, buildHighlightedSentence('p', 'flashcard-context', item.entry.sentence, item.entry.term));
+  card.append(createTermAudioRow(item.entry.term, item.entry.sentence), buildHighlightedSentence('p', 'flashcard-context', item.entry.sentence, item.entry.term));
 
   if (!dailyCardFlipped) {
     const flip = el('button', 'primary-button', 'Anlamını göster');
@@ -1057,28 +1021,20 @@ function prepEntryKey(entry) {
 
 function savePrepItemToVocabulary(entry) {
   if (!entry || !entry.term || !entry.meaning) return false;
-  const termLower = entry.term.toLowerCase();
-  const sentence = entry.sentence || '';
-  if (vocabulary.some(v => v.term.toLowerCase() === termLower && v.sentence === sentence)) {
+  const res = insertVocabularyEntry({
+    term: entry.term,
+    meaning: entry.meaning,
+    sentence: entry.sentence || '',
+    start: Number.isFinite(entry.start) ? entry.start : 0,
+    sourceFile: fileName,
+    category: entry.level || entry.category || '',
+    markCoach: false
+  });
+  if (res.status === 'duplicate') {
     prepSavedKeys.add(prepEntryKey(entry));
     return false;
   }
-  if (vocabulary.length >= 2000) return false;
-  vocabulary.push({
-    term: entry.term,
-    meaning: entry.meaning,
-    sentence,
-    start: Number.isFinite(entry.start) ? entry.start : 0,
-    fileName,
-    addedAt: Date.now(),
-    reps: 0,
-    interval: 0,
-    ease: 2.5,
-    nextReview: Date.now(),
-    category: entry.level || entry.category || ''
-  });
-  persistVocabulary();
-  updateVocabBadges();
+  if (res.status !== 'added') return false;
   prepSavedKeys.add(prepEntryKey(entry));
   prepSavedCount++;
   return true;
@@ -1180,16 +1136,7 @@ function renderEpisodePrepView() {
   titleRow.append(el('p', 'flashcard-term', q.entry.term));
   if (q.entry.level) titleRow.append(el('span', `badge cefr-pill is-${q.entry.level.toLowerCase()}`, q.entry.level));
   card.append(titleRow);
-
-  const audioRow = el('div', 'vocab-entry-controls');
-  const listenBtn = el('button', '', '▶ Kelime');
-  listenBtn.type = 'button';
-  listenBtn.addEventListener('click', () => speakText(q.entry.term, listenBtn));
-  const sentenceBtn = el('button', '', '▶ Cümle');
-  sentenceBtn.type = 'button';
-  sentenceBtn.addEventListener('click', () => speakText(q.entry.sentence, sentenceBtn));
-  audioRow.append(listenBtn, sentenceBtn);
-  card.append(audioRow, buildHighlightedSentence('p', 'flashcard-context', q.entry.sentence, q.entry.term));
+  card.append(createTermAudioRow(q.entry.term, q.entry.sentence), buildHighlightedSentence('p', 'flashcard-context', q.entry.sentence, q.entry.term));
 
   const optionsGrid = el('div', 'quiz-options');
   q.options.forEach((optText, optIdx) => {
