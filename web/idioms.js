@@ -771,5 +771,50 @@ globalThis.SCENE_PACKS = [
     cueCount: 24,
     description: 'Klasik sinema atmosferinde ileri seviye deyimler ve ses birleşmeleri.',
     path: './packs/classic-noir.json'
+  },
+  {
+    id: 'flatmate-morning',
+    title: 'Ev Arkadaşı ve Ev İşleri',
+    level: 'A2',
+    genre: 'Günlük Yaşam',
+    cueCount: 24,
+    description: 'Ev paylaşımı, faturalar, market alışverişi ve günlük fiil kalıpları.',
+    path: './packs/flatmate-morning.json'
+  },
+  {
+    id: 'restaurant-crisis',
+    title: 'Restoran ve Sipariş Krizi',
+    level: 'A2–B1',
+    genre: 'Yeme & İçme',
+    cueCount: 24,
+    description: 'Masa ayırtma, alerji bildirimi, yanlış sipariş çözümü ve hesap ödeme.',
+    path: './packs/restaurant-crisis.json'
+  },
+  {
+    id: 'startup-sprint',
+    title: 'Ürün Lansmanı ve Ekip Toplantısı',
+    level: 'B1–B2',
+    genre: 'Teknoloji & İş',
+    cueCount: 24,
+    description: 'Yazılım ekibi toplantısı, kapsam tartışması, demo ve iş İngilizcesi.',
+    path: './packs/startup-sprint.json'
+  },
+  {
+    id: 'sitcom-party',
+    title: 'Sürpriz Parti Yanlış Anlaşılması',
+    level: 'B1–B2',
+    genre: 'Komedi',
+    cueCount: 24,
+    description: 'Sitcom temposunda esprili diyaloglar, sır saklama ve günlük konuşma.',
+    path: './packs/sitcom-party.json'
+  },
+  {
+    id: 'scifi-signal',
+    title: 'Derin Uzay: İlk Sinyal',
+    level: 'B2–C1',
+    genre: 'Bilim Kurgu',
+    cueCount: 24,
+    description: 'Bilinmeyen uzay sinyali, etik ikilem ve ileri seviye dilbilgisi yapıları.',
+    path: './packs/scifi-signal.json'
   }
 ];

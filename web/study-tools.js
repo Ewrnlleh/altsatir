@@ -450,6 +450,7 @@ globalThis.StudyTools = {
       speechRate: 0.85,
       voiceUri: '',
       recallMode: false,
+      blindListen: false,
       autoSpeak: false,
       cleanSdh: false,
       translationEmail: ''
@@ -462,6 +463,7 @@ globalThis.StudyTools = {
       speechRate: [0.65, 0.85, 1, 1.15].includes(obj.speechRate) ? obj.speechRate : defaults.speechRate,
       voiceUri: typeof obj.voiceUri === 'string' && obj.voiceUri.length <= 300 ? obj.voiceUri : defaults.voiceUri,
       recallMode: Boolean(obj.recallMode),
+      blindListen: Boolean(obj.blindListen),
       autoSpeak: Boolean(obj.autoSpeak),
       cleanSdh: Boolean(obj.cleanSdh),
       translationEmail: this.validateEmail(obj.translationEmail)
@@ -505,7 +507,7 @@ globalThis.StudyTools = {
     }
     return out;
   },
-  buildFullBackup({ vocabulary = [], shelf = [], session = null, settings = {}, translations = [], knownWords = [] } = {}) {
+  buildFullBackup({ vocabulary = [], shelf = [], session = null, settings = {}, translations = [], knownWords = [], dailyStats = null } = {}) {
     const cleanVocab = [];
     for (const raw of Array.isArray(vocabulary) ? vocabulary : []) {
       if (cleanVocab.length >= 2000) break;
@@ -527,6 +529,7 @@ globalThis.StudyTools = {
       if (cleanShelf.length >= this.maxShelfItems) break;
     }
     cleanShelf.sort((a, b) => b.updatedAt - a.updatedAt);
+    const cleanDailyStats = dailyStats && typeof dailyStats === 'object' ? this.sanitizeDailyStatsObject(dailyStats) : null;
     return {
       app: 'altsatir',
       type: 'altsatir-full-backup',
@@ -535,6 +538,7 @@ globalThis.StudyTools = {
       settings: this.sanitizeSettingsObject(settings),
       vocabulary: cleanVocab,
       knownWords: this.sanitizeKnownWords(knownWords),
+      ...(cleanDailyStats ? { dailyStats: cleanDailyStats } : {}),
       session: validSession ? { ...validSession, translations: this.sanitizeTranslationEntries(validSession.translations, 300) } : null,
       shelf: cleanShelf,
       translations: this.sanitizeTranslationEntries(translations, 1000)
@@ -542,7 +546,7 @@ globalThis.StudyTools = {
   },
   parseBackupPayload(parsed) {
     if (Array.isArray(parsed)) {
-      return { kind: 'vocabulary', vocabulary: parsed, settings: null, session: null, shelf: [], translations: [], knownWords: [] };
+      return { kind: 'vocabulary', vocabulary: parsed, settings: null, session: null, shelf: [], translations: [], knownWords: [], dailyStats: null };
     }
     if (!parsed || typeof parsed !== 'object' || (parsed.type !== 'altsatir-full-backup' && parsed.app !== 'altsatir')) {
       throw new Error('Geçersiz kelime yedek biçimi.');
@@ -572,6 +576,7 @@ globalThis.StudyTools = {
     shelf.sort((a, b) => b.updatedAt - a.updatedAt);
     const translations = this.sanitizeTranslationEntries(parsed.translations, 2000);
     const knownWords = this.sanitizeKnownWords(parsed.knownWords);
+    const dailyStats = parsed.dailyStats && typeof parsed.dailyStats === 'object' ? this.sanitizeDailyStatsObject(parsed.dailyStats) : null;
     return {
       kind: 'full',
       vocabulary: cleanVocab,
@@ -579,7 +584,8 @@ globalThis.StudyTools = {
       session,
       shelf: shelf.slice(0, this.maxShelfItems),
       translations,
-      knownWords
+      knownWords,
+      dailyStats
     };
   },
   sceneId(fileName, cues) {
@@ -2021,27 +2027,37 @@ globalThis.StudyTools = {
     const day = String(d.getDate()).padStart(2, '0');
     return `${y}-${m}-${day}`;
   },
-  readDailyStats(storage, now = Date.now()) {
+  sanitizeDailyStatsObject(parsed, now = Date.now()) {
     const today = this.localDayKey(now);
     const yesterday = this.localDayKey(now - 86400000);
-    const base = { date: today, reviewedToday: 0, goal: 10, streak: 0, lastActiveDate: '' };
+    const base = { date: today, reviewedToday: 0, goal: 10, streak: 0, lastActiveDate: '', history: [] };
+    if (!parsed || typeof parsed !== 'object') return base;
+    const goal = Number.isInteger(parsed.goal) && parsed.goal >= 3 && parsed.goal <= 100 ? parsed.goal : 10;
+    const lastActiveDate = typeof parsed.lastActiveDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.lastActiveDate)
+      ? parsed.lastActiveDate
+      : '';
+    const rawStreak = Number.isInteger(parsed.streak) && parsed.streak >= 0 && parsed.streak <= 10000 ? parsed.streak : 0;
+    const streak = (lastActiveDate === today || lastActiveDate === yesterday) ? rawStreak : 0;
+    const rawReviewed = Number.isInteger(parsed.reviewedToday) && parsed.reviewedToday >= 0 && parsed.reviewedToday <= 10000
+      ? parsed.reviewedToday
+      : 0;
+    const reviewedToday = parsed.date === today ? rawReviewed : 0;
+    const historySet = new Set();
+    for (const d of Array.isArray(parsed.history) ? parsed.history : []) {
+      if (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)) historySet.add(d);
+    }
+    if (lastActiveDate) historySet.add(lastActiveDate);
+    if (reviewedToday > 0) historySet.add(today);
+    const history = [...historySet].sort().slice(-14);
+    return { date: today, reviewedToday, goal, streak, lastActiveDate, history };
+  },
+  readDailyStats(storage, now = Date.now()) {
+    const base = this.sanitizeDailyStatsObject(null, now);
     if (!storage || typeof storage.getItem !== 'function') return base;
     try {
       const raw = storage.getItem(this.dailyStatsKey);
       if (!raw) return base;
-      const parsed = JSON.parse(raw);
-      if (!parsed || typeof parsed !== 'object') return base;
-      const goal = Number.isInteger(parsed.goal) && parsed.goal >= 3 && parsed.goal <= 100 ? parsed.goal : 10;
-      const lastActiveDate = typeof parsed.lastActiveDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.lastActiveDate)
-        ? parsed.lastActiveDate
-        : '';
-      const rawStreak = Number.isInteger(parsed.streak) && parsed.streak >= 0 && parsed.streak <= 10000 ? parsed.streak : 0;
-      const streak = (lastActiveDate === today || lastActiveDate === yesterday) ? rawStreak : 0;
-      const rawReviewed = Number.isInteger(parsed.reviewedToday) && parsed.reviewedToday >= 0 && parsed.reviewedToday <= 10000
-        ? parsed.reviewedToday
-        : 0;
-      const reviewedToday = parsed.date === today ? rawReviewed : 0;
-      return { date: today, reviewedToday, goal, streak, lastActiveDate };
+      return this.sanitizeDailyStatsObject(JSON.parse(raw), now);
     } catch {
       return base;
     }
@@ -2057,10 +2073,55 @@ globalThis.StudyTools = {
       stats.lastActiveDate = today;
     }
     stats.date = today;
+    const historySet = new Set(Array.isArray(stats.history) ? stats.history : []);
+    historySet.add(today);
+    stats.history = [...historySet].sort().slice(-14);
     try {
       storage?.setItem?.(this.dailyStatsKey, JSON.stringify(stats));
     } catch { /* Ignore storage quota errors */ }
     return stats;
+  },
+  setDailyGoal(storage, newGoal, now = Date.now()) {
+    const parsed = Math.floor(Number(newGoal));
+    const goal = Number.isFinite(parsed) ? Math.max(3, Math.min(100, parsed)) : 10;
+    const stats = this.readDailyStats(storage, now);
+    stats.goal = goal;
+    try {
+      storage?.setItem?.(this.dailyStatsKey, JSON.stringify(stats));
+    } catch { /* Ignore storage quota errors */ }
+    return stats;
+  },
+  isWeakWord(entry) {
+    return Boolean(entry && typeof entry.ease === 'number' && entry.ease < 2.4);
+  },
+  summarizeLearningProgress(entries, stats = null, now = Date.now()) {
+    const valid = (Array.isArray(entries) ? entries : []).filter(e => e && typeof e.term === 'string' && e.term.trim());
+    let learned = 0;
+    let learning = 0;
+    const weakEntries = [];
+    for (const e of valid) {
+      const reps = Number(e.reps) || 0;
+      const interval = Number(e.interval) || 0;
+      if (interval >= 7 || reps >= 3) learned++;
+      else if (reps >= 1) learning++;
+      if (this.isWeakWord(e)) weakEntries.push(e);
+    }
+    const total = valid.length;
+    const newCount = Math.max(0, total - learned - learning);
+    const historySet = new Set(Array.isArray(stats?.history) ? stats.history : []);
+    if (stats?.lastActiveDate) historySet.add(stats.lastActiveDate);
+    const dayLabels = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
+    const last7Days = [];
+    let activeDays7 = 0;
+    for (let i = 6; i >= 0; i--) {
+      const ts = now - i * 86400000;
+      const key = this.localDayKey(ts);
+      const isToday = i === 0;
+      const active = historySet.has(key) || (isToday && (stats?.reviewedToday || 0) > 0);
+      if (active) activeDays7++;
+      last7Days.push({ date: key, label: dayLabels[new Date(ts).getDay()], active, isToday });
+    }
+    return { total, learned, learning, newCount, weakEntries, weakCount: weakEntries.length, last7Days, activeDays7 };
   },
   buildDailyWorkout(entries, randomFn = Math.random, maxItems = 10) {
     if (!Array.isArray(entries) || !entries.length) return [];
@@ -2091,6 +2152,59 @@ globalThis.StudyTools = {
       else if (canCloze) mode = 'cloze';
       return { entry, mode, quizItem, cloze };
     });
+  },
+  buildEpisodePrepDeck(analysis, englishCues = [], knownWordsSet = null, maxItems = 8, randomFn = Math.random) {
+    if (!analysis || !Array.isArray(englishCues) || !englishCues.length) return [];
+    const cap = Math.max(1, Math.min(16, Math.floor(Number(maxItems) || 8)));
+    const known = knownWordsSet instanceof Set ? knownWordsSet : new Set(Array.isArray(knownWordsSet) ? knownWordsSet : []);
+
+    const expressions = (Array.isArray(analysis.expressions) ? analysis.expressions : [])
+      .filter(exp => exp && exp.phrase && exp.meaning && !known.has(String(exp.phrase).toLowerCase()))
+      .map(exp => {
+        const cue = englishCues[exp.firstIndex] || englishCues[0];
+        return {
+          term: String(exp.phrase).trim(),
+          meaning: String(exp.meaning).trim(),
+          sentence: cue?.text || '',
+          start: Number.isFinite(cue?.start) ? cue.start : 0,
+          category: exp.category || 'expression',
+          level: ''
+        };
+      });
+
+    const advanced = (Array.isArray(analysis.advancedWords) ? analysis.advancedWords : [])
+      .filter(item => item && item.word && item.meaning && !known.has(String(item.word).toLowerCase()))
+      .map(item => {
+        const cue = englishCues[item.firstIndex] || englishCues[0];
+        return {
+          term: String(item.word).trim(),
+          meaning: String(item.meaning).trim(),
+          sentence: cue?.text || '',
+          start: Number.isFinite(cue?.start) ? cue.start : 0,
+          category: 'dict',
+          level: item.level || ''
+        };
+      });
+
+    const picked = [];
+    const seenTerms = new Set();
+    const pushUnique = candidate => {
+      if (!candidate || picked.length >= cap) return;
+      const key = candidate.term.toLowerCase();
+      if (seenTerms.has(key)) return;
+      seenTerms.add(key);
+      picked.push(candidate);
+    };
+
+    const maxLen = Math.max(expressions.length, advanced.length);
+    for (let i = 0; i < maxLen && picked.length < cap; i++) {
+      if (i < expressions.length) pushUnique(expressions[i]);
+      if (i < advanced.length) pushUnique(advanced[i]);
+    }
+    if (!picked.length) return [];
+
+    const allPool = [...expressions, ...advanced];
+    return this.buildQuizDeck(picked, allPool, randomFn);
   },
   exportVocabularyTsv(entries) {
     if (!Array.isArray(entries) || !entries.length) return '';

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'altsatir-shell-v16';
+const CACHE_NAME = 'altsatir-shell-v18';
 const PENDING_SHARE_KEY = 'altsatir-pending-share-v1';
 const MAX_SHARE_FILES = 20;
 const MAX_SHARE_FILE_BYTES = 12 * 1024 * 1024;
@@ -19,14 +19,21 @@ const ASSETS = [
   './media-subtitles.js',
   './session.js',
   './subtitles.js',
+  './media-player.js',
   './reader.js',
   './library.js',
+  './practice.js',
   './app.js',
   './packs/travel-hotel.json',
   './packs/job-interview.json',
   './packs/er-shift.json',
   './packs/courtroom-cross.json',
   './packs/classic-noir.json',
+  './packs/flatmate-morning.json',
+  './packs/restaurant-crisis.json',
+  './packs/startup-sprint.json',
+  './packs/sitcom-party.json',
+  './packs/scifi-signal.json',
   './fonts/balsamiq-sans-bold-latin.woff2',
   './fonts/balsamiq-sans-bold-latin-ext.woff2'
 ];

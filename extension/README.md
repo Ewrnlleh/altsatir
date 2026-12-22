@@ -23,6 +23,7 @@ Kurulumdan sonra araç çubuğundan **AltSatır Köprüsü** simgesini sabitleye
    - **🚀 Tüm Bölümü AltSatır'da Aç:** Tüm zamanlı altyazıyı (ve varsa TR eşleştirmesi ile YouTube embed senkronunu) açık AltSatır sekmesine odaklanarak (veya yeni sekmede) aktarır.
    - **📌 Aktif Kesiti Gönder (±3 satır):** O an izlediğin saniyenin etrafındaki kısa sahneyi odaklanarak çalışmak için gönderir (açık AltSatır sekmesi varsa yeni sekme çoğaltmaz).
    - **🧺 Replik Sepeti'ne Ekle (`+ Sepete ekle` / `Sepeti aç`):** O anki repliği (varsa TR eşleşmesiyle) yerel `chrome.storage.local` sepetine biriktirir; farklı videolardan topladığın replikleri tek tıkla AltSatır'da çalışma listesi olarak açabilirsin.
+   - **⚡ Hızlı Sepet Ekleme (`Alt+Shift+C` & YouTube `+ AltSatır`):** Herhangi bir video sayfasında **`Alt+Shift+C`** kısayoluna basarak veya YouTube oynatıcı sağ alt kontrol çubuğundaki **`+ AltSatır`** düğmesine tıklayarak açılır pencereye gerek kalmadan aktif repliği doğrudan Replik Sepetine ekleyebilirsin.
    - **📋 .srt Kopyala / ⬇ .srt İndir:** Altyazıyı çevrimdışı `.srt` dosyası olarak panoya kopyalar veya bilgisayarına indirir.
 
 ## Mağaza için ZIP Paketleme
@@ -38,5 +39,5 @@ npm run pack:ext
 ## Gizlilik ve Güvenlik
 
 - **Sıfır arka plan sunucusu:** Hiçbir veri üçüncü parti sunuculara gönderilmez; aktarım yalnızca tarayıcı içi `chrome.storage.local` ve aynı-kaynak (`window.location.origin`) `postMessage` doğrulamasıyla yapılır.
-- **Kısıtlı izinler:** Yalnızca `activeTab`, `storage`, `scripting` ve belirli YouTube / AltSatır adresleriyle sınırlıdır (`<all_urls>` istenmez).
+- **Kısıtlı izinler:** Yalnızca `activeTab`, `storage`, `scripting` ve belirli YouTube / AltSatır adresleriyle sınırlıdır (`<all_urls>` istenmez). Arka plan servis çalışanı (`background.js`) yalnızca `Alt+Shift+C` komutunu dinler; YouTube hızlı düğmesi (`quick-button.js`) yalnızca `youtube.com` sayfalarında çalışır ve `innerHTML` kullanmaz.
 - **Yerel geliştirme:** Popup içindeki *Hedef AltSatır adresi* alanından `http://127.0.0.1:8765` veya `http://localhost:...` seçilerek yerel sunucuda test edilebilir.

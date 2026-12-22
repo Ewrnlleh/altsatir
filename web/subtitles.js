@@ -357,6 +357,7 @@ function finishStudyDataset({ name, enCues, trCues, trName, syntheticTime, expli
   state.onlyBookmarks = false;
   state.onlyIdioms = false;
   state.revealedIndices.clear();
+  state.revealedEnIndices?.clear?.();
   invalidateSession();
   state.inFlight.clear();
   fileName = name;
@@ -720,6 +721,7 @@ function switchEmbeddedEnTrack(rawId) {
   state.bookmarks.clear();
   state.visited.clear();
   state.revealedIndices.clear();
+  state.revealedEnIndices?.clear?.();
   state.selectedWord = null;
   renderedMediaCaptionKey = '';
   rebuildEnglishCues(state.combined);

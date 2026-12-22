@@ -110,6 +110,14 @@ const toggleRecallMode = () => {
   readingSettings.recallMode = state.recallMode;
   saveReadingSettings();
 };
+const toggleBlindListenMode = () => {
+  state.blindListen = !state.blindListen;
+  readingSettings.blindListen = state.blindListen;
+  state.revealedEnIndices?.clear?.();
+  state.revealedIndices?.clear?.();
+  saveReadingSettings();
+  if (state.blindListen && state.english?.[state.current] && !hasActiveMedia()) speak();
+};
 const toggleAutoSpeakMode = () => {
   state.autoSpeak = !state.autoSpeak;
   readingSettings.autoSpeak = state.autoSpeak;
@@ -117,6 +125,7 @@ const toggleAutoSpeakMode = () => {
 };
 $('recall-toggle').addEventListener('click', toggleRecallMode);
 $('quick-recall').addEventListener('click', toggleRecallMode);
+$('quick-blind')?.addEventListener('click', toggleBlindListenMode);
 $('autospeak-toggle').addEventListener('click', toggleAutoSpeakMode);
 $('quick-autospeak').addEventListener('click', toggleAutoSpeakMode);
 
@@ -286,8 +295,7 @@ $('media-follow-toggle').addEventListener('click', () => {
 $('media-recall-toggle')?.addEventListener('click', toggleRecallMode);
 $('media-reveal-tr')?.addEventListener('click', event => {
   event.stopPropagation();
-  state.revealedIndices.add(state.current);
-  renderInlineTranslation(state.current);
+  revealLineStep(state.current, false);
 });
 $('media-expand-toggle')?.addEventListener('click', toggleMediaExpanded);
 $('media-fullscreen-toggle')?.addEventListener('click', toggleMediaFullscreen);
@@ -370,8 +378,26 @@ $('share-scene-btn')?.addEventListener('click', shareActiveSceneLink);
 $('dismiss-onboarding')?.addEventListener('click', dismissLandingOnboarding);
 $('dismiss-coach')?.addEventListener('click', dismissStudyCoach);
 $('reopen-onboarding')?.addEventListener('click', reopenOnboarding);
-$('start-daily-review')?.addEventListener('click', startDailyWorkout);
-$('drawer-start-daily')?.addEventListener('click', startDailyWorkout);
+$('start-daily-review')?.addEventListener('click', () => startDailyWorkout('all'));
+$('drawer-start-daily')?.addEventListener('click', () => startDailyWorkout('all'));
+$('start-episode-prep')?.addEventListener('click', startEpisodePrep);
+const handleDailyGoalChange = event => {
+  if (typeof StudyTools.setDailyGoal === 'function') {
+    StudyTools.setDailyGoal(localStorage, Number(event.target.value));
+  }
+  updateDailyReviewUi();
+};
+$('daily-goal-select')?.addEventListener('change', handleDailyGoalChange);
+$('landing-daily-goal')?.addEventListener('change', handleDailyGoalChange);
+$('pack-level-filter')?.querySelectorAll?.('[data-pack-level]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    packLevelFilter = btn.dataset.packLevel || 'all';
+    $('pack-level-filter').querySelectorAll('[data-pack-level]').forEach(other => {
+      other.setAttribute('aria-pressed', String(other === btn));
+    });
+    renderScenePacks();
+  });
+});
 document.querySelectorAll?.('[data-quick-pack]').forEach(btn => {
   btn.addEventListener('click', () => loadScenePack(btn.dataset.quickPack, true));
 });
@@ -413,12 +439,13 @@ $('vocabulary-source-filter').addEventListener('change', event => {
 });
 $('clear-shelf').addEventListener('click', clearSceneShelf);
 
-for (const [id, filter] of [['vocab-filter-all', 'all'], ['vocab-filter-due', 'due'], ['vocab-filter-learned', 'learned']]) {
-  $(id).addEventListener('click', () => {
+for (const [id, filter] of [['vocab-filter-all', 'all'], ['vocab-filter-due', 'due'], ['vocab-filter-learned', 'learned'], ['vocab-filter-weak', 'weak']]) {
+  $(id)?.addEventListener('click', () => {
     vocabFilter = filter;
     $('vocab-filter-all').setAttribute('aria-pressed', String(filter === 'all'));
     $('vocab-filter-due').setAttribute('aria-pressed', String(filter === 'due'));
     $('vocab-filter-learned').setAttribute('aria-pressed', String(filter === 'learned'));
+    $('vocab-filter-weak')?.setAttribute('aria-pressed', String(filter === 'weak'));
     renderVocabulary();
   });
 }
@@ -450,6 +477,7 @@ $('export-full-backup')?.addEventListener('click', () => {
   const bundle = StudyTools.buildFullBackup({
     vocabulary,
     knownWords: [...knownWords],
+    dailyStats: StudyTools.readDailyStats ? StudyTools.readDailyStats(localStorage) : null,
     shelf: sceneShelf,
     session: activeSession,
     settings: readingSettings,
@@ -500,6 +528,13 @@ $('import-json-input').addEventListener('change', async event => {
     if (backup.knownWords?.length) {
       for (const word of backup.knownWords) knownWords.add(word);
       persistKnownWords();
+    }
+
+    if (backup.dailyStats && StudyTools.dailyStatsKey) {
+      try {
+        localStorage.setItem(StudyTools.dailyStatsKey, JSON.stringify(backup.dailyStats));
+      } catch { /* Ignore quota errors */ }
+      updateDailyReviewUi();
     }
 
     const incomingScenes = [];
@@ -647,31 +682,44 @@ document.addEventListener('keydown', event => {
         return;
       }
     }
-    if (!inEditable && !hasModifier && activeOverlay === 'vocabulary-panel' && vocabTab === 'daily' && dailyIndex < dailyDeck.length) {
-      const curDaily = dailyDeck[dailyIndex];
-      if (curDaily?.mode === 'quiz') {
+    if (!inEditable && !hasModifier && activeOverlay === 'vocabulary-panel' && vocabTab === 'daily') {
+      if (dailyWorkoutMode === 'prep' && dailyIndex < prepDeck.length) {
         if (!dailyStepDone && ['1', '2', '3', '4'].includes(event.key)) {
           event.preventDefault();
-          answerDailyQuiz(Number(event.key) - 1);
+          answerPrepQuiz(Number(event.key) - 1);
           return;
         }
         if (dailyStepDone && (event.key === 'Enter' || event.code === 'Space') && activeTag !== 'BUTTON') {
           event.preventDefault();
-          advanceDailyStep();
+          advancePrepStep();
           return;
         }
-      } else if (curDaily?.mode === 'card') {
-        if (!dailyCardFlipped && (event.code === 'Space' || event.key === 'Enter') && activeTag !== 'BUTTON') {
-          event.preventDefault();
-          dailyCardFlipped = true;
-          renderDailyWorkoutView();
-          return;
-        }
-        if (dailyCardFlipped && ['1', '2', '3'].includes(event.key)) {
-          event.preventDefault();
-          const ratings = { 1: 'again', 2: 'good', 3: 'easy' };
-          rateDailyCard(ratings[event.key]);
-          return;
+      } else if (dailyWorkoutMode !== 'prep' && dailyIndex < dailyDeck.length) {
+        const curDaily = dailyDeck[dailyIndex];
+        if (curDaily?.mode === 'quiz') {
+          if (!dailyStepDone && ['1', '2', '3', '4'].includes(event.key)) {
+            event.preventDefault();
+            answerDailyQuiz(Number(event.key) - 1);
+            return;
+          }
+          if (dailyStepDone && (event.key === 'Enter' || event.code === 'Space') && activeTag !== 'BUTTON') {
+            event.preventDefault();
+            advanceDailyStep();
+            return;
+          }
+        } else if (curDaily?.mode === 'card') {
+          if (!dailyCardFlipped && (event.code === 'Space' || event.key === 'Enter') && activeTag !== 'BUTTON') {
+            event.preventDefault();
+            dailyCardFlipped = true;
+            renderDailyWorkoutView();
+            return;
+          }
+          if (dailyCardFlipped && ['1', '2', '3'].includes(event.key)) {
+            event.preventDefault();
+            const ratings = { 1: 'again', 2: 'good', 3: 'easy' };
+            rateDailyCard(ratings[event.key]);
+            return;
+          }
         }
       }
     }
@@ -795,22 +843,18 @@ document.addEventListener('keydown', event => {
   }
   if (keyLower === 't') {
     event.preventDefault();
-    if (!state.recallMode) {
+    if (!state.recallMode && !state.blindListen) {
       state.recallMode = true;
       readingSettings.recallMode = true;
       saveReadingSettings();
       return;
     }
-    if (state.revealedIndices.has(state.current)) state.revealedIndices.delete(state.current);
-    else state.revealedIndices.add(state.current);
-    renderInlineTranslation(state.current);
+    revealLineStep(state.current, true);
     return;
   }
-  if (event.key === 'Enter' && !['BUTTON', 'SUMMARY', 'A'].includes(activeTag) && state.recallMode) {
+  if (event.key === 'Enter' && !['BUTTON', 'SUMMARY', 'A'].includes(activeTag) && (state.recallMode || state.blindListen)) {
     event.preventDefault();
-    if (state.revealedIndices.has(state.current)) state.revealedIndices.delete(state.current);
-    else state.revealedIndices.add(state.current);
-    renderInlineTranslation(state.current);
+    revealLineStep(state.current, true);
     return;
   }
   if (keyLower === 'b') {

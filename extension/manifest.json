@@ -24,6 +24,9 @@
     "http://127.0.0.1/*",
     "http://localhost/*"
   ],
+  "background": {
+    "service_worker": "background.js"
+  },
   "action": {
     "default_popup": "popup.html",
     "default_title": "AltSatır'a Altyazı Gönder",
@@ -42,6 +45,12 @@
         "default": "Alt+Shift+S"
       },
       "description": "AltSatır Köprüsünü Aç"
+    },
+    "quick-add-basket": {
+      "suggested_key": {
+        "default": "Alt+Shift+C"
+      },
+      "description": "Aktif repliği Replik Sepetine ekle"
     }
   },
   "content_scripts": [
@@ -53,6 +62,17 @@
       ],
       "js": [
         "altsatir-bridge.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://www.youtube.com/*",
+        "https://m.youtube.com/*"
+      ],
+      "js": [
+        "capture-core.js",
+        "quick-button.js"
       ],
       "run_at": "document_idle"
     }

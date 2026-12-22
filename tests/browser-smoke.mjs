@@ -317,6 +317,7 @@ async function run() {
         hasShareTarget: Boolean(manifest.share_target && manifest.share_target.method === 'POST'),
         ldDesc: ld.description || '',
         packCards,
+        hasPackFilter: Boolean(document.getElementById('pack-level-filter')),
         hasOnboardingStrip: Boolean(document.getElementById('onboarding-strip') && !document.getElementById('onboarding-strip').classList.contains('hidden')),
         quickLevelPills: document.querySelectorAll('.quick-level-pills .level-pill').length,
         trSlotCollapsed: !document.getElementById('landing-tr-details')?.open
@@ -327,7 +328,8 @@ async function run() {
     assert.equal(landingState.hasFileHandlers, true);
     assert.equal(landingState.hasShareTarget, true);
     assert.match(landingState.ldDesc, /8\.850\+/);
-    assert.equal(landingState.packCards, 5, 'Örnek sekmesinde 5 uzun sahne paketi kartı görünmeli');
+    assert.equal(landingState.packCards, 10, 'Örnek sekmesinde 10 uzun sahne paketi kartı görünmeli');
+    assert.equal(landingState.hasPackFilter, true, 'paket seviye filtresi bulunmalı');
     assert.equal(landingState.hasOnboardingStrip, true, 'ilk açılışta 3 adımlı rehber şeridi görünmeli');
     assert.equal(landingState.quickLevelPills, 3, '3 hızlı seviye başlangıç hapı olmalı');
     assert.equal(landingState.trSlotCollapsed, true, 'isteğe bağlı TR slotu başlangıçta kapalı olmalı');
@@ -350,7 +352,14 @@ async function run() {
       document.getElementById('open-insights').click();
       await new Promise(r => setTimeout(r, 50));
       const insightsVisible = !document.getElementById('insights-drawer').classList.contains('hidden');
+      const hasPrepBar = Boolean(document.getElementById('insights-prep-bar') && document.getElementById('start-episode-prep'));
       document.getElementById('close-insights-drawer').click();
+
+      const quickBlindBtn = document.getElementById('quick-blind');
+      quickBlindBtn?.click();
+      const blindPressedOn = quickBlindBtn?.getAttribute('aria-pressed') === 'true';
+      quickBlindBtn?.click();
+      const blindPressedOff = quickBlindBtn?.getAttribute('aria-pressed') === 'false';
 
       document.getElementById('open-vocab').click();
       await new Promise(r => setTimeout(r, 50));
@@ -387,7 +396,11 @@ async function run() {
         scrambleFeedback,
         desktopDrawerOverflow,
         hasShareBtn: Boolean(document.getElementById('share-scene-btn')),
-        hasConnectedSection: Boolean(document.getElementById('insights-connected-section'))
+        hasConnectedSection: Boolean(document.getElementById('insights-connected-section')),
+        hasLearningSummary: !document.getElementById('learning-summary-box')?.classList.contains('hidden'),
+        hasDailyGoalSelect: Boolean(document.getElementById('daily-goal-select')),
+        hasPrepBar,
+        blindToggleOk: Boolean(blindPressedOn && blindPressedOff)
       };
     })()`);
 
@@ -400,6 +413,10 @@ async function run() {
     assert.equal(studyResult.desktopDrawerOverflow, false);
     assert.equal(studyResult.hasShareBtn, true, 'çalışma menüsünde sahneyi paylaş düğmesi olmalı');
     assert.equal(studyResult.hasConnectedSection, true, 'bölüm özetinde hızlı konuşma bölümü olmalı');
+    assert.equal(studyResult.hasLearningSummary, true, 'kelime kaydedilince haftalık öğrenme özeti görünmeli');
+    assert.equal(studyResult.hasDailyGoalSelect, true, 'günlük hedef seçici bulunmalı');
+    assert.equal(studyResult.hasPrepBar, true, 'bölüm özetinde 3 dakikalık ön-hazırlık çubuğu olmalı');
+    assert.equal(studyResult.blindToggleOk, true, 'Önce dinle hızlı düğmesi açılıp kapanmalı');
 
     // 4) Mobile 360x640 overflow check on 6-tab drawer and study view
     await cdp.send('Emulation.setDeviceMetricsOverride', {

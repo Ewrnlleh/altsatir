@@ -13,7 +13,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "check": "node -e \"const cp=require('node:child_process');const files=['web/dictionary.js','web/idioms.js','web/study-tools.js','web/subtitle-codec.js','web/media-subtitles.js','web/session.js','web/subtitles.js','web/reader.js','web/library.js','web/app.js','web/sw.js','extension/capture-core.js','extension/page-extractor.js','extension/altsatir-bridge.js','extension/popup.js','tests/browser-smoke.mjs','scripts/pack-extension.mjs'];for(const f of files)cp.execFileSync(process.execPath,['--check',f],{stdio:'inherit'});\"",
+    "check": "node -e \"const cp=require('node:child_process');const files=['web/dictionary.js','web/idioms.js','web/study-tools.js','web/subtitle-codec.js','web/media-subtitles.js','web/session.js','web/subtitles.js','web/media-player.js','web/reader.js','web/library.js','web/practice.js','web/app.js','web/sw.js','extension/capture-core.js','extension/page-extractor.js','extension/altsatir-bridge.js','extension/background.js','extension/quick-button.js','extension/popup.js','tests/browser-smoke.mjs','scripts/pack-extension.mjs'];for(const f of files)cp.execFileSync(process.execPath,['--check',f],{stdio:'inherit'});\"",
     "test": "node --test",
     "test:browser": "node tests/browser-smoke.mjs",
     "pack:ext": "node scripts/pack-extension.mjs"

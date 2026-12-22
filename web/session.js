@@ -51,7 +51,9 @@ const state = {
   onlyBookmarks: false,
   onlyIdioms: false,
   recallMode: false,
+  blindListen: false,
   revealedIndices: new Set(),
+  revealedEnIndices: new Set(),
   autoSpeak: false,
   current: 0,
   visited: new Set(),
@@ -108,6 +110,7 @@ let readingSettings = {
   speechRate: 0.85,
   voiceUri: '',
   recallMode: false,
+  blindListen: false,
   autoSpeak: false,
   cleanSdh: false,
   translationEmail: ''

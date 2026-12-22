@@ -17,7 +17,7 @@ function app(initialStorage = {}, extraGlobals = {}) {
     window: { addEventListener() {} }, localStorage: {
       getItem(key) { return storage.get(key) || null; }, setItem(key, value) { storage.set(key, value); }, removeItem(key) { storage.delete(key); }
     }, ...extraGlobals });
-  for (const file of ['dictionary.js', 'idioms.js', 'study-tools.js', 'subtitle-codec.js', 'media-subtitles.js', 'session.js', 'subtitles.js', 'reader.js', 'library.js', 'app.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'web', file), 'utf8'), context);
+  for (const file of ['dictionary.js', 'idioms.js', 'study-tools.js', 'subtitle-codec.js', 'media-subtitles.js', 'session.js', 'subtitles.js', 'media-player.js', 'reader.js', 'library.js', 'practice.js', 'app.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'web', file), 'utf8'), context);
   return context;
 }
 test('panel yüksekliği değişince cümle konumu korunur; bilinçli ilerleme engellenmez', () => {
@@ -2295,7 +2295,7 @@ test('Service Worker çevrimdışı navigate isteğinde index.html yedeğini ve 
     },
     caches: {
       async open() { return { async addAll() {}, async put() {} }; },
-      async keys() { return ['altsatir-shell-v15', 'altsatir-shell-v16', 'other-cache']; },
+      async keys() { return ['altsatir-shell-v17', 'altsatir-shell-v18', 'other-cache']; },
       async delete(key) { deletedCaches.push(key); return true; },
       async match(req) {
         const key = typeof req === 'string' ? req : req.url;
@@ -2311,9 +2311,11 @@ test('Service Worker çevrimdışı navigate isteğinde index.html yedeğini ve 
   let waitPromise = null;
   listeners.activate({ waitUntil(p) { waitPromise = p; } });
   await waitPromise;
-  assert.deepEqual(deletedCaches, ['altsatir-shell-v15']);
+  assert.deepEqual(deletedCaches, ['altsatir-shell-v17']);
+  assert.match(swSource, /\.\/media-player\.js/);
+  assert.match(swSource, /\.\/practice\.js/);
   assert.match(swSource, /\.\/packs\/travel-hotel\.json/);
-  assert.match(swSource, /\.\/packs\/classic-noir\.json/);
+  assert.match(swSource, /\.\/packs\/scifi-signal\.json/);
 
   // 2) Önbellek boşken çevrimdışı navigate isteği undefined değil geçerli Response.error() döndürür
   let emptyRespPromise = null;
@@ -3087,7 +3089,7 @@ test('yükleme slotları (1 Zorunlu, 2 TR, 3 Video) birlikte eşleştiğinde ve 
   assert.equal(trPickerClicked, true);
 });
 
-test('5 çevrimdışı uzun sahne paketi geçerli çift dilli replikler içerir ve tembel yüklenir', async () => {
+test('10 çevrimdışı uzun sahne paketi geçerli çift dilli replikler içerir, gruplama/eşlemede eksiksizdir ve tembel yüklenir', async () => {
   const packsDir = path.join(__dirname, '..', 'web');
   const c = withDom(app({}, {
     fetch: async url => {
@@ -3099,7 +3101,7 @@ test('5 çevrimdışı uzun sahne paketi geçerli çift dilli replikler içerir 
   }));
 
   const packs = vm.runInContext('SCENE_PACKS', c);
-  assert.equal(packs.length, 5, '5 uzun sahne paketi tanımlı olmalı');
+  assert.equal(packs.length, 10, '10 uzun sahne paketi tanımlı olmalı');
   assert.equal(vm.runInContext('SAMPLE_SCENES.length', c), 4, 'kısa örnek sahneler korunmalı');
 
   for (const pack of packs) {
@@ -3110,13 +3112,17 @@ test('5 çevrimdışı uzun sahne paketi geçerli çift dilli replikler içerir 
     assert.equal(data.trCues.length, data.enCues.length, `${pack.id} EN ve TR satır sayısı eşit olmalı`);
     assert.equal(c.StudyTools.validCues(data.enCues), true, `${pack.id} EN validCues geçmeli`);
     assert.equal(c.StudyTools.validCues(data.trCues), true, `${pack.id} TR validCues geçmeli`);
+    const grouped = c.StudyTools.groupCues(data.enCues, true);
+    assert.equal(grouped.length, data.enCues.length, `${pack.id} cümleleri gereksiz birleşmemeli`);
+    const trAligned = c.StudyTools.matchTurkishCues(grouped, data.trCues, 0);
+    assert.equal(trAligned.filter(Boolean).length, data.enCues.length, `${pack.id} tüm satırlarda TR eşleşmeli`);
   }
 
-  const loaded = await vm.runInContext('loadScenePack("job-interview", true)', c);
+  const loaded = await vm.runInContext('loadScenePack("scifi-signal", true)', c);
   assert.equal(loaded, true);
-  assert.ok(vm.runInContext('state.english.length >= 20', c));
-  assert.ok(vm.runInContext('state.turkishMatches.some(Boolean)', c));
-  assert.match(vm.runInContext('fileName', c), /Is-Gorusmesi/i);
+  assert.equal(vm.runInContext('state.english.length', c), 24);
+  assert.ok(vm.runInContext('state.turkishMatches.every(Boolean)', c));
+  assert.match(vm.runInContext('fileName', c), /Ilk-Sinyal/i);
 });
 
 test('Neden Duyamadım (hızlı konuşma) yakalayıcısı, popover etiketi ve SpeechRecognition telaffuz kontrolü çalışır', async () => {
@@ -3431,6 +3437,45 @@ test('günlük tekrar istatistikleri, seri (streak) ve tek tıkla karma tekrar t
   assert.equal(vm.runInContext('dailyCorrect', c), 1);
   assert.ok(vm.runInContext('vocabulary[0].reps >= 1', c));
   assert.ok(c.StudyTools.readDailyStats(c.localStorage).reviewedToday >= 1);
+
+  // Ayarlanabilir günlük hedef, 7 günlük özet, Zorlandıklarım filtresi + özel tur ve tam yedek aktarımı
+  const updatedGoal = c.StudyTools.setDailyGoal(c.localStorage, 15, day2);
+  assert.equal(updatedGoal.goal, 15);
+  assert.ok(Array.isArray(updatedGoal.history) && updatedGoal.history.length >= 1);
+
+  vm.runInContext(`
+    vocabulary = [
+      { term: 'alibi', meaning: 'suçsuzluk kanıtı', sentence: 'Check your alibi.', start: 1, fileName: 'A.srt', reps: 0, interval: 0, ease: 2.1, nextReview: ${now - 1000} },
+      { term: 'evidence', meaning: 'kanıt', sentence: 'The evidence is clear.', start: 4, fileName: 'A.srt', reps: 1, interval: 1, ease: 2.5, nextReview: ${now + 86400000} },
+      { term: 'verdict', meaning: 'hüküm', sentence: 'Final verdict arrived.', start: 8, fileName: 'A.srt', reps: 4, interval: 12, ease: 2.6, nextReview: ${now + 86400000} }
+    ];
+    updateVocabBadges();
+  `, c);
+  const progress = c.StudyTools.summarizeLearningProgress(
+    vm.runInContext('vocabulary', c),
+    c.StudyTools.readDailyStats(c.localStorage),
+    now
+  );
+  assert.equal(progress.total, 3);
+  assert.equal(progress.learned, 1);
+  assert.equal(progress.learning, 1);
+  assert.equal(progress.newCount, 1);
+  assert.equal(progress.weakCount, 1);
+  assert.equal(progress.last7Days.length, 7);
+
+  // Zorlandıklarım turu yalnızca zorlanılan kelimeleri çalıştırır
+  vm.runInContext('startDailyWorkout("weak");', c);
+  assert.equal(vm.runInContext('dailyWorkoutMode', c), 'weak');
+  assert.equal(vm.runInContext('dailyDeck.length', c), 1);
+  assert.equal(vm.runInContext('dailyDeck[0].entry.term', c), 'alibi');
+
+  // Tam yedek günlük istatistik ve hedefi korur
+  const bundle = c.StudyTools.buildFullBackup({
+    vocabulary: vm.runInContext('vocabulary', c),
+    dailyStats: c.StudyTools.readDailyStats(c.localStorage)
+  });
+  const parsedBackup = c.StudyTools.parseBackupPayload(JSON.parse(JSON.stringify(bundle)));
+  assert.equal(parsedBackup.dailyStats?.goal, 15);
 });
 
 test('adım adım ilk kullanım koçu, video otomatik duraklat/sürdür ve İzle & Çalış ön ayarı çalışır', async () => {
@@ -3485,4 +3530,97 @@ test('adım adım ilk kullanım koçu, video otomatik duraklat/sürdür ve İzle
   assert.equal(vm.runInContext('state.mediaAutoPause', c), true);
   vm.runInContext('$("media-study-preset").listeners.click();', c);
   assert.equal(vm.runInContext('state.mediaAutoPause', c), false);
+});
+
+test('bölüm ön-hazırlık testi deyim ve B2-C1 kelimeleri karma hazırlar ve bilemediklerini otomatik kaydeder', () => {
+  const c = app();
+  vm.runInContext(`
+    const cues = [
+      { start: 0, end: 3, text: 'We should call it a day before the storm.' },
+      { start: 4, end: 7, text: 'Your alibi sounds completely unreliable to me.' },
+      { start: 8, end: 11, text: 'Please figure out what happened last night.' }
+    ];
+    state.rawCues = cues;
+    fileName = 'prep-demo.srt';
+    rebuildEnglishCues(false);
+    globalThis.prepDeckOut = StudyTools.buildEpisodePrepDeck(episodeAnalysis, state.english, new Set(['alibi']), 6, () => 0.25);
+  `, c);
+  const deck = vm.runInContext('globalThis.prepDeckOut', c);
+  assert.ok(deck.length >= 1, 'ön-hazırlık destesi en az bir soru üretmeli');
+  assert.ok(deck.every(q => q.entry.term.toLowerCase() !== 'alibi'), 'bilinen kelime ön-hazırlığa dahil edilmemeli');
+  assert.ok(deck.every(q => Array.isArray(q.options) && q.options.length === 4), 'her soruda 4 şık bulunmalı');
+
+  // startEpisodePrep + yanlış cevap otomatik vocabulary kaydı yapar
+  vm.runInContext(`
+    startEpisodePrep();
+    globalThis.prepMode = dailyWorkoutMode;
+    globalThis.firstTerm = prepDeck[0].entry.term;
+    const wrongIdx = (prepDeck[0].correctIndex + 1) % prepDeck[0].options.length;
+    answerPrepQuiz(wrongIdx);
+    globalThis.vocabAfterWrong = vocabulary.map(v => v.term);
+    globalThis.savedCountAfterWrong = prepSavedCount;
+  `, c);
+  assert.equal(vm.runInContext('globalThis.prepMode', c), 'prep');
+  assert.equal(vm.runInContext('globalThis.savedCountAfterWrong', c), 1);
+  const savedTerms = Array.from(vm.runInContext('globalThis.vocabAfterWrong', c));
+  assert.ok(savedTerms.includes(vm.runInContext('globalThis.firstTerm', c)), 'yanlış yanıtlanan ifade kelime listesine otomatik eklenmeli');
+});
+
+test('Önce dinle modu İngilizce ve Türkçeyi adım adım açar ve T tuşuyla sıfırlar', () => {
+  const c = app();
+  vm.runInContext(`
+    state.rawCues = [{ start: 0, end: 3, text: 'Wait a second, listen closely.' }];
+    state.english = state.rawCues;
+    state.turkishMatches = ['Bir saniye, dikkatle dinle.'];
+    state.current = 0;
+    state.expandedIndex = 0;
+    state.blindListen = true;
+    state.recallMode = false;
+    state.revealedEnIndices.clear();
+    state.revealedIndices.clear();
+    $('study').classList.contains = () => false;
+    globalThis.keyEvt = { key: 't', code: 'KeyT', altKey: false, ctrlKey: false, metaKey: false, preventDefault() {} };
+    globalThis.mockRevealBtn = { textContent: '', classList: { toggle() {} } };
+    globalThis.mockRowClasses = new Map();
+    globalThis.mockWrapClasses = new Map();
+    $('transcript').querySelector = () => ({
+      classList: { toggle(cls, val) { mockRowClasses.set(cls, Boolean(val)); } },
+      querySelector(sel) {
+        if (sel === '.inline-translation-wrap') return { classList: { toggle(cls, val) { mockWrapClasses.set(cls, Boolean(val)); } } };
+        if (sel === '.inline-translation') return { textContent: '', replaceChildren() {}, append() {} };
+        if (sel === '.reveal-translation') return mockRevealBtn;
+        if (sel === '.inline-fallback') return { classList: { add() {}, remove() {} }, href: '' };
+        if (sel === '.row-patterns') return { classList: { toggle() {} }, childNodes: [] };
+        return null;
+      }
+    });
+    updateInlineTranslation(0);
+    globalThis.step0 = { enBlind: mockRowClasses.get('is-blind-en'), trMasked: mockWrapClasses.get('is-masked'), label: mockRevealBtn.textContent };
+    document.listeners.keydown(keyEvt);
+    globalThis.step1 = { enBlind: mockRowClasses.get('is-blind-en'), trMasked: mockWrapClasses.get('is-masked'), label: mockRevealBtn.textContent };
+    document.listeners.keydown(keyEvt);
+    globalThis.step2 = { enBlind: mockRowClasses.get('is-blind-en'), trMasked: mockWrapClasses.get('is-masked') };
+    document.listeners.keydown(keyEvt);
+    globalThis.step3 = { enBlind: mockRowClasses.get('is-blind-en'), trMasked: mockWrapClasses.get('is-masked') };
+  `, c);
+  assert.deepEqual(JSON.parse(JSON.stringify(c.step0)), { enBlind: true, trMasked: true, label: '👂 İngilizceyi göster (T)' });
+  assert.deepEqual(JSON.parse(JSON.stringify(c.step1)), { enBlind: false, trMasked: true, label: 'Çeviriyi gör (T)' });
+  assert.deepEqual(JSON.parse(JSON.stringify(c.step2)), { enBlind: false, trMasked: false });
+  assert.deepEqual(JSON.parse(JSON.stringify(c.step3)), { enBlind: true, trMasked: true });
+});
+
+test('eklenti Alt+Shift+C hızlı Replik Sepeti komutu, service worker ve YouTube hızlı düğmesi güvenlidir', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'extension', 'manifest.json'), 'utf8'));
+  assert.equal(manifest.background?.service_worker, 'background.js');
+  assert.equal(manifest.commands?.['quick-add-basket']?.suggested_key?.default, 'Alt+Shift+C');
+  assert.equal(manifest.content_scripts[0].js[0], 'altsatir-bridge.js');
+  assert.equal(manifest.content_scripts[1].js[1], 'quick-button.js');
+  assert.deepEqual(manifest.content_scripts[1].matches, ['https://www.youtube.com/*', 'https://m.youtube.com/*']);
+
+  const bgSrc = fs.readFileSync(path.join(__dirname, '..', 'extension', 'background.js'), 'utf8');
+  const qbSrc = fs.readFileSync(path.join(__dirname, '..', 'extension', 'quick-button.js'), 'utf8');
+  assert.doesNotMatch(bgSrc, /innerHTML|outerHTML|insertAdjacentHTML|\beval\(/);
+  assert.doesNotMatch(qbSrc, /innerHTML|outerHTML|insertAdjacentHTML|\beval\(/);
+  assert.match(qbSrc, /altsatirClipBasket/);
+  assert.match(bgSrc, /quick-add-basket/);
 });

@@ -65,8 +65,10 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
   <script defer src="./media-subtitles.js"></script>
   <script defer src="./session.js"></script>
   <script defer src="./subtitles.js"></script>
+  <script defer src="./media-player.js"></script>
   <script defer src="./reader.js"></script>
   <script defer src="./library.js"></script>
+  <script defer src="./practice.js"></script>
   <script defer src="./app.js"></script>
 </head>
 <body>
@@ -145,6 +147,12 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
           <div class="resume-progress-track" aria-hidden="true"><div id="daily-review-bar"></div></div>
         </div>
         <div class="daily-review-actions">
+          <select id="landing-daily-goal" class="goal-select" aria-label="Günlük tekrar hedefi">
+            <option value="5">Hedef: 5/gün</option>
+            <option value="10" selected>Hedef: 10/gün</option>
+            <option value="15">Hedef: 15/gün</option>
+            <option value="20">Hedef: 20/gün</option>
+          </select>
           <button class="primary-button" id="start-daily-review" type="button">⚡ Günlük Tekrarı Başlat →</button>
         </div>
       </section>
@@ -314,9 +322,15 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
           </div>
           <div class="sample-box pack-box">
             <div class="sample-info">
-              <span class="step-label">UZUN SAHNE PAKETLERİ · 24 CÜMLE · ÇEVRİMDIŞI</span>
+              <span class="step-label">10 UZUN SAHNE PAKETİ · 240 CÜMLE · ÇEVRİMDIŞI</span>
               <h3>Tam uzunlukta bölüm kesiti seç</h3>
-              <p>Altyazı dosyası aramadan seyahat, iş görüşmesi, acil servis, mahkeme veya klasik sinema sahnesiyle hemen çalış.</p>
+              <p>Altyazı dosyası aramadan günlük yaşam, restoran, iş, komedi, tıp, hukuk veya bilim kurgu sahnesiyle hemen çalış.</p>
+              <div class="filter-tabs compact pack-level-tabs" id="pack-level-filter" role="group" aria-label="Paket seviyesi filtresi">
+                <button type="button" data-pack-level="all" aria-pressed="true">Tümü (10)</button>
+                <button type="button" data-pack-level="A2" aria-pressed="false">A2</button>
+                <button type="button" data-pack-level="B1" aria-pressed="false">B1</button>
+                <button type="button" data-pack-level="B2" aria-pressed="false">B2–C1</button>
+              </div>
               <div class="sample-scene-grid" id="scene-pack-grid" aria-label="Uzun sahne paketleri"></div>
               <p class="mini-status" id="pack-status" role="status"></p>
             </div>
@@ -327,7 +341,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
           <summary>Nasıl çalışır ve altyazı nereden bulunur?</summary>
           <ol class="guide-steps">
             <li><strong>Altyazı veya video seç:</strong> Bölümün <code>.srt</code>, <code>.vtt</code>, <code>.ass</code> veya <code>.zip</code> altyazı dosyasını (istersen İngilizce + Türkçe birlikte veya gömülü altyazılı <code>.mkv</code>/<code>.mp4</code> videoyu) yukarıdaki alana sürükle.</li>
-            <li><strong>İzlemeden önce hazırlan:</strong> Çalışma ekranında <strong>Araçlar → Hazırlan</strong> menüsünden bölümdeki deyimleri ve <strong>B2–C1</strong> ileri seviye kelimeleri gözden geçir, zaten bildiklerini <strong>Biliyorum</strong> ile ele.</li>
+            <li><strong>İzlemeden önce hazırlan:</strong> Çalışma ekranında üst çubuktaki <strong>Hazırlan</strong> düğmesinden bölümdeki deyimleri ve <strong>B2–C1</strong> ileri seviye kelimeleri gözden geçir, zaten bildiklerini <strong>Biliyorum</strong> ile ele.</li>
             <li><strong>İzlerken ve sonrasında pekiştir:</strong> Kelimelere dokunup çevrimdışı sözlükten kaydet; <strong>Kartlar (SRS)</strong>, <strong>Boşluk</strong>, <strong>Dinle ve Yaz</strong> veya <strong>🎙 Telaffuz</strong> ile tekrar et.</li>
           </ol>
         </details>
@@ -402,6 +416,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
         </div>
         <div class="quick-mode-bar" id="quick-mode-bar" role="toolbar" aria-label="Hızlı çalışma modları">
           <button class="mode-chip" id="quick-recall" type="button" aria-pressed="false" title="Çeviriyi gizle, önce kendin tahmin et (T)">Kendini dene</button>
+          <button class="mode-chip" id="quick-blind" type="button" aria-pressed="false" title="Önce sesi dinle; İngilizceyi ve Türkçeyi adım adım aç">👂 Önce dinle</button>
           <button class="mode-chip" id="quick-autospeak" type="button" aria-pressed="false" title="Yeni cümleye geçince otomatik seslendir">Oto-oku</button>
           <button class="mode-chip" id="quick-line-list" type="button" aria-pressed="false">Cümle listesi</button>
           <button class="mode-chip" id="quick-dictation" type="button">🎧 Dikte</button>
@@ -553,7 +568,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
             <button class="tool-chip" id="shadow-record-btn" type="button">🎙 Kaydet</button>
             <button class="tool-chip" id="shadow-play-btn" type="button" disabled>▶ Kaydımı dinle</button>
             <button class="tool-chip" id="shadow-compare-btn" type="button" disabled>⇄ Karşılaştır</button>
-            <button class="tool-chip hidden" id="shadow-recognize-btn" type="button" title="Cümleyi sesli oku ve kelime kelime kontrol et">🗣 Söyle & Kontrol Et</button>
+            <button class="tool-chip hidden" id="shadow-recognize-btn" type="button" title="Cümleyi sesli oku ve kelime kelime kontrol et">🗣 Söyle &amp; Kontrol Et</button>
             <button class="text-link" id="shadow-close-btn" type="button">Gizle</button>
           </div>
           <div class="dictation-diff hidden" id="shadow-speech-diff" aria-live="polite"></div>
@@ -634,7 +649,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
   </div>
 
   <!-- Paylaşılan yüzen kelime/ifade kartı -->
-  <div class="word-popover hidden" id="word-popover" role="dialog" aria-labelledby="popover-term" aria-label="Kelime ve ifade anlamı">
+  <div class="word-popover hidden" id="word-popover" role="dialog" aria-labelledby="popover-term">
     <div class="popover-header">
       <div class="popover-title-wrap">
         <strong id="popover-term"></strong>
@@ -686,8 +701,17 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
             <strong id="drawer-daily-title">Günlük Karma Tekrar</strong>
             <span id="drawer-daily-meta"></span>
           </div>
-          <button class="primary-button" id="drawer-start-daily" type="button">⚡ Başlat</button>
+          <div class="drawer-daily-actions">
+            <select id="daily-goal-select" class="goal-select" aria-label="Günlük tekrar hedefi">
+              <option value="5">5 / gün</option>
+              <option value="10" selected>10 / gün</option>
+              <option value="15">15 / gün</option>
+              <option value="20">20 / gün</option>
+            </select>
+            <button class="primary-button" id="drawer-start-daily" type="button">⚡ Başlat</button>
+          </div>
         </div>
+        <div class="learning-summary-box hidden" id="learning-summary-box" aria-label="Haftalık öğrenme özeti"></div>
         <div class="vocab-toolbar">
           <label class="search-field">
             <span class="visually-hidden">Listemde ara</span>
@@ -704,6 +728,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
               <button id="vocab-filter-all" type="button" aria-pressed="true">Tümü</button>
               <button id="vocab-filter-due" type="button" aria-pressed="false">Tekrar zamanı</button>
               <button id="vocab-filter-learned" type="button" aria-pressed="false">Öğrenildi</button>
+              <button id="vocab-filter-weak" type="button" aria-pressed="false">Zorlandıklarım</button>
             </div>
             <details class="vocab-io-details">
               <summary>Yedekle, dışa / içe aktar veya yazdır</summary>
@@ -748,6 +773,13 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
     <div class="drawer-body">
       <div class="insights-stats" id="insights-stats"></div>
       <div class="insights-cefr" id="insights-cefr"></div>
+      <div class="insights-prep-bar hidden" id="insights-prep-bar">
+        <div class="insights-prep-copy">
+          <strong>⚡ 3 Dakikalık Ön-Hazırlık</strong>
+          <span>Bölümü izlemeden önce kritik kelime ve deyimleri hızlıca dene; bilemediklerin otomatik listene eklenir.</span>
+        </div>
+        <button class="primary-button" id="start-episode-prep" type="button">Antrenmanı başlat →</button>
+      </div>
       <section class="insights-section">
         <h3>İzlemeden Önce Göz At: İleri Seviye Kelimeler (B2–C1)</h3>
         <div id="insights-advanced"></div>
@@ -787,7 +819,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
       <div><kbd>R</kbd></div><div>Seçili cümleyi 0,7× yavaş hızda dinle</div>
       <div><kbd>P</kbd> / <kbd>L</kbd></div><div>Yerel medyada repliği oynat / A-B döngüsüne al</div>
       <div><kbd>F</kbd></div><div>Videoyu altyazılı tam ekran aç / kapat</div>
-      <div><kbd>T</kbd> / <kbd>Enter</kbd></div><div>Kendini dene modunda çeviriyi aç / gizle</div>
+      <div><kbd>T</kbd> / <kbd>Enter</kbd></div><div>Kendini dene veya Önce dinle modunda İngilizceyi / çeviriyi adım adım aç</div>
       <div><kbd>1</kbd>–<kbd>9</kbd></div><div>Kartlarda SRS puanı (1–3), Testte şık (1–4), Dizmede kelime seçimi (1–9 · Backspace geri al)</div>
       <div><kbd>B</kbd></div><div>Aktif cümleyi "Sonra bak" olarak işaretle</div>
       <div><kbd>S</kbd></div><div>Seçili kelime veya ifadeyi listeye kaydet</div>
