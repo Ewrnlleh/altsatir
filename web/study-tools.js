@@ -1423,6 +1423,16 @@ globalThis.StudyTools = {
         nextReview: now + 5 * 60 * 1000
       };
     }
+    if (rating === 'hard') {
+      const nextInterval = reps === 0 ? 1 : Math.max(1, Math.round(interval * 1.2));
+      return {
+        ...entry,
+        reps: reps + 1,
+        interval: nextInterval,
+        ease: Math.max(1.3, Number((ease - 0.15).toFixed(2))),
+        nextReview: now + (reps === 0 ? 12 * 3600 * 1000 : nextInterval * dayMs)
+      };
+    }
     if (rating === 'easy') {
       const nextInterval = reps === 0 ? 3 : reps === 1 ? 7 : Math.max(1, Math.round(interval * ease * 1.3));
       return {
@@ -2205,6 +2215,38 @@ globalThis.StudyTools = {
 
     const allPool = [...expressions, ...advanced];
     return this.buildQuizDeck(picked, allPool, randomFn);
+  },
+  formatSubtitleTimestamp(seconds, sep = ',') {
+    const safe = Math.max(0, Number(seconds) || 0);
+    const totalMs = Math.round(safe * 1000);
+    const hh = String(Math.floor(totalMs / 3600000)).padStart(2, '0');
+    const mm = String(Math.floor((totalMs % 3600000) / 60000)).padStart(2, '0');
+    const ss = String(Math.floor((totalMs % 60000) / 1000)).padStart(2, '0');
+    const ms = String(totalMs % 1000).padStart(3, '0');
+    return `${hh}:${mm}:${ss}${sep}${ms}`;
+  },
+  exportSubtitleSrt(cues, trMatches = null) {
+    if (!Array.isArray(cues) || !cues.length) return '';
+    return cues.map((cue, idx) => {
+      const start = this.formatSubtitleTimestamp(cue.start, ',');
+      const end = this.formatSubtitleTimestamp(Math.max(Number(cue.end) || 0, (Number(cue.start) || 0) + 0.2), ',');
+      const en = String(cue.text || '').replace(/\r?\n/g, '\n').trim();
+      const tr = Array.isArray(trMatches) && trMatches[idx] ? String(trMatches[idx]).trim() : '';
+      const body = tr ? `${en}\n${tr}` : en;
+      return `${idx + 1}\n${start} --> ${end}\n${body}`;
+    }).join('\n\n') + '\n';
+  },
+  exportSubtitleVtt(cues, trMatches = null) {
+    if (!Array.isArray(cues) || !cues.length) return '';
+    const blocks = cues.map((cue, idx) => {
+      const start = this.formatSubtitleTimestamp(cue.start, '.');
+      const end = this.formatSubtitleTimestamp(Math.max(Number(cue.end) || 0, (Number(cue.start) || 0) + 0.2), '.');
+      const en = String(cue.text || '').replace(/\r?\n/g, '\n').trim();
+      const tr = Array.isArray(trMatches) && trMatches[idx] ? String(trMatches[idx]).trim() : '';
+      const body = tr ? `${en}\n${tr}` : en;
+      return `${start} --> ${end}\n${body}`;
+    }).join('\n\n');
+    return `WEBVTT\n\n${blocks}\n`;
   },
   exportVocabularyTsv(entries) {
     if (!Array.isArray(entries) || !entries.length) return '';

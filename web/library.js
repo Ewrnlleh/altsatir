@@ -94,12 +94,124 @@ function removeShelfScene(id) {
   renderSceneShelf();
 }
 
+let undoTimer = null;
+let pendingUndoAction = null;
+
+function hideUndoToast() {
+  clearTimeout(undoTimer);
+  undoTimer = null;
+  pendingUndoAction = null;
+  $('undo-banner')?.classList.add('hidden');
+}
+
+function showUndoToast(label, onUndo) {
+  const banner = $('undo-banner');
+  const labelEl = $('undo-label');
+  if (!banner || !labelEl) return;
+  clearTimeout(undoTimer);
+  pendingUndoAction = typeof onUndo === 'function' ? onUndo : null;
+  labelEl.textContent = label;
+  banner.classList.remove('hidden');
+  undoTimer = setTimeout(hideUndoToast, 6000);
+}
+
+function runUndoToast() {
+  const fn = pendingUndoAction;
+  hideUndoToast();
+  if (typeof fn === 'function') fn();
+}
+
+let clearAllArmed = false;
+let clearAllTimer = null;
+
+async function clearAllLocalData() {
+  const btn = $('clear-all-data');
+  const status = $('clear-data-status');
+  if (!clearAllArmed) {
+    clearAllArmed = true;
+    if (btn) btn.textContent = 'Emin misin? Tekrar tıkla';
+    clearTimeout(clearAllTimer);
+    clearAllTimer = setTimeout(() => {
+      clearAllArmed = false;
+      if (btn) btn.textContent = 'Bu tarayıcıdaki tüm verileri sil';
+    }, 5000);
+    return;
+  }
+  clearAllArmed = false;
+  clearTimeout(clearAllTimer);
+  if (btn) btn.textContent = 'Bu tarayıcıdaki tüm verileri sil';
+
+  storageClearVersion++;
+  hideUndoToast();
+
+  const keysToDelete = [
+    StudyTools.sessionKey,
+    StudyTools.shelfKey,
+    StudyTools.vocabularyKey,
+    StudyTools.settingsKey,
+    StudyTools.knownWordsKey,
+    StudyTools.dailyStatsKey,
+    StudyTools.onboardKey,
+    typeof translationCacheKey === 'string' ? translationCacheKey : 'altsatir-translations-v1'
+  ].filter(Boolean);
+
+  try {
+    for (const k of keysToDelete) localStorage.removeItem(k);
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('altsatir-')) localStorage.removeItem(k);
+    }
+  } catch { /* Ignore restricted storage */ }
+
+  if (AltSatirDB.isAvailable()) {
+    await Promise.allSettled(keysToDelete.map(k => AltSatirDB.del(k)));
+  }
+  if (typeof caches !== 'undefined' && typeof caches.keys === 'function') {
+    try {
+      const cacheKeys = await caches.keys();
+      await Promise.allSettled(cacheKeys.filter(k => k.startsWith('altsatir-shell-')).map(k => caches.delete(k)));
+    } catch { /* Ignore cache cleanup error */ }
+  }
+
+  vocabulary = [];
+  knownWords = new Set();
+  sceneShelf = [];
+  editingVocabEntry = null;
+  if (typeof state.translations?.clear === 'function') state.translations.clear();
+  if (typeof state.errors?.clear === 'function') state.errors.clear();
+  state.studying = false;
+  document.body.classList.remove('studying');
+  $('study')?.classList.add('hidden');
+  readingSettings = StudyTools.readSettings ? StudyTools.readSettings(localStorage) : readingSettings;
+  state.recallMode = false;
+  state.blindListen = false;
+  state.autoSpeak = false;
+  state.cleanSdh = false;
+  applyReadingSettings();
+  updateVocabBadges();
+  renderVocabulary();
+  renderSceneShelf();
+  updateResumeCard();
+  updateDailyReviewUi();
+  if (typeof syncOnboardingUi === 'function') syncOnboardingUi();
+  if (status) status.textContent = 'Bu tarayıcıdaki tüm AltSatır verileri ve önbellek temizlendi.';
+}
+
 function clearSceneShelf() {
   storageClearVersion++;
+  const prevShelf = [...sceneShelf];
   const activeId = state.english?.length ? StudyTools.sceneId(fileName, state.rawCues || state.english) : '';
   sceneShelf = activeId ? sceneShelf.filter(entry => entry.id === activeId) : [];
+  const removedCount = prevShelf.length - sceneShelf.length;
   persistShelf();
   renderSceneShelf();
+  if (removedCount > 0) {
+    showUndoToast(`${removedCount} sahne kitaplıktan kaldırıldı.`, () => {
+      sceneShelf = prevShelf;
+      persistShelf();
+      renderSceneShelf();
+    });
+  }
 }
 
 function restoreTranslations(saved) {
@@ -391,11 +503,22 @@ function renderVocabulary() {
     removeBtn.type = 'button';
     removeBtn.setAttribute('aria-label', `${entry.term} kaydını kelime listesinden kaldır`);
     removeBtn.addEventListener('click', () => {
+      const removedIndex = vocabulary.indexOf(entry);
+      if (removedIndex < 0) return;
       vocabulary = vocabulary.filter(v => v !== entry);
       if (editingVocabEntry === entry) editingVocabEntry = null;
       persistVocabulary();
       renderVocabulary();
       if (state.english) renderWordSelection();
+      showUndoToast(`"${entry.term}" kelime listenden kaldırıldı.`, () => {
+        if (!vocabulary.includes(entry)) {
+          const insertAt = Math.min(removedIndex, vocabulary.length);
+          vocabulary.splice(insertAt, 0, entry);
+          persistVocabulary();
+          renderVocabulary();
+          if (state.english) renderWordSelection();
+        }
+      });
     });
 
     const more = document.createElement('details');

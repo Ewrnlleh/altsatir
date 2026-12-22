@@ -6,6 +6,26 @@
 
   let resetTimer = null;
   let mountTimer = null;
+  let observer = null;
+  let observedRoot = null;
+  let lastCheckAt = 0;
+
+  function ensureObserver() {
+    if (typeof MutationObserver !== 'function') return;
+    const root = document.querySelector('#movie_player, ytd-player, ytd-app') || document.body;
+    if (!root || root === observedRoot) return;
+    observer?.disconnect();
+    observedRoot = root;
+    observer = new MutationObserver(() => {
+      const now = Date.now();
+      if (now - lastCheckAt < 400) return;
+      lastCheckAt = now;
+      if (!document.getElementById(BUTTON_ID) && document.querySelector('.ytp-right-controls')) {
+        scheduleMount();
+      }
+    });
+    observer.observe(root, { childList: true, subtree: true });
+  }
 
   function cleanTitle() {
     return (document.title || '')
@@ -125,13 +145,9 @@
   }
 
   mountButton();
-  window.addEventListener('yt-navigate-finish', scheduleMount);
-  if (typeof MutationObserver === 'function' && document.documentElement) {
-    const observer = new MutationObserver(() => {
-      if (!document.getElementById(BUTTON_ID) && document.querySelector('.ytp-right-controls')) {
-        scheduleMount();
-      }
-    });
-    observer.observe(document.documentElement, { childList: true, subtree: true });
-  }
+  ensureObserver();
+  window.addEventListener('yt-navigate-finish', () => {
+    scheduleMount();
+    ensureObserver();
+  });
 })();

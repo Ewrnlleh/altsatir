@@ -1,4 +1,4 @@
-const CACHE_NAME = 'altsatir-shell-v18';
+const CACHE_NAME = 'altsatir-shell-v19';
 const PENDING_SHARE_KEY = 'altsatir-pending-share-v1';
 const MAX_SHARE_FILES = 20;
 const MAX_SHARE_FILE_BYTES = 12 * 1024 * 1024;
@@ -119,6 +119,12 @@ self.addEventListener('activate', event => {
       .then(keys => Promise.all(keys.filter(key => key !== CACHE_NAME && key.startsWith('altsatir-shell-')).map(key => caches.delete(key))))
       .then(() => self.clients.claim())
   );
+});
+
+self.addEventListener('message', event => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('fetch', event => {

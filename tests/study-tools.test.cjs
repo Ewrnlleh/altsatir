@@ -633,7 +633,7 @@ test('bölüm özeti sık kelime tıklaması arama panelini ve cümle listesini 
   assert.equal(vm.runInContext('state.onlyBookmarks', c), false);
   assert.equal(vm.runInContext('$("subtitle-search").value', c), 'problem');
   assert.equal(vm.runInContext('$("study-controls").open', c), true);
-  assert.equal(vm.runInContext('$("toggle-line-list").textContent', c), 'Cümleleri gizle');
+  assert.equal(vm.runInContext('$("quick-line-list").textContent', c), 'Cümleleri gizle');
 });
 test('Türkçe altyazı içeriğinde de arama yapılır ve satır numarasıyla atlanabilir', () => {
   const c = withDom(app());
@@ -2295,7 +2295,7 @@ test('Service Worker çevrimdışı navigate isteğinde index.html yedeğini ve 
     },
     caches: {
       async open() { return { async addAll() {}, async put() {} }; },
-      async keys() { return ['altsatir-shell-v17', 'altsatir-shell-v18', 'other-cache']; },
+      async keys() { return ['altsatir-shell-v18', 'altsatir-shell-v19', 'other-cache']; },
       async delete(key) { deletedCaches.push(key); return true; },
       async match(req) {
         const key = typeof req === 'string' ? req : req.url;
@@ -2311,7 +2311,7 @@ test('Service Worker çevrimdışı navigate isteğinde index.html yedeğini ve 
   let waitPromise = null;
   listeners.activate({ waitUntil(p) { waitPromise = p; } });
   await waitPromise;
-  assert.deepEqual(deletedCaches, ['altsatir-shell-v17']);
+  assert.deepEqual(deletedCaches, ['altsatir-shell-v18']);
   assert.match(swSource, /\.\/media-player\.js/);
   assert.match(swSource, /\.\/practice\.js/);
   assert.match(swSource, /\.\/packs\/travel-hotel\.json/);
@@ -3623,4 +3623,45 @@ test('eklenti Alt+Shift+C hızlı Replik Sepeti komutu, service worker ve YouTub
   assert.doesNotMatch(qbSrc, /innerHTML|outerHTML|insertAdjacentHTML|\beval\(/);
   assert.match(qbSrc, /altsatirClipBasket/);
   assert.match(bgSrc, /quick-add-basket/);
+});
+
+test('SRS Zor (hard) puanlaması ve SRT/VTT altyazı dışa aktarımı çalışır', () => {
+  const c = app();
+  const now = 1000000;
+  const base = { term: 'resilient', meaning: 'dirençli', sentence: 'She is resilient.', start: 5, fileName: 'ep.srt' };
+  const afterHard = c.StudyTools.reviewVocabularyItem(base, 'hard', now);
+  assert.equal(afterHard.reps, 1);
+  assert.equal(afterHard.interval, 1);
+  assert.equal(afterHard.ease, 2.35);
+  assert.equal(afterHard.nextReview, now + 12 * 3600 * 1000);
+
+  const afterSecondHard = c.StudyTools.reviewVocabularyItem({ ...afterHard, interval: 5 }, 'hard', now);
+  assert.equal(afterSecondHard.interval, 6);
+  assert.equal(afterSecondHard.nextReview, now + 6 * 86400000);
+
+  const cues = [
+    { start: 1.25, end: 3.5, text: 'Hello world.' },
+    { start: 3661.005, end: 3663.2, text: 'See you later.' }
+  ];
+  const srt = c.StudyTools.exportSubtitleSrt(cues, ['Merhaba dünya.', '']);
+  assert.match(srt, /^1\n00:00:01,250 --> 00:00:03,500\nHello world\.\nMerhaba dünya\.\n\n2\n01:01:01,005 --> 01:01:03,200\nSee you later\.\n$/);
+  const vtt = c.StudyTools.exportSubtitleVtt(cues, ['Merhaba dünya.', '']);
+  assert.match(vtt, /^WEBVTT\n\n00:00:01\.250 --> 00:00:03\.500\nHello world\.\nMerhaba dünya\.\n\n01:01:01\.005 --> 01:01:03\.200\nSee you later\.\n$/);
+});
+
+test('SW v19 güncelleme bildirimi, çevrimdışı şerit, geri al ve manuel kelime ekleme bağlantıları hazırdır', () => {
+  const swSrc = fs.readFileSync(path.join(__dirname, '..', 'web', 'sw.js'), 'utf8');
+  assert.match(swSrc, /const CACHE_NAME = 'altsatir-shell-v19'/);
+  assert.match(swSrc, /SKIP_WAITING/);
+  const html = fs.readFileSync(path.join(__dirname, '..', 'web', 'index.html'), 'utf8');
+  for (const id of ['sw-update-banner', 'offline-notice', 'undo-banner', 'clear-all-data', 'export-srt-btn', 'export-vtt-btn', 'vocab-add-form']) {
+    assert.ok(html.includes(`id="${id}"`), `${id} bulunmalı`);
+  }
+  assert.equal(html.includes('id="toggle-line-list"'), false);
+  assert.equal(html.includes('id="prev-button"'), false);
+  assert.equal(html.includes('id="recall-toggle"'), false);
+  assert.equal(html.includes('id="autospeak-toggle"'), false);
+  assert.match(html, /extension/i);
+  const css = fs.readFileSync(path.join(__dirname, '..', 'web', 'styles.css'), 'utf8');
+  assert.equal(css.includes('.learning-route'), false);
 });

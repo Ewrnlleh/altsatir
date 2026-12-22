@@ -123,10 +123,8 @@ const toggleAutoSpeakMode = () => {
   readingSettings.autoSpeak = state.autoSpeak;
   saveReadingSettings();
 };
-$('recall-toggle').addEventListener('click', toggleRecallMode);
 $('quick-recall').addEventListener('click', toggleRecallMode);
 $('quick-blind')?.addEventListener('click', toggleBlindListenMode);
-$('autospeak-toggle').addEventListener('click', toggleAutoSpeakMode);
 $('quick-autospeak').addEventListener('click', toggleAutoSpeakMode);
 
 $('tr-offset-minus').addEventListener('click', () => {
@@ -190,24 +188,10 @@ $('new-files').addEventListener('click', () => {
   $('start-button').textContent = 'Çalışmaya dön →';
 });
 
-$('prev-button').addEventListener('click', () => { moveLine(-1); $('study-menu').open = false; });
 $('dock-prev').addEventListener('click', () => moveLine(-1));
 $('next-button').addEventListener('click', () => moveLine(1));
 $('previous-word').addEventListener('click', () => moveWord(-1));
 $('next-word').addEventListener('click', () => moveWord(1));
-$('current-bookmark').addEventListener('click', () => {
-  if (state.english) toggleBookmark(state.current);
-  $('study-menu').open = false;
-});
-$('current-phrase').addEventListener('click', () => {
-  $('transcript').querySelector(`[data-index="${state.current}"] .phrase-select`)?.click();
-  $('study-menu').open = false;
-});
-$('current-slow').addEventListener('click', () => {
-  const cue = state.english?.[state.current];
-  if (cue) speakText(cue.text, null, 0.7);
-  $('study-menu').open = false;
-});
 $('dock-speak').addEventListener('click', speak);
 $('dock-slow')?.addEventListener('click', () => {
   const cue = state.english?.[state.current];
@@ -233,16 +217,10 @@ $('close-settings')?.addEventListener('click', () => {
 
 function setLineListVisible(visible) {
   $('study').classList.toggle('show-lines', visible);
-  $('toggle-line-list').setAttribute('aria-pressed', String(visible));
-  $('toggle-line-list').textContent = visible ? 'Cümleleri gizle' : 'Cümle listesi';
   $('quick-line-list').setAttribute('aria-pressed', String(visible));
   $('quick-line-list').textContent = visible ? 'Cümleleri gizle' : 'Cümle listesi';
 }
 
-$('toggle-line-list').addEventListener('click', () => {
-  setLineListVisible(!$('study').classList.contains('show-lines'));
-  $('study-menu').open = false;
-});
 $('quick-line-list').addEventListener('click', () => {
   setLineListVisible(!$('study').classList.contains('show-lines'));
 });
@@ -375,6 +353,68 @@ $('print-insights')?.addEventListener('click', printEpisodeSummary);
 $('print-vocab')?.addEventListener('click', printVocabularySheet);
 $('open-shortcuts').addEventListener('click', openShortcutsModal);
 $('share-scene-btn')?.addEventListener('click', shareActiveSceneLink);
+const exportActiveSubtitle = format => {
+  if (!state.english?.length) return;
+  const trMatches = state.turkishMatches || null;
+  const content = format === 'vtt'
+    ? StudyTools.exportSubtitleVtt(state.english, trMatches)
+    : StudyTools.exportSubtitleSrt(state.english, trMatches);
+  if (!content) return;
+  const baseName = (fileName || 'altsatir-altyazi')
+    .replace(/\.(srt|vtt|ass|ssa|txt|zip|mp4|mkv|webm|mov)$/i, '')
+    .replace(/[\\/:*?"<>|]+/g, '-')
+    .trim() || 'altsatir-altyazi';
+  const ext = format === 'vtt' ? 'vtt' : 'srt';
+  const mime = format === 'vtt' ? 'text/vtt;charset=utf-8' : 'application/x-subrip;charset=utf-8';
+  downloadTextFile(`${baseName}.${ext}`, content, mime);
+  $('study-menu').open = false;
+};
+$('export-srt-btn')?.addEventListener('click', () => exportActiveSubtitle('srt'));
+$('export-vtt-btn')?.addEventListener('click', () => exportActiveSubtitle('vtt'));
+$('undo-action')?.addEventListener('click', runUndoToast);
+$('undo-close')?.addEventListener('click', hideUndoToast);
+$('clear-all-data')?.addEventListener('click', () => { clearAllLocalData().catch(() => {}); });
+$('vocab-add-form')?.addEventListener('submit', event => {
+  event.preventDefault();
+  const term = ($('manual-vocab-term')?.value || '').trim().slice(0, 120);
+  const meaning = ($('manual-vocab-meaning')?.value || '').trim().slice(0, 240);
+  const rawSentence = ($('manual-vocab-sentence')?.value || '').trim().slice(0, 500);
+  const note = ($('manual-vocab-note')?.value || '').trim().slice(0, 500);
+  const statusEl = $('vocabulary-status');
+  if (!term || !meaning) {
+    if (statusEl) statusEl.textContent = 'Lütfen İngilizce kelime/ifade ve Türkçe anlamını gir.';
+    return;
+  }
+  const sentence = rawSentence || term;
+  if (vocabulary.some(v => v.term.toLowerCase() === term.toLowerCase() && v.sentence === sentence)) {
+    if (statusEl) statusEl.textContent = `"${term}" zaten listende kayıtlı.`;
+    return;
+  }
+  if (vocabulary.length >= 2000) {
+    if (statusEl) statusEl.textContent = 'Kelime listesi sınırına (2.000 kayıt) ulaşıldı.';
+    return;
+  }
+  const entry = {
+    term,
+    meaning,
+    sentence,
+    start: 0,
+    fileName: state.english?.length && fileName ? fileName : 'Kişisel liste',
+    addedAt: Date.now(),
+    reps: 0,
+    interval: 0,
+    ease: 2.5,
+    nextReview: Date.now()
+  };
+  if (note) entry.note = note;
+  vocabulary.push(entry);
+  persistVocabulary();
+  updateVocabBadges();
+  renderVocabulary();
+  event.target.reset?.();
+  if ($('vocab-add-details')) $('vocab-add-details').open = false;
+  if (statusEl) statusEl.textContent = `"${term}" listene eklendi.`;
+});
 $('dismiss-onboarding')?.addEventListener('click', dismissLandingOnboarding);
 $('dismiss-coach')?.addEventListener('click', dismissStudyCoach);
 $('reopen-onboarding')?.addEventListener('click', reopenOnboarding);
@@ -675,9 +715,9 @@ document.addEventListener('keydown', event => {
         renderFlashcardView();
         return;
       }
-      if (flashcardFlipped && (event.key === '1' || event.key === '2' || event.key === '3')) {
+      if (flashcardFlipped && ['1', '2', '3', '4'].includes(event.key)) {
         event.preventDefault();
-        const ratings = { 1: 'again', 2: 'good', 3: 'easy' };
+        const ratings = { 1: 'again', 2: 'hard', 3: 'good', 4: 'easy' };
         rateCurrentFlashcard(ratings[event.key]);
         return;
       }
@@ -714,9 +754,9 @@ document.addEventListener('keydown', event => {
             renderDailyWorkoutView();
             return;
           }
-          if (dailyCardFlipped && ['1', '2', '3'].includes(event.key)) {
+          if (dailyCardFlipped && ['1', '2', '3', '4'].includes(event.key)) {
             event.preventDefault();
-            const ratings = { 1: 'again', 2: 'good', 3: 'easy' };
+            const ratings = { 1: 'again', 2: 'hard', 3: 'good', 4: 'easy' };
             rateDailyCard(ratings[event.key]);
             return;
           }
@@ -1170,9 +1210,53 @@ if (typeof location !== 'undefined' && typeof window.postMessage === 'function' 
   window.postMessage({ source: 'altsatir-web', type: 'altsatir-web-ready' }, location.origin || '*');
 }
 
+const syncOfflineBanner = () => {
+  const notice = $('offline-notice');
+  if (!notice) return;
+  const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  notice.classList.toggle('hidden', !offline);
+};
+window.addEventListener('online', syncOfflineBanner);
+window.addEventListener('offline', syncOfflineBanner);
+syncOfflineBanner();
+
 if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && typeof location !== 'undefined' &&
     (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+  let userRequestedSwReload = false;
+  let waitingWorker = null;
+  const swBanner = $('sw-update-banner');
+  const showSwUpdate = worker => {
+    waitingWorker = worker || waitingWorker;
+    swBanner?.classList.remove('hidden');
+  };
+  $('sw-dismiss-button')?.addEventListener('click', () => {
+    swBanner?.classList.add('hidden');
+  });
+  $('sw-reload-button')?.addEventListener('click', () => {
+    userRequestedSwReload = true;
+    if (waitingWorker && typeof waitingWorker.postMessage === 'function') {
+      waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+    } else if (typeof location.reload === 'function') {
+      location.reload();
+    }
+  });
+  navigator.serviceWorker.addEventListener?.('controllerchange', () => {
+    if (userRequestedSwReload && typeof location.reload === 'function') {
+      location.reload();
+    }
+  });
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    navigator.serviceWorker.register('./sw.js').then(reg => {
+      if (!reg) return;
+      if (reg.waiting && navigator.serviceWorker.controller) showSwUpdate(reg.waiting);
+      reg.addEventListener?.('updatefound', () => {
+        const nextWorker = reg.installing;
+        nextWorker?.addEventListener?.('statechange', () => {
+          if (nextWorker.state === 'installed' && navigator.serviceWorker.controller) {
+            showSwUpdate(nextWorker);
+          }
+        });
+      });
+    }).catch(() => {});
   });
 }

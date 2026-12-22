@@ -87,7 +87,12 @@ function renderFlashcardView() {
       btn.addEventListener('click', () => rateCurrentFlashcard(rating));
       return btn;
     };
-    ratings.append(rateBtn('Tekrar sor (5 dk)', 'again', 'again'), rateBtn('İyi', 'good', 'good'), rateBtn('Kolay', 'easy', 'easy'));
+    ratings.append(
+      rateBtn('Tekrar (5 dk)', 'again', 'again'),
+      rateBtn('Zor', 'hard', 'hard'),
+      rateBtn('İyi', 'good', 'good'),
+      rateBtn('Kolay', 'easy', 'easy')
+    );
     card.append(ratings);
   }
   container.replaceChildren(...(scopeBar ? [scopeBar, progress, card] : [progress, card]));
@@ -1031,7 +1036,7 @@ function renderDailyWorkoutView() {
   } else {
     card.append(el('div', 'flashcard-answer', item.entry.meaning));
     const ratings = el('div', 'srs-buttons');
-    for (const [label, r, cls] of [['Tekrar sor (5 dk)', 'again', 'again'], ['İyi', 'good', 'good'], ['Kolay', 'easy', 'easy']]) {
+    for (const [label, r, cls] of [['Tekrar (5 dk)', 'again', 'again'], ['Zor', 'hard', 'hard'], ['İyi', 'good', 'good'], ['Kolay', 'easy', 'easy']]) {
       const btn = el('button', `srs-btn ${cls}`, label);
       btn.type = 'button';
       btn.addEventListener('click', () => rateDailyCard(r));

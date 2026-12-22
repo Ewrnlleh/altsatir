@@ -119,6 +119,16 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
         <span id="pwa-install-text">iPhone/iPad’de kurmak için Safari’de Paylaş → Ana Ekrana Ekle seçeneğine dokun.</span>
         <button id="close-pwa-hint" type="button">Tamam</button>
       </div>
+      <div class="loading-notice hidden" id="sw-update-banner" role="status" aria-live="polite">
+        <span>Yeni sürüm hazır.</span>
+        <div class="notice-actions">
+          <button id="sw-reload-button" type="button">Yenile</button>
+          <button id="sw-dismiss-button" type="button">Sonra</button>
+        </div>
+      </div>
+      <div class="loading-notice is-offline hidden" id="offline-notice" role="status" aria-live="polite">
+        <span>Çevrimdışı mod — yerleşik sözlük, sahne paketleri ve kayıtlı listelerin çalışmaya devam eder.</span>
+      </div>
       <div class="landing">
       <section class="intro" aria-labelledby="page-title">
         <div class="intro-copy">
@@ -304,6 +314,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
             <span id="paste-message" role="status">Düz metin, YouTube transkripti, SRT/VTT veya EN || TR kullanabilirsin.</span>
             <button class="primary-button" id="paste-start" type="button">Çalışmaya başla →</button>
           </div>
+          <p class="mini-status paste-ext-hint">YouTube’da tek tıkla aktarım ve Replik Sepeti için <a href="https://github.com/Ewrnlleh/altsatir/tree/main/extension" target="_blank" rel="noopener noreferrer">AltSatır tarayıcı eklentisini</a> (Chrome / Edge) kullanabilirsin.</p>
         </div>
 
         <div class="source-panel hidden" id="panel-sample" role="tabpanel" aria-labelledby="tab-sample">
@@ -343,11 +354,16 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
             <li><strong>Altyazı veya video seç:</strong> Bölümün <code>.srt</code>, <code>.vtt</code>, <code>.ass</code> veya <code>.zip</code> altyazı dosyasını (istersen İngilizce + Türkçe birlikte veya gömülü altyazılı <code>.mkv</code>/<code>.mp4</code> videoyu) yukarıdaki alana sürükle.</li>
             <li><strong>İzlemeden önce hazırlan:</strong> Çalışma ekranında üst çubuktaki <strong>Hazırlan</strong> düğmesinden bölümdeki deyimleri ve <strong>B2–C1</strong> ileri seviye kelimeleri gözden geçir, zaten bildiklerini <strong>Biliyorum</strong> ile ele.</li>
             <li><strong>İzlerken ve sonrasında pekiştir:</strong> Kelimelere dokunup çevrimdışı sözlükten kaydet; <strong>Kartlar (SRS)</strong>, <strong>Boşluk</strong>, <strong>Dinle ve Yaz</strong> veya <strong>🎙 Telaffuz</strong> ile tekrar et.</li>
+            <li><strong>Tarayıcı eklentisi (isteğe bağlı):</strong> YouTube’da tek tıkla <strong>+ AltSatır</strong> Replik Sepeti veya <code>Alt+Shift+S</code> / <code>Alt+Shift+C</code> kısayollarıyla altyazı aktarmak için <a href="https://github.com/Ewrnlleh/altsatir/tree/main/extension" target="_blank" rel="noopener noreferrer">Chrome / Edge eklentisini</a> yükleyebilirsin.</li>
           </ol>
         </details>
         <details class="privacy-note">
           <summary>Verilerin hakkında</summary>
           <p>Altyazın ve ilerlemen bu tarayıcıda saklanır. Türkçe altyazısı olmayan satırlarda seçtiğin kelime veya cümle çeviri servisine gönderilebilir.</p>
+          <div class="privacy-actions">
+            <button class="mini-action is-danger" id="clear-all-data" type="button">Bu tarayıcıdaki tüm verileri sil</button>
+            <span id="clear-data-status" class="mini-status" role="status"></span>
+          </div>
         </details>
         <p class="mini-status" id="save-status" role="status"></p>
       </section>
@@ -384,6 +400,8 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
                   <button class="tool-chip" id="open-media-picker" type="button">🎬 Medya bağla</button>
                   <button class="tool-chip" id="open-tr-picker" type="button">🇹🇷 TR altyazı ekle</button>
                   <button class="tool-chip" id="share-scene-btn" type="button" title="Bu sahneyi tek bağlantıyla paylaş (sunucusuz)">🔗 Sahneyi paylaş</button>
+                  <button class="tool-chip" id="export-srt-btn" type="button" title="Düzenlenmiş altyazıyı .srt olarak indir">⬇ SRT indir</button>
+                  <button class="tool-chip" id="export-vtt-btn" type="button" title="Düzenlenmiş altyazıyı .vtt olarak indir">⬇ VTT indir</button>
                 </div>
                 <input id="study-media-file" class="visually-hidden" type="file" accept="video/*,audio/*,.mkv,.mp4,.webm,.mp3,.m4a,.wav,.ogg" />
               </div>
@@ -395,13 +413,6 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
                   <button class="tool-chip" id="open-shortcuts" type="button" aria-label="Klavye kısayolları" title="Klavye kısayolları (?)">? Kısayollar</button>
                   <button class="tool-chip" id="reopen-onboarding" type="button">🧭 Rehberi göster</button>
                 </div>
-              </div>
-              <div class="hidden" aria-hidden="true">
-                <button class="tool-chip" id="toggle-line-list" type="button" aria-pressed="false">Cümle listesi</button>
-                <button class="tool-chip" id="prev-button" type="button">← Önceki cümle</button>
-                <button class="tool-chip" id="current-bookmark" type="button">Cümleyi işaretle</button>
-                <button class="tool-chip" id="current-phrase" type="button">İfade seç</button>
-                <button class="tool-chip" id="current-slow" type="button">0,7× Yavaş dinle</button>
               </div>
             </div>
             </details>
@@ -461,8 +472,6 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
                 <input id="jump-time" type="text" inputmode="numeric" placeholder="12:30 veya #15" aria-describedby="jump-help" />
                 <button type="submit">Git</button>
               </form>
-              <button class="mode-toggle" id="recall-toggle" type="button" aria-pressed="false" title="Çeviriyi gizle, önce kendin tahmin et (T)">Kendini dene</button>
-              <button class="mode-toggle" id="autospeak-toggle" type="button" aria-pressed="false" title="Yeni cümleye geçince otomatik seslendir">Oto-oku</button>
               <div class="word-navigation" role="group" aria-label="Cümledeki kelimeler">
                 <button id="previous-word" type="button">← Önceki kelime</button>
                 <button id="next-word" type="button">Sonraki kelime →</button>
@@ -673,6 +682,13 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
     </div>
   </div>
 
+  <div class="loading-notice is-undo hidden" id="undo-banner" role="status" aria-live="polite">
+    <span id="undo-label"></span>
+    <div class="notice-actions">
+      <button id="undo-action" type="button">Geri al</button>
+      <button id="undo-close" type="button" aria-label="Bildirimi kapat">×</button>
+    </div>
+  </div>
   <div class="drawer-backdrop hidden" id="drawer-backdrop"></div>
 
   <!-- Kelime Listem & Tekrar Çekmecesi -->
@@ -712,6 +728,16 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
           </div>
         </div>
         <div class="learning-summary-box hidden" id="learning-summary-box" aria-label="Haftalık öğrenme özeti"></div>
+        <details class="vocab-add-details" id="vocab-add-details">
+          <summary>+ Kendi kelimeni / ifadeni ekle</summary>
+          <form class="vocab-add-form" id="vocab-add-form">
+            <input id="manual-vocab-term" type="text" maxlength="120" placeholder="İngilizce kelime veya ifade" required autocomplete="off" />
+            <input id="manual-vocab-meaning" type="text" maxlength="240" placeholder="Türkçe anlamı" required autocomplete="off" />
+            <input id="manual-vocab-sentence" type="text" maxlength="500" placeholder="Örnek cümle (isteğe bağlı)" autocomplete="off" />
+            <input id="manual-vocab-note" type="text" maxlength="500" placeholder="Kişisel not (isteğe bağlı)" autocomplete="off" />
+            <button class="primary-button" type="submit">Listeye ekle</button>
+          </form>
+        </details>
         <div class="vocab-toolbar">
           <label class="search-field">
             <span class="visually-hidden">Listemde ara</span>
@@ -820,7 +846,7 @@ FORM: Büyük konuşma balonları, gerçek ilerleme, az kontrol ve erişilebilir
       <div><kbd>P</kbd> / <kbd>L</kbd></div><div>Yerel medyada repliği oynat / A-B döngüsüne al</div>
       <div><kbd>F</kbd></div><div>Videoyu altyazılı tam ekran aç / kapat</div>
       <div><kbd>T</kbd> / <kbd>Enter</kbd></div><div>Kendini dene veya Önce dinle modunda İngilizceyi / çeviriyi adım adım aç</div>
-      <div><kbd>1</kbd>–<kbd>9</kbd></div><div>Kartlarda SRS puanı (1–3), Testte şık (1–4), Dizmede kelime seçimi (1–9 · Backspace geri al)</div>
+      <div><kbd>1</kbd>–<kbd>9</kbd></div><div>Kartlarda SRS puanı (1–4), Testte şık (1–4), Dizmede kelime seçimi (1–9 · Backspace geri al)</div>
       <div><kbd>B</kbd></div><div>Aktif cümleyi "Sonra bak" olarak işaretle</div>
       <div><kbd>S</kbd></div><div>Seçili kelime veya ifadeyi listeye kaydet</div>
       <div><kbd>/</kbd></div><div>Altyazı aramaya odaklan</div>

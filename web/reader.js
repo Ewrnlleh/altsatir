@@ -37,7 +37,6 @@ function updateProgress() {
   progress.setAttribute('aria-valuenow', String(state.visited.size));
   const visible = visibleIndices();
   const noPrev = !visible.some(index => index < state.current);
-  $('prev-button').disabled = noPrev;
   $('dock-prev').disabled = noPrev;
   $('next-button').disabled = !visible.some(index => index > state.current);
   const atEnd = visible.length > 0 && state.current === state.english.length - 1 && visible.includes(state.current);
@@ -69,11 +68,9 @@ function syncStudyOptions() {
   $('idiom-lines').setAttribute('aria-pressed', String(state.onlyIdioms));
   $('marked-count').textContent = state.english ? state.english.filter(isBookmarked).length : 0;
   $('idiom-count').textContent = state.english ? state.english.filter(hasPattern).length : 0;
-  $('recall-toggle').setAttribute('aria-pressed', String(state.recallMode));
   $('quick-recall').setAttribute('aria-pressed', String(state.recallMode));
   $('quick-blind')?.setAttribute('aria-pressed', String(state.blindListen));
   $('media-recall-toggle')?.setAttribute('aria-pressed', String(state.recallMode));
-  $('autospeak-toggle').setAttribute('aria-pressed', String(state.autoSpeak));
   $('quick-autospeak').setAttribute('aria-pressed', String(state.autoSpeak));
   $('quick-media').setAttribute('aria-pressed', String(hasActiveMedia() && !state.mediaCollapsed));
   const activeTools = [state.recallMode && 'Kendini dene', state.blindListen && 'Önce dinle', state.autoSpeak && 'Oto-oku'].filter(Boolean);
@@ -406,8 +403,6 @@ function renderWordSelection() {
 
 function updateWordSelection() {
   $('phrase-hint').classList.toggle('hidden', !state.phraseMode);
-  $('current-phrase').setAttribute('aria-pressed', String(state.phraseMode));
-  $('current-phrase').textContent = state.phraseMode ? 'Seçimi bitir' : 'İfade seç';
   $('transcript').querySelectorAll('.subtitle-word[aria-pressed="true"]').forEach(button => button.setAttribute('aria-pressed', 'false'));
   $('media-caption-en')?.querySelectorAll?.('.subtitle-word[aria-pressed="true"]').forEach(button => button.setAttribute('aria-pressed', 'false'));
   $('transcript').querySelectorAll('.phrase-select.is-active').forEach(button => {
