@@ -310,6 +310,19 @@ async function run() {
       document.getElementById('tab-sample')?.click();
       const packCards = document.querySelectorAll('#scene-pack-grid .pack-card').length;
       document.getElementById('tab-upload')?.click();
+      const slot2 = document.getElementById('landing-tr-details');
+      const slot3 = document.getElementById('landing-media-details');
+      if (slot2 && slot3) {
+        slot2.open = true;
+        slot3.open = true;
+      }
+      const drop2Rect = document.getElementById('turkish-drop')?.getBoundingClientRect();
+      const drop3Rect = document.getElementById('media-drop')?.getBoundingClientRect();
+      const optionalSlotsAligned = Boolean(drop2Rect && drop3Rect && Math.abs(drop2Rect.top - drop3Rect.top) <= 1);
+      if (slot2 && slot3) {
+        slot2.open = false;
+        slot3.open = false;
+      }
       return {
         swReg,
         overflow,
@@ -320,7 +333,8 @@ async function run() {
         hasPackFilter: Boolean(document.getElementById('pack-level-filter')),
         hasOnboardingStrip: Boolean(document.getElementById('onboarding-strip') && !document.getElementById('onboarding-strip').classList.contains('hidden')),
         quickLevelPills: document.querySelectorAll('.quick-level-pills .level-pill').length,
-        trSlotCollapsed: !document.getElementById('landing-tr-details')?.open
+        trSlotCollapsed: !document.getElementById('landing-tr-details')?.open,
+        optionalSlotsAligned
       };
     })()`);
     assert.equal(landingState.swReg, true);
@@ -333,6 +347,7 @@ async function run() {
     assert.equal(landingState.hasOnboardingStrip, true, 'ilk açılışta 3 adımlı rehber şeridi görünmeli');
     assert.equal(landingState.quickLevelPills, 3, '3 hızlı seviye başlangıç hapı olmalı');
     assert.equal(landingState.trSlotCollapsed, true, 'isteğe bağlı TR slotu başlangıçta kapalı olmalı');
+    assert.equal(landingState.optionalSlotsAligned, true, 'isteğe bağlı slot 2 ve 3 iç kutuları aynı dikey hizada olmalı');
 
     // 3) Start sample scene, test offline dictionary popover + save, insights drawer, and all 6 vocab tabs + Dizme solve
     const studyResult = await cdp.eval(`(async () => {
@@ -363,6 +378,32 @@ async function run() {
 
       document.getElementById('open-vocab').click();
       await new Promise(r => setTimeout(r, 50));
+      const filterOpts = [...document.querySelectorAll('#vocabulary-source-filter option')].map(o => o.textContent || '');
+      const noDuplicateSceneFilter = filterOpts.length === 2;
+
+      // Manual vocab entry + Remove + Undo toast layering over open drawer
+      const countBeforeManual = Number(document.getElementById('topbar-vocab-count')?.textContent || '0');
+      document.getElementById('manual-vocab-term').value = 'tenacious';
+      document.getElementById('manual-vocab-meaning').value = 'azimli';
+      document.getElementById('manual-vocab-sentence').value = 'She is tenacious.';
+      document.getElementById('vocab-add-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await new Promise(r => setTimeout(r, 40));
+      const countAfterManual = Number(document.getElementById('topbar-vocab-count')?.textContent || '0');
+      const removeTenaciousBtn = [...document.querySelectorAll('#vocabulary-list button')]
+        .find(b => b.getAttribute('aria-label')?.startsWith('tenacious '));
+      removeTenaciousBtn?.click();
+      await new Promise(r => setTimeout(r, 40));
+      const undoBtn = document.getElementById('undo-action');
+      const undoVisible = !document.getElementById('undo-banner')?.classList.contains('hidden');
+      const undoRect = undoBtn?.getBoundingClientRect();
+      const topAtUndo = undoRect && undoRect.width > 0
+        ? document.elementFromPoint(undoRect.left + undoRect.width / 2, undoRect.top + undoRect.height / 2)
+        : null;
+      const undoOnTop = Boolean(topAtUndo && (topAtUndo === undoBtn || undoBtn?.contains(topAtUndo)));
+      undoBtn?.click();
+      await new Promise(r => setTimeout(r, 40));
+      const countAfterUndo = Number(document.getElementById('topbar-vocab-count')?.textContent || '0');
+
       const tabIds = ['vocab-tab-list', 'vocab-tab-cards', 'vocab-tab-cloze', 'vocab-tab-dictation', 'vocab-tab-quiz', 'vocab-tab-scramble'];
       for (const id of tabIds) {
         document.getElementById(id).click();
@@ -396,11 +437,15 @@ async function run() {
         scrambleFeedback,
         desktopDrawerOverflow,
         hasShareBtn: Boolean(document.getElementById('share-scene-btn')),
+        hasExportBtns: Boolean(document.getElementById('export-srt-btn') && document.getElementById('export-vtt-btn')),
         hasConnectedSection: Boolean(document.getElementById('insights-connected-section')),
         hasLearningSummary: !document.getElementById('learning-summary-box')?.classList.contains('hidden'),
         hasDailyGoalSelect: Boolean(document.getElementById('daily-goal-select')),
         hasPrepBar,
-        blindToggleOk: Boolean(blindPressedOn && blindPressedOff)
+        blindToggleOk: Boolean(blindPressedOn && blindPressedOff),
+        noDuplicateSceneFilter,
+        manualAddOk: countAfterManual === countBeforeManual + 1,
+        undoOk: Boolean(undoVisible && undoOnTop && countAfterUndo === countAfterManual)
       };
     })()`);
 
@@ -412,6 +457,10 @@ async function run() {
     assert.match(studyResult.scrambleFeedback, /Doğru dizilim/);
     assert.equal(studyResult.desktopDrawerOverflow, false);
     assert.equal(studyResult.hasShareBtn, true, 'çalışma menüsünde sahneyi paylaş düğmesi olmalı');
+    assert.equal(studyResult.hasExportBtns, true, 'çalışma menüsünde SRT ve VTT indirme düğmeleri olmalı');
+    assert.equal(studyResult.noDuplicateSceneFilter, true, 'bölüm filtresinde aktif sahne yinelenmemeli');
+    assert.equal(studyResult.manualAddOk, true, 'manuel kelime ekleme çalışmalı');
+    assert.equal(studyResult.undoOk, true, 'Geri al bildirimi açık çekmecenin üstünde görünmeli ve kaydı geri getirmeli');
     assert.equal(studyResult.hasConnectedSection, true, 'bölüm özetinde hızlı konuşma bölümü olmalı');
     assert.equal(studyResult.hasLearningSummary, true, 'kelime kaydedilince haftalık öğrenme özeti görünmeli');
     assert.equal(studyResult.hasDailyGoalSelect, true, 'günlük hedef seçici bulunmalı');
@@ -430,34 +479,69 @@ async function run() {
         const drawerEl = document.getElementById('vocabulary-panel');
         const drawerOverflow = drawerEl.scrollWidth > drawerEl.clientWidth + 1;
         const tabsGridCols = getComputedStyle(drawerEl.querySelector('.drawer-tabs')).gridTemplateColumns.split(' ').length;
+
+        // Check 4-button SRS 2x2 grid on mobile Kartlar tab
+        document.getElementById('vocab-tab-cards').click();
+        const flipBtn = [...document.querySelectorAll('#flashcard-view .primary-button')].find(b => /Anlamını göster/.test(b.textContent));
+        flipBtn?.click();
+        const srsWrap = document.querySelector('#flashcard-view .srs-buttons');
+        const srsCols = srsWrap ? getComputedStyle(srsWrap).gridTemplateColumns.split(' ').length : 0;
+        const srsBtns = [...document.querySelectorAll('#flashcard-view .srs-btn')];
+        const srsHeights = srsBtns.map(b => Math.round(b.getBoundingClientRect().height));
+        const srsEqualHeight = srsBtns.length === 4 && Math.max(...srsHeights) - Math.min(...srsHeights) <= 1 && Math.max(...srsHeights) <= 46;
+
         document.getElementById('close-vocab-drawer').click();
         const word = document.querySelector('#transcript .transcript-entry.is-current .subtitle-word');
         word?.click();
         const popStyle = getComputedStyle(document.getElementById('word-popover'));
         const bottomSheetDocked = popStyle.position === 'fixed' && parseFloat(popStyle.bottom) >= 50;
         document.getElementById('popover-close')?.click();
+
+        // Check mobile Araçlar dropdown stays strictly inside 360px viewport
+        const studyMenu = document.getElementById('study-menu');
+        studyMenu.open = true;
+        const menuRect = studyMenu.querySelector('.study-header-actions')?.getBoundingClientRect();
+        const menuInBounds = Boolean(menuRect && menuRect.left >= -0.5 && menuRect.right <= 360.5);
+        studyMenu.open = false;
+
+        // Check mobile bottom dock buttons stay single-line and equal height
+        const dockIds = ['dock-prev', 'dock-speak', 'dock-slow', 'next-button'];
+        const dockHeights = dockIds.map(id => Math.round(document.getElementById(id)?.getBoundingClientRect().height || 0));
+        const dockSingleLineAligned = dockHeights.every(h => h >= 40 && h <= 46) && (Math.max(...dockHeights) - Math.min(...dockHeights) <= 1);
+
         const studyOverflow = document.documentElement.scrollWidth > document.documentElement.clientWidth + 1;
-        return { drawerOverflow, tabsGridCols, studyOverflow, bottomSheetDocked };
+        return { drawerOverflow, tabsGridCols, srsCols, srsEqualHeight, menuInBounds, dockSingleLineAligned, studyOverflow, bottomSheetDocked };
       })()`);
       assert.equal(mobileOverflow.drawerOverflow, false, '360px mobilde 6 sekmeli çekmece taşmamalı');
       assert.equal(mobileOverflow.tabsGridCols, 3, '360px mobilde 6 sekme 3x2 ızgarada dizilmeli');
+      assert.equal(mobileOverflow.srsCols, 2, '360px mobilde 4 SRS düğmesi 2x2 ızgarada dizilmeli');
+      assert.equal(mobileOverflow.srsEqualHeight, true, '360px mobilde 4 SRS düğmesi eşit yükseklikte tek satır olmalı');
+      assert.equal(mobileOverflow.menuInBounds, true, '360px mobilde Araçlar menüsü ekran dışına taşmamalı');
+      assert.equal(mobileOverflow.dockSingleLineAligned, true, '360px mobilde alt gezinme çubuğu düğmeleri tek satır ve eşit hizada olmalı');
       assert.equal(mobileOverflow.bottomSheetDocked, true, '360px mobilde kelime kartı alt çekmece olarak yerleşmeli');
       assert.equal(mobileOverflow.studyOverflow, false, '360px mobilde çalışma ekranı taşmamalı');
 
       // 5) Reload persistence check (localStorage + IndexedDB + Daily Review card)
       await cdp.waitForLoad(() => cdp.send('Page.reload', { ignoreCache: false }));
       await new Promise(r => setTimeout(r, 150));
-      const reloadCheck = await cdp.eval(`(() => ({
-        vocabCount: Number(document.getElementById('topbar-vocab-count')?.textContent || '0'),
-        resumeVisible: !document.getElementById('resume-card').classList.contains('hidden'),
-        dailyCardVisible: !document.getElementById('daily-review-card').classList.contains('hidden'),
-        menuSections: document.querySelectorAll('#study-menu .menu-section').length,
-        domCspEvents: globalThis.__cspEvents || []
-      }))()`);
+      const reloadCheck = await cdp.eval(`(() => {
+        document.getElementById('tab-sample')?.click();
+        const packFilterCols = getComputedStyle(document.getElementById('pack-level-filter')).gridTemplateColumns.split(' ').length;
+        document.getElementById('tab-upload')?.click();
+        return {
+          vocabCount: Number(document.getElementById('topbar-vocab-count')?.textContent || '0'),
+          resumeVisible: !document.getElementById('resume-card').classList.contains('hidden'),
+          dailyCardVisible: !document.getElementById('daily-review-card').classList.contains('hidden'),
+          menuSections: document.querySelectorAll('#study-menu .menu-section').length,
+          packFilterCols,
+          domCspEvents: globalThis.__cspEvents || []
+        };
+      })()`);
       assert.ok(reloadCheck.vocabCount >= 1, 'yenileme sonrası kayıtlı kelime korunmalı');
       assert.equal(reloadCheck.resumeVisible, true, 'yenileme sonrası kaldığın çalışma kartı görünmeli');
       assert.equal(reloadCheck.dailyCardVisible, true, 'kayıtlı kelime varken günlük tekrar kartı görünmeli');
       assert.equal(reloadCheck.menuSections, 3, 'Araçlar menüsü 3 kategoride gruplanmalı');
+      assert.equal(reloadCheck.packFilterCols, 2, '360px mobilde paket seviye filtreleri 2x2 ızgara olmalı');
       assert.deepEqual(reloadCheck.domCspEvents, []);
 
     assert.deepEqual(cspViolations, [], `CSP ihlali olmamalı: ${cspViolations.join('; ')}`);
