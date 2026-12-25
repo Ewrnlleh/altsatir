@@ -2297,7 +2297,7 @@ test('Service Worker çevrimdışı navigate isteğinde index.html yedeğini ve 
     },
     caches: {
       async open() { return { async addAll() {}, async put() {} }; },
-      async keys() { return ['altsatir-shell-v21', 'altsatir-shell-v22', 'other-cache']; },
+      async keys() { return ['altsatir-shell-v22', 'altsatir-shell-v23', 'other-cache']; },
       async delete(key) { deletedCaches.push(key); return true; },
       async match(req) {
         const key = typeof req === 'string' ? req : req.url;
@@ -2313,7 +2313,7 @@ test('Service Worker çevrimdışı navigate isteğinde index.html yedeğini ve 
   let waitPromise = null;
   listeners.activate({ waitUntil(p) { waitPromise = p; } });
   await waitPromise;
-  assert.deepEqual(deletedCaches, ['altsatir-shell-v21']);
+  assert.deepEqual(deletedCaches, ['altsatir-shell-v22']);
   assert.match(swSource, /\.\/media-player\.js/);
   assert.match(swSource, /\.\/practice\.js/);
   assert.match(swSource, /\.\/packs\/travel-hotel\.json/);
@@ -3651,9 +3651,9 @@ test('SRS Zor (hard) puanlaması ve SRT/VTT altyazı dışa aktarımı çalış�
   assert.match(vtt, /^WEBVTT\n\n00:00:01\.250 --> 00:00:03\.500\nHello world\.\nMerhaba dünya\.\n\n01:01:01\.005 --> 01:01:03\.200\nSee you later\.\n$/);
 });
 
-test('SW v22 güncelleme bildirimi, çevrimdışı şerit, geri al ve manuel kelime ekleme bağlantıları hazırdır', () => {
+test('SW v23 güncelleme bildirimi, çevrimdışı şerit, geri al ve manuel kelime ekleme bağlantıları hazırdır', () => {
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'web', 'sw.js'), 'utf8');
-  assert.match(swSrc, /const CACHE_NAME = 'altsatir-shell-v22'/);
+  assert.match(swSrc, /const CACHE_NAME = 'altsatir-shell-v23'/);
   assert.match(swSrc, /SKIP_WAITING/);
   const html = fs.readFileSync(path.join(__dirname, '..', 'web', 'index.html'), 'utf8');
   for (const id of ['sw-update-banner', 'offline-notice', 'undo-banner', 'clear-all-data', 'export-srt-btn', 'export-vtt-btn', 'vocab-add-form']) {
@@ -3782,7 +3782,7 @@ test('yeni Service Worker sürümü kurulunca bekler; yalnız SKIP_WAITING mesaj
       skipWaiting() { calls.push('devreye gir'); return Promise.resolve(); },
       addEventListener(type, fn) { listeners[type] = fn; }
     },
-    caches: { async open() { return { async addAll() { calls.push('önbelleği doldur'); } }; } }
+    caches: { async open() { return { async addAll() { calls.push('önbelleği doldur'); } }; }, async keys() { return []; } }
   }));
 
   let installed = null;
@@ -3792,6 +3792,58 @@ test('yeni Service Worker sürümü kurulunca bekler; yalnız SKIP_WAITING mesaj
 
   listeners.message({ data: { type: 'SKIP_WAITING' } });
   assert.deepEqual(calls, ['önbelleği doldur', 'devreye gir']);
+});
+
+test('v22 ve öncesinin karışık önbelleği yalnız yeni sürüm tam kurulunca silinir', async () => {
+  const install = async complete => {
+    const listeners = {};
+    const deleted = [];
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'web', 'sw.js'), 'utf8'), vm.createContext({
+      URL,
+      Response,
+      self: { location: { origin: 'https://altsatir.vercel.app' }, addEventListener(type, fn) { listeners[type] = fn; } },
+      caches: {
+        async open() { return { async addAll() { if (!complete) throw new TypeError('bağlantı koptu'); } }; },
+        async keys() { return ['altsatir-shell-v9', 'altsatir-shell-v21', 'altsatir-shell-v22', 'altsatir-shell-v23', 'altsatir-shell-v24', 'other-cache']; },
+        async delete(key) { deleted.push(key); return true; }
+      }
+    }));
+    let installed = null;
+    listeners.install({ waitUntil(promise) { installed = promise; } });
+    await installed.catch(() => {});
+    return deleted;
+  };
+
+  assert.deepEqual(await install(true), ['altsatir-shell-v9', 'altsatir-shell-v21', 'altsatir-shell-v22']);
+  assert.deepEqual(await install(false), [], 'kurulum yarım kalırsa eski sürüm çevrimdışı açılmaya devam etmeli');
+});
+
+test('her sürüm yalnız kendi önbelleğinden açılır; dosyalar arka planda tek tek yenilenmez', async () => {
+  const listeners = {};
+  const lookups = [];
+  const network = [];
+  const cached = new Response('kurulu sürüm');
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'web', 'sw.js'), 'utf8'), vm.createContext({
+    URL,
+    Response,
+    self: { location: { origin: 'https://altsatir.vercel.app' }, addEventListener(type, fn) { listeners[type] = fn; } },
+    caches: {
+      async match(request, options) { lookups.push({ cacheName: options?.cacheName, ignoreSearch: Boolean(options?.ignoreSearch) }); return cached; },
+      async open() { return { async put() {} }; }
+    },
+    fetch: async request => { network.push(request.url); return new Response('yeni sürüm'); }
+  }));
+  const open = (url, mode) => new Promise(resolve => {
+    listeners.fetch({ request: { method: 'GET', mode, url }, respondWith: resolve });
+  });
+
+  assert.equal(await open('https://altsatir.vercel.app/app.js', 'no-cors'), cached);
+  assert.equal(await open('https://altsatir.vercel.app/?ext=import', 'navigate'), cached);
+  assert.deepEqual(network, [], 'kurulu dosya ağdan yenilenirse sonraki açılışta sürümler karışır');
+  assert.deepEqual(lookups, [
+    { cacheName: 'altsatir-shell-v23', ignoreSearch: false },
+    { cacheName: 'altsatir-shell-v23', ignoreSearch: true }
+  ], 'eklentiden ve paylaşımdan gelen adresler de kurulu sayfayı açmalı');
 });
 
 test('"Yenile" bekleyen sürümü devreye alır; sürüm başka sekmede devreye girdiyse sayfayı hemen yeniler', async () => {

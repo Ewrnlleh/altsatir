@@ -207,6 +207,25 @@ class CdpClient {
 
 const KEY_CODES = { Tab: 9, Enter: 13, Escape: 27, ' ': 32 };
 
+/** v22 ve öncesinin yaptığı gibi dosyaları tek tek yeniler. Tarayıcı yeni açıldığında olduğu gibi sayfanın kendisi eski kalır. */
+const MIXING_WORKER = `
+  const shell = () => caches.open('altsatir-shell-v21');
+  self.addEventListener('install', event => event.waitUntil(shell().then(cache => cache.addAll(['./', './app.js'])).then(() => self.skipWaiting())));
+  self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
+  self.addEventListener('fetch', event => {
+    const { request } = event;
+    if (request.method !== 'GET') return;
+    event.respondWith(caches.match(request).then(cached => {
+      if (cached && request.mode === 'navigate') return cached;
+      const fresh = fetch(request).then(response => {
+        const copy = response.clone();
+        shell().then(cache => cache.put(request, copy));
+        return response;
+      });
+      return cached || fresh;
+    }));
+  });`;
+
 /** Gerçek klavye, fare ve ekran ölçümüyle, daha önce yaşanmış hataları arar. Tüm bulguları birlikte bildirir. */
 async function checkRegressions({ cdp, origin, overrides }) {
   const failures = [];
@@ -256,10 +275,17 @@ async function checkRegressions({ cdp, origin, overrides }) {
     const r = node.getBoundingClientRect();
     return r.width > 20 && r.height > 8 && r.top >= 0 && r.bottom <= innerHeight;
   })`;
-  const freshVisit = async () => {
+  const freshVisit = async (storageTypes = 'local_storage,indexeddb') => {
     await cdp.waitForLoad(() => cdp.send('Page.navigate', { url: 'about:blank' }));
-    await cdp.send('Storage.clearDataForOrigin', { origin, storageTypes: 'local_storage,indexeddb' });
+    await cdp.send('Storage.clearDataForOrigin', { origin, storageTypes });
     await cdp.waitForLoad(() => cdp.send('Page.navigate', { url: `${origin}/` }));
+  };
+  /** Sürüm testleri birbirinin Service Worker'ını ve önbelleğini devralmasın. */
+  const freshWorker = async (served = {}) => {
+    overrides.clear();
+    for (const [address, rewrite] of Object.entries(served)) overrides.set(address, rewrite);
+    await freshVisit('local_storage,indexeddb,service_workers,cache_storage');
+    await waitFor('navigator.serviceWorker.controller !== null', 'çalışan Service Worker');
   };
   const openSampleScene = async () => {
     await freshVisit();
@@ -471,9 +497,41 @@ async function checkRegressions({ cdp, origin, overrides }) {
     assert.equal(await cdp.eval(`[...document.querySelectorAll('#sample-scene-grid > *')].indexOf(document.activeElement)`), 1);
   });
 
+  await check('Yeni sürüm devreye girene kadar sayfa ve betikler aynı sürümden açılır', async () => {
+    await freshWorker();
+    overrides.set('/', source => source.replace('<title>', '<title>Yeni sürüm '));
+    overrides.set('/app.js', source => `globalThis.__yeniBetik = true;\n${source}`);
+    const opened = [];
+    for (const address of ['/', '/', '/?ext=import']) {
+      await cdp.waitForLoad(() => cdp.send('Page.navigate', { url: origin + address }));
+      await pause(250);
+      opened.push(await cdp.eval(`(document.title.startsWith('Yeni sürüm') ? 'yeni' : 'eski') + ' sayfa, ' + (globalThis.__yeniBetik ? 'yeni' : 'eski') + ' betik'`));
+    }
+    assert.deepEqual(opened, Array(3).fill('eski sayfa, eski betik'));
+  });
+
+  await check('Eski tasarımın sayfası yeni betiklerle açılırsa bir kez yenilenip düzelir', async () => {
+    const reloads = [];
+    cdp.on('Page.loadEventFired', () => reloads.push(Date.now()));
+    const oldPage = source => source.replace('id="study-still"', '');
+    await freshWorker({ '/': oldPage, '/sw.js': () => MIXING_WORKER });
+
+    // Sunucu hâlâ eski sayfayı verse bile sayfa sürekli yenilenmez.
+    reloads.length = 0;
+    await cdp.send('Page.navigate', { url: `${origin}/` });
+    for (let i = 0; i < 100 && reloads.length < 2; i++) await pause(40);
+    await pause(600);
+    assert.equal(reloads.length, 2, 'eski sayfa en çok bir kez yenilenmeli');
+
+    await freshWorker({ '/': oldPage, '/sw.js': () => MIXING_WORKER });
+    await cdp.eval('sessionStorage.clear()');
+    overrides.delete('/');
+    await cdp.waitForLoad(() => cdp.send('Page.navigate', { url: `${origin}/` }));
+    await waitFor(`document.readyState === 'complete' && document.getElementById('study-still') !== null`, 'yeni sayfa');
+  });
+
   await check('"Yenile" düğmesi yeni sürümü yükler', async () => {
-    await freshVisit();
-    await waitFor('navigator.serviceWorker.controller !== null', 'çalışan Service Worker');
+    await freshWorker();
     overrides.set('/sw.js', source => source.replace(/altsatir-shell-v\d+/, 'altsatir-shell-yeni'));
     await cdp.eval(`globalThis.__eskiSayfa = true; navigator.serviceWorker.getRegistration().then(reg => reg.update()).then(() => true)`);
     await waitFor(`!document.getElementById('sw-update-banner').classList.contains('hidden')`, 'güncelleme bildirimi');

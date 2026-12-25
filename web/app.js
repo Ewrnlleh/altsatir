@@ -1,3 +1,19 @@
+/**
+ * v22 ve öncesinin Service Worker'ı dosyaları tek tek yenilediği için bu betikler eski tasarımın sayfasıyla açılabilir.
+ * O zaman karışık önbelleği siler ve sayfayı bir kez yeniler. Eski ziyaretçi kalmayınca silinebilir.
+ */
+async function replaceOutdatedPage() {
+  const once = 'altsatir-page-renewed';
+  if (sessionStorage.getItem(once)) return;
+  // HEAD isteği önbellekten yanıtlanmaz; internet yoksa çevrimdışı kopyaya dokunulmaz.
+  if (!(await fetch('./index.html', { method: 'HEAD', cache: 'no-store' })).ok) return;
+  sessionStorage.setItem(once, '1');
+  const keys = await caches.keys();
+  await Promise.all(keys.filter(key => /^altsatir-shell-v(1?\d|2[0-2])$/.test(key)).map(key => caches.delete(key)));
+  location.reload();
+}
+if (!$('study-still') && typeof navigator !== 'undefined' && navigator.serviceWorker?.controller) replaceOutdatedPage().catch(() => {});
+
 // Event listeners
 $('english-file').addEventListener('change', event => handleSubtitleFiles(event.target.files));
 $('turkish-file').addEventListener('change', event => handleTurkishFile(event.target.files[0], false));

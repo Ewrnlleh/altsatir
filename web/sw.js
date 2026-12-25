@@ -1,4 +1,4 @@
-const CACHE_NAME = 'altsatir-shell-v22';
+const CACHE_NAME = 'altsatir-shell-v23';
 const PENDING_SHARE_KEY = 'altsatir-pending-share-v1';
 const MAX_SHARE_FILES = 20;
 const MAX_SHARE_FILE_BYTES = 12 * 1024 * 1024;
@@ -123,7 +123,13 @@ async function handleShareTargetPost(request) {
 
 // Yeni sürüm bilerek beklemede kalır: sayfadaki "Yenile" düğmesi SKIP_WAITING gönderince devreye girer.
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(ASSETS)));
+  event.waitUntil(
+    caches.open(CACHE_NAME)
+      .then(cache => cache.addAll(ASSETS))
+      // v22 ve öncesi dosyaları tek tek yeniler, önbelleği karışık kalabilir. Silinince eski worker da bu sürümü sunar.
+      .then(() => caches.keys())
+      .then(keys => Promise.all(keys.filter(key => /^altsatir-shell-v(1?\d|2[0-2])$/.test(key)).map(key => caches.delete(key))))
+  );
 });
 
 self.addEventListener('activate', event => {
@@ -153,24 +159,13 @@ self.addEventListener('fetch', event => {
 
   if (request.method !== 'GET') return;
 
+  // Her sürüm yalnız kendi önbelleğinden açılır; yeni dosyalar hep birlikte, yeni CACHE_NAME ile gelir.
+  // Dosyalar arka planda tek tek yenilenirse eski sayfa yeni betiklerle karışır.
+  const lookup = { cacheName: CACHE_NAME, ignoreSearch: request.mode === 'navigate' };
   event.respondWith(
-    caches.match(request).then(cached => {
-      const networkFetch = fetch(request).then(response => {
-        if (response && response.ok && response.type === 'basic' && response.status === 200) {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put(request, clone)).catch(() => {});
-        }
-        return response;
-      }).catch(async () => {
-        if (cached) return cached;
-        if (request.mode === 'navigate') {
-          const fallback = await caches.match('./index.html');
-          if (fallback) return fallback;
-        }
-        return Response.error();
-      });
-
-      return cached || networkFetch;
-    })
+    caches.match(request, lookup).then(cached => cached || fetch(request).catch(async () => {
+      const fallback = request.mode === 'navigate' && await caches.match('./index.html', lookup);
+      return fallback || Response.error();
+    }))
   );
 });
