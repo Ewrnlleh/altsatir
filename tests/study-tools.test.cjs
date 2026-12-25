@@ -793,7 +793,7 @@ test('Paket 2: çevrimdışı çekirdek sözlük çekimli kelimeleri ağsız ç�
     selectWord(0, 13, 'whispering', 0, false);
   `, c);
   assert.match(vm.runInContext('$("popover-meaning").textContent', c), /fısılda/);
-  assert.equal(vm.runInContext('$("popover-badge").textContent', c), 'Sözlük · A1');
+  assert.equal(vm.runInContext('$("popover-badge").textContent', c), 'Sözlük, A1');
   assert.equal(vm.runInContext('$("popover-expanded").textContent', c), 'Kök: whisper');
 
   const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'web', 'manifest.webmanifest'), 'utf8'));
@@ -1052,7 +1052,7 @@ test('Düzeltme 2: medya paneli gizlendiğinde sonraki medya olaylarıyla kendil
   `, c);
   assert.equal(c.visibleAfterAttach, true);
   assert.equal(c.hiddenAfterPauseSync, true);
-  assert.equal(c.collapsedLabel, '🎬 Medyayı göster');
+  assert.equal(c.collapsedLabel, 'Medyayı göster');
   assert.equal(c.visibleAfterReopen, true);
 });
 test('Düzeltme 3: SDH açıldığında efekt satırındaki konum başa atmaz ve TR efektleri de temizlenir', () => {
@@ -1127,8 +1127,10 @@ test('Eksiklikler: çekmece sekmeleri ok tuşlarıyla gezer; Anki TSV kişisel n
 });
 test('Mobil PWA ve yeni ikon seti: SVG, PNG boyutları, manifest, HTML meta ve mobil kart boşluğu geçerlidir', () => {
   const favicon = fs.readFileSync(path.join(__dirname, '..', 'web', 'favicon.svg'), 'utf8');
-  assert.match(favicon, /#F4C84C/i);
-  assert.doesNotMatch(favicon, /#173e3a/i);
+  const css = fs.readFileSync(path.join(__dirname, '..', 'web', 'styles.css'), 'utf8');
+  const green = css.match(/--action:\s*(#[0-9a-f]{6})/i)[1];
+  assert.ok(favicon.toLowerCase().includes(green), 'simge açık temanın yeşilini kullanmalı');
+  assert.doesNotMatch(favicon, /#F4C84C/i, 'eski marka rengi kalmamalı');
 
   const expectedIcons = [
     ['apple-touch-icon.png', 180, 180],
@@ -1879,7 +1881,7 @@ test('Medya senkron ofseti (±0.5 sn) seek, döngü, takip ve oturum kaydına uy
   `, c);
 
   assert.equal(vm.runInContext('state.mediaOffset', c), 1.5);
-  assert.equal(vm.runInContext('$("media-offset-value").textContent', c), '+1.5 sn');
+  assert.equal(vm.runInContext('$("media-offset-value").textContent', c), '+1,5 sn');
   assert.ok(Math.abs(vm.runInContext('$("study-media").currentTime', c) - 3.46) < 0.05);
 
   // Follow with +1.5s offset: video time 8.0 corresponds to subtitle time 6.5 (cue 1)
@@ -2295,7 +2297,7 @@ test('Service Worker çevrimdışı navigate isteğinde index.html yedeğini ve 
     },
     caches: {
       async open() { return { async addAll() {}, async put() {} }; },
-      async keys() { return ['altsatir-shell-v20', 'altsatir-shell-v21', 'other-cache']; },
+      async keys() { return ['altsatir-shell-v21', 'altsatir-shell-v22', 'other-cache']; },
       async delete(key) { deletedCaches.push(key); return true; },
       async match(req) {
         const key = typeof req === 'string' ? req : req.url;
@@ -2311,7 +2313,7 @@ test('Service Worker çevrimdışı navigate isteğinde index.html yedeğini ve 
   let waitPromise = null;
   listeners.activate({ waitUntil(p) { waitPromise = p; } });
   await waitPromise;
-  assert.deepEqual(deletedCaches, ['altsatir-shell-v20']);
+  assert.deepEqual(deletedCaches, ['altsatir-shell-v21']);
   assert.match(swSource, /\.\/media-player\.js/);
   assert.match(swSource, /\.\/practice\.js/);
   assert.match(swSource, /\.\/packs\/travel-hotel\.json/);
@@ -3378,8 +3380,8 @@ test('eklenti Replik Sepeti, Alt+Shift+S komutu ve bağımlılıksız ZIP paketl
   cPrint._pText = 'We should have told him earlier.\nDid you tell him we are going to leave?';
   await vm.runInContext('handlePastedText(_pText, "Yazdır Sahne")', cPrint);
   vm.runInContext('printEpisodeSummary();', cPrint);
-  assert.ok(printedTitles.includes('Yakalanan Dilbilgisi Yapıları'), 'yazdırma özetinde dilbilgisi bölümü olmalı');
-  assert.ok(printedTitles.includes('Hızlı Konuşma ve Ses Birleşmeleri'), 'yazdırma özetinde hızlı konuşma bölümü olmalı');
+  assert.ok(printedTitles.includes('Dilbilgisi yapıları'), 'yazdırma özetinde dilbilgisi bölümü olmalı');
+  assert.ok(printedTitles.includes('Hızlı konuşma ve ses birleşmeleri'), 'yazdırma özetinde hızlı konuşma bölümü olmalı');
 
   // Paketleyici ZIP çıktısı geçerli PK\x03\x04 yapısında olmalı ve manifest.json içermeli
   const { execFileSync } = require('node:child_process');
@@ -3603,7 +3605,7 @@ test('Önce dinle modu İngilizce ve Türkçeyi adım adım açar ve T tuşuyla 
     document.listeners.keydown(keyEvt);
     globalThis.step3 = { enBlind: mockRowClasses.get('is-blind-en'), trMasked: mockWrapClasses.get('is-masked') };
   `, c);
-  assert.deepEqual(JSON.parse(JSON.stringify(c.step0)), { enBlind: true, trMasked: true, label: '👂 İngilizceyi göster (T)' });
+  assert.deepEqual(JSON.parse(JSON.stringify(c.step0)), { enBlind: true, trMasked: true, label: 'İngilizceyi göster (T)' });
   assert.deepEqual(JSON.parse(JSON.stringify(c.step1)), { enBlind: false, trMasked: true, label: 'Çeviriyi gör (T)' });
   assert.deepEqual(JSON.parse(JSON.stringify(c.step2)), { enBlind: false, trMasked: false });
   assert.deepEqual(JSON.parse(JSON.stringify(c.step3)), { enBlind: true, trMasked: true });
@@ -3649,9 +3651,9 @@ test('SRS Zor (hard) puanlaması ve SRT/VTT altyazı dışa aktarımı çalış�
   assert.match(vtt, /^WEBVTT\n\n00:00:01\.250 --> 00:00:03\.500\nHello world\.\nMerhaba dünya\.\n\n01:01:01\.005 --> 01:01:03\.200\nSee you later\.\n$/);
 });
 
-test('SW v21 güncelleme bildirimi, çevrimdışı şerit, geri al ve manuel kelime ekleme bağlantıları hazırdır', () => {
+test('SW v22 güncelleme bildirimi, çevrimdışı şerit, geri al ve manuel kelime ekleme bağlantıları hazırdır', () => {
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'web', 'sw.js'), 'utf8');
-  assert.match(swSrc, /const CACHE_NAME = 'altsatir-shell-v21'/);
+  assert.match(swSrc, /const CACHE_NAME = 'altsatir-shell-v22'/);
   assert.match(swSrc, /SKIP_WAITING/);
   const html = fs.readFileSync(path.join(__dirname, '..', 'web', 'index.html'), 'utf8');
   for (const id of ['sw-update-banner', 'offline-notice', 'undo-banner', 'clear-all-data', 'export-srt-btn', 'export-vtt-btn', 'vocab-add-form']) {
@@ -3725,4 +3727,426 @@ test('Kendini dene ile Önce dinle çakışmaz, aynı kelimeye ikinci dokunuş k
   assert.deepEqual(JSON.parse(JSON.stringify(c.insertResults)), ['added', 'duplicate']);
   assert.equal(c.coachAfterStep3, false, '3. adım tamamlandığı anda tebrik görünür kalmalı');
   assert.equal(c.coachAfterNextMove, true, 'bir sonraki ilerleyişte koç otomatik gizlenmeli');
+});
+
+function trackClasses(c, id, initial = []) {
+  const classes = new Set(initial);
+  c.document.getElementById(id).classList = {
+    add(name) { classes.add(name); },
+    remove(name) { classes.delete(name); },
+    toggle(name, force) {
+      const on = force === undefined ? !classes.has(name) : Boolean(force);
+      if (on) classes.add(name); else classes.delete(name);
+      return on;
+    },
+    contains(name) { return classes.has(name); }
+  };
+  return classes;
+}
+
+test('tüm verileri sil: açık sahne, raf ve çeviriler sayfadan ayrılırken geri yazılmaz', async () => {
+  const windowListeners = {};
+  const idb = new Map();
+  const c = withDom(app({}, {
+    window: { addEventListener(type, fn) { windowListeners[type] = fn; } },
+    indexedDB: makeMockIndexedDb(idb)
+  }));
+  vm.runInContext(`
+    loadSampleSubtitle(true);
+    cacheTranslation('Hello there.', { text: 'Selam.', source: 'online' });
+    saveSession();
+  `, c);
+  const keys = ['altsatir-session-v1', 'altsatir-shelf-v1', 'altsatir-translations-v1'];
+  const stored = () => keys.filter(key => c.localStorage.getItem(key) !== null || idb.has(key));
+  assert.deepEqual(stored(), keys, 'silmeden önce üç kayıt da bulunmalı');
+
+  const clearButton = c.document.getElementById('clear-all-data');
+  clearButton.listeners.click();
+  assert.deepEqual(stored(), keys, 'ilk tıklama yalnızca onay istemeli');
+  clearButton.listeners.click();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  windowListeners.pagehide();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.deepEqual(stored(), []);
+  assert.equal(c.document.getElementById('upload-message').textContent, 'Yeni bir altyazı yükleyebilirsin.');
+});
+
+test('yeni Service Worker sürümü kurulunca bekler; yalnız SKIP_WAITING mesajıyla devreye girer', async () => {
+  const listeners = {};
+  const calls = [];
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'web', 'sw.js'), 'utf8'), vm.createContext({
+    URL,
+    Response,
+    self: {
+      location: { origin: 'https://altsatir.vercel.app' },
+      skipWaiting() { calls.push('devreye gir'); return Promise.resolve(); },
+      addEventListener(type, fn) { listeners[type] = fn; }
+    },
+    caches: { async open() { return { async addAll() { calls.push('önbelleği doldur'); } }; } }
+  }));
+
+  let installed = null;
+  listeners.install({ waitUntil(promise) { installed = promise; } });
+  await installed;
+  assert.deepEqual(calls, ['önbelleği doldur'], 'kurulum kendiliğinden devreye girerse "Yenile" düğmesine bekleyen sürüm kalmaz');
+
+  listeners.message({ data: { type: 'SKIP_WAITING' } });
+  assert.deepEqual(calls, ['önbelleği doldur', 'devreye gir']);
+});
+
+test('"Yenile" bekleyen sürümü devreye alır; sürüm başka sekmede devreye girdiyse sayfayı hemen yeniler', async () => {
+  const pressReload = async workerState => {
+    const windowListeners = {};
+    const swListeners = {};
+    const result = { posted: [], reloads: 0, swListeners };
+    const worker = { state: workerState, postMessage(message) { result.posted.push(message.type); } };
+    const c = withDom(app({}, {
+      window: { addEventListener(type, fn) { windowListeners[type] = fn; } },
+      location: {
+        protocol: 'https:', hostname: 'altsatir.vercel.app', origin: 'https://altsatir.vercel.app',
+        pathname: '/', search: '', hash: '', reload() { result.reloads++; }
+      },
+      navigator: {
+        onLine: true,
+        serviceWorker: {
+          controller: {},
+          addEventListener(type, fn) { swListeners[type] = fn; },
+          register: async () => ({ waiting: worker, addEventListener() {} })
+        }
+      }
+    }));
+    windowListeners.load();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    c.document.getElementById('sw-reload-button').listeners.click();
+    return result;
+  };
+
+  const waiting = await pressReload('installed');
+  assert.deepEqual(waiting.posted, ['SKIP_WAITING']);
+  assert.equal(waiting.reloads, 0, 'yeni sürüm devreye girmeden sayfa yenilenmemeli');
+  waiting.swListeners.controllerchange();
+  assert.equal(waiting.reloads, 1);
+
+  const alreadyActive = await pressReload('activated');
+  assert.equal(alreadyActive.reloads, 1);
+});
+
+test('tam yedek yüklemek cihazdaki günlük ilerlemeyi silmez; iki cihazın serisi birleşir', async () => {
+  const key = 'altsatir-daily-stats-v1';
+  const dayKey = offset => {
+    const d = new Date(Date.now() + offset * 86400000);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  const today = dayKey(0);
+  const yesterday = dayKey(-1);
+  const importStats = async (local, incoming, times = 1) => {
+    const c = withDom(app(local ? { [key]: JSON.stringify(local) } : {}));
+    const raw = JSON.stringify({ app: 'altsatir', type: 'altsatir-full-backup', vocabulary: [], dailyStats: incoming });
+    for (let i = 0; i < times; i++) {
+      await c.document.getElementById('import-json-input').listeners.change({
+        target: { value: 'yedek.json', files: [{ size: raw.length, text: async () => raw }] }
+      });
+    }
+    const { reviewedToday, goal, streak, lastActiveDate, history } = JSON.parse(c.localStorage.getItem(key));
+    return { reviewedToday, goal, streak, lastActiveDate, history };
+  };
+  const blank = { date: today, reviewedToday: 0, goal: 10, streak: 0, lastActiveDate: '', history: [] };
+  const busy = { date: today, reviewedToday: 7, goal: 20, streak: 4, lastActiveDate: today, history: [dayKey(-3), dayKey(-2), yesterday, today] };
+  const busyResult = { reviewedToday: 7, goal: 20, streak: 4, lastActiveDate: today, history: busy.history };
+
+  assert.deepEqual(await importStats(busy, blank), busyResult, 'boş yedek bugünkü ilerlemeyi ezmemeli');
+  assert.deepEqual(await importStats(null, busy), busyResult, 'yeni cihaz yedekteki ilerlemeyi almalı');
+  assert.deepEqual(await importStats(busy, busy, 2), busyResult, 'aynı yedek iki kez yüklenince sayılar katlanmamalı');
+
+  // Yeni telefonda bugün 2 tekrar yapıldı; yedekte dün biten 10 günlük seri var.
+  const newPhone = { date: today, reviewedToday: 2, goal: 10, streak: 1, lastActiveDate: today, history: [today] };
+  const oldPhone = { date: yesterday, reviewedToday: 9, goal: 25, streak: 10, lastActiveDate: yesterday, history: [dayKey(-2), yesterday] };
+  assert.deepEqual(await importStats(newPhone, oldPhone), {
+    reviewedToday: 2, goal: 25, streak: 11, lastActiveDate: today, history: [dayKey(-2), yesterday, today]
+  });
+});
+
+test('okunamayan dosya seçilince açık çalışma ve "Kaldığın çalışma" kartı yerinde kalır', async () => {
+  const c = withDom(app());
+  const resumeCard = trackClasses(c, 'resume-card', ['hidden']);
+  const uploadMessage = trackClasses(c, 'upload-message');
+  vm.runInContext('loadSampleSubtitle(true); $("new-files").listeners.click();', c);
+  assert.equal(resumeCard.has('hidden'), false, 'bozuk dosyadan önce kart görünmeli');
+  const sceneName = vm.runInContext('fileName', c);
+  const lineCount = vm.runInContext('state.english.length', c);
+
+  await vm.runInContext(`handleFile({
+    name: 'bozuk.srt', size: 20, arrayBuffer: async () => new TextEncoder().encode('bu bir altyazı değil').buffer
+  })`, c);
+
+  const message = c.document.getElementById('upload-message').textContent;
+  assert.match(message, /okunabilir altyazı satırı bulunamadı/);
+  assert.match(message, /\.srt/, 'mesaj ne yapılacağını da söylemeli');
+  assert.equal(uploadMessage.has('is-error'), true, 'hata olarak vurgulanmalı');
+  assert.equal(vm.runInContext('state.english?.length', c), lineCount);
+  assert.equal(vm.runInContext('fileName', c), sceneName);
+  assert.equal(resumeCard.has('hidden'), false);
+  assert.equal(c.document.getElementById('start-button').disabled, false);
+
+  vm.runInContext("showUploadCharacter('happy')", c);
+  assert.equal(uploadMessage.has('is-error'), false, 'sonraki iyi durumda vurgu kalkmalı');
+});
+
+const webFile = (...parts) => fs.readFileSync(path.join(__dirname, '..', 'web', ...parts), 'utf8');
+
+test('her hazır sahnenin çizimi vardır, çevrimdışı önbelleğe girer ve dosya adından bulunur', () => {
+  const c = app();
+  const sw = webFile('sw.js');
+  const scenes = JSON.parse(vm.runInContext('JSON.stringify([...SAMPLE_SCENES, ...SCENE_PACKS])', c));
+  assert.equal(scenes.length, 14);
+  for (const { id, title, fileName, path: packPath } of scenes) {
+    if (packPath) assert.equal(fileName, JSON.parse(webFile(packPath)).fileName, `${id} dosya adı paketle aynı olmalı`);
+    const svg = webFile('stills', `${id}.svg`);
+    assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 320 180"/);
+    assert.doesNotMatch(svg, /<script|<foreignObject|href=|url\(|\son\w+=/i);
+    assert.ok(sw.includes(`'./stills/${id}.svg'`), `${id} çizimi çevrimdışı da açılmalı`);
+    assert.equal(c.builtInScene(fileName)?.title, title);
+  }
+  assert.equal(c.builtInScene('dizi-s01e01.srt'), null);
+});
+
+test('hazır sahne kartları çizimi, başlığı ve seviyeyi birlikte gösterir', () => {
+  const c = withDom(app());
+  vm.runInContext(`
+    const create = document.createElement;
+    document.createElement = tag => {
+      const node = create(tag);
+      Object.assign(node, { tag, children: [], append(...kids) { node.children.push(...kids); } });
+      return node;
+    };
+    globalThis.cards = {};
+    for (const id of ['sample-scene-grid', 'scene-pack-grid']) $(id).replaceChildren = (...kids) => { cards[id] = kids; };
+    renderSampleScenes();
+    renderScenePacks();
+  `, c);
+  const describe = card => {
+    const [still, title, meta] = card.children;
+    return [still.src, still.alt, title.textContent, meta.textContent];
+  };
+  assert.deepEqual(describe(c.cards['sample-scene-grid'][1]), ['./stills/airport.svg', '', 'Kayıp bagaj', 'A2, seyahat, 12 cümle']);
+  assert.deepEqual(describe(c.cards['scene-pack-grid'][0]), ['./stills/travel-hotel.svg', '', 'Otel girişi ve şehir rehberi', 'A2, seyahat, 24 cümle']);
+});
+
+test('çeviri satırı kaynağını yalnız Türkçe altyazıdan gelmediğinde yazar', () => {
+  const c = withDom(app());
+  const line = index => vm.runInContext(`(() => {
+    const box = { childNodes: [], replaceChildren(...kids) { this.childNodes = kids; }, set textContent(value) { this.childNodes = [{ textContent: value }]; } };
+    populateCueTranslationElement(box, ${index}, () => {});
+    return box.childNodes.map(node => node.textContent);
+  })()`, c);
+
+  vm.runInContext('loadSampleSubtitle(true)', c);
+  assert.deepEqual([...line(2)], ['Şimdi iyiyim, sadece sakinleşmek için bir dakikaya ihtiyacım vardı.']);
+
+  // Türkçe altyazıda karşılığı olmayan satır çeviri servisinden gelir; öğrenci bunu bilmeli.
+  vm.runInContext("state.turkishMatches[2] = ''; state.translations.set(state.english[2].text, { text: 'Şimdi iyiyim.' });", c);
+  assert.deepEqual([...line(2)], ['Otomatik çeviri', 'Şimdi iyiyim.']);
+
+  // Türkçe altyazı hiç yoksa her satır otomatiktir; etiketi tekrarlamak gürültü olur.
+  vm.runInContext('state.turkishMatches = null;', c);
+  assert.deepEqual([...line(2)], ['Şimdi iyiyim.']);
+});
+
+test('çeviri yerine yazılan durum ve hata mesajı çeviri gibi biçimlenmez', () => {
+  const c = withDom(app());
+  const classes = trackClasses(c, 'deneme-satiri');
+  const looksLikeStatus = setup => {
+    vm.runInContext(`${setup}; populateCueTranslationElement($('deneme-satiri'), 2, () => {});`, c);
+    return classes.has('is-status');
+  };
+  vm.runInContext('loadSampleSubtitle(true); state.turkishMatches = null;', c);
+  assert.equal(looksLikeStatus(''), true, 'çevriliyor');
+  assert.equal(looksLikeStatus("state.errors.set(state.english[2].text, new Error('yanıt yok'))"), true, 'hata');
+  assert.equal(looksLikeStatus("state.errors.clear(); state.translations.set(state.english[2].text, { text: 'Şimdi iyiyim.' })"), false, 'çeviri');
+  assert.equal(looksLikeStatus("state.turkishMatches = ['', '', 'Altyazıdaki satır.']"), false, 'Türkçe altyazı');
+});
+
+test('kelime kartında çeviri beklenirken ya da alınamayınca yazı çeviri gibi biçimlenmez', () => {
+  const c = withDom(app());
+  const classes = trackClasses(c, 'popover-meaning');
+  const open = (word, setup = '') => {
+    vm.runInContext(`${setup}; state.selectedWord = { index: 0, offset: 0, startOffset: 0, endOffset: 0, text: '${word}' }; renderWordSelection();`, c);
+    return [vm.runInContext('$("popover-meaning").textContent', c), classes.has('is-status')];
+  };
+  vm.runInContext('loadSampleSubtitle(true)', c);
+  assert.deepEqual(open('zzyzx'), ['Çevriliyor…', true]);
+  assert.deepEqual(open('zzyzx', "state.errors.set('zzyzx', new Error('yanıt yok'))"), ['Çeviri alınamadı.', true]);
+  assert.deepEqual(open('today', 'state.errors.clear()'), ['bugün', false]);
+});
+
+test('Türkçe altyazının zaman kayması ondalık virgülle yazılır', () => {
+  const c = withDom(app());
+  vm.runInContext('loadSampleSubtitle(true); $("tr-offset-minus").listeners.click();', c);
+  assert.equal(c.document.getElementById('tr-offset-value').textContent, '-0,5 sn');
+  vm.runInContext('for (let i = 0; i < 4; i++) $("tr-offset-plus").listeners.click();', c);
+  assert.equal(c.document.getElementById('tr-offset-value').textContent, '+1,5 sn');
+});
+
+test('"Hazırlan" düğmesi yalnız bulunan kalıp varsa sayı gösterir', () => {
+  const c = withDom(app());
+  const badge = trackClasses(c, 'insights-count');
+  vm.runInContext("loadStudyDataset({ name: 'dizi.srt', enCues: [{ start: 0, end: 2, text: 'The table is blue.' }] })", c);
+  assert.equal(badge.has('hidden'), true);
+  vm.runInContext('loadSampleSubtitle(true)', c);
+  assert.equal(badge.has('hidden'), false);
+});
+
+test('kaldığın çalışma kartı son satırı iki dilde ve sahnenin çizimiyle gösterir', () => {
+  const c = withDom(app());
+  const still = trackClasses(c, 'resume-still', ['hidden']);
+  const en = trackClasses(c, 'resume-line-en', ['hidden']);
+  const tr = trackClasses(c, 'resume-line-tr', ['hidden']);
+  const text = id => c.document.getElementById(id).textContent;
+
+  vm.runInContext('loadSampleSubtitle(true); state.current = 2; updateResumeCard();', c);
+  assert.equal(text('resume-filename'), 'Kahve molası');
+  assert.equal(c.document.getElementById('resume-still').src, './stills/coffee.svg');
+  assert.equal(text('resume-line-en'), "I'm fine now, just needed a moment to calm down.");
+  assert.equal(text('resume-line-tr'), 'Şimdi iyiyim, sadece sakinleşmek için bir dakikaya ihtiyacım vardı.');
+  assert.deepEqual([still, en, tr].map(classes => classes.has('hidden')), [false, false, false]);
+
+  // Çeviriyi ya da İngilizceyi saklayan modlarda kart cevabı önceden göstermez.
+  vm.runInContext('state.recallMode = true; updateResumeCard();', c);
+  assert.deepEqual([en, tr].map(classes => classes.has('hidden')), [false, true]);
+  vm.runInContext('state.recallMode = false; state.blindListen = true; updateResumeCard();', c);
+  assert.deepEqual([en, tr].map(classes => classes.has('hidden')), [true, true]);
+
+  vm.runInContext(`
+    state.blindListen = false;
+    loadStudyDataset({ name: 'dizi.srt', enCues: [{ start: 0, end: 2, text: 'Never give up.' }] });
+    updateResumeCard();
+  `, c);
+  assert.equal(text('resume-filename'), 'dizi.srt');
+  assert.deepEqual([still, en, tr].map(classes => classes.has('hidden')), [true, false, true], 'çevirisi olmayan satır boş yer bırakmamalı');
+  vm.runInContext(`state.translations.set('Never give up.', { text: 'Asla pes etme.', source: 'online' }); updateResumeCard();`, c);
+  assert.equal(text('resume-line-tr'), 'Asla pes etme.');
+  assert.equal(tr.has('hidden'), false);
+});
+
+test('çalışma ekranı hazır sahnede çizimi ve başlığı, kendi dosyanda yalnız dosya adını gösterir', () => {
+  const c = withDom(app());
+  const still = trackClasses(c, 'study-still', ['hidden']);
+  vm.runInContext('loadSampleSubtitle(true, "detective")', c);
+  assert.equal(c.document.getElementById('study-still').src, './stills/detective.svg');
+  assert.equal(c.document.getElementById('study-filename').textContent, 'Gece sorgusu');
+  assert.equal(still.has('hidden'), false);
+
+  vm.runInContext(`loadStudyDataset({ name: 'dizi.srt', enCues: [{ start: 0, end: 2, text: 'Never give up.' }] })`, c);
+  assert.equal(c.document.getElementById('study-filename').textContent, 'dizi.srt');
+  assert.equal(still.has('hidden'), true);
+});
+
+test('tema rengi stil dosyası, tarayıcı çubuğu ve manifestte aynıdır; tema düğmesi temanın adını yazar', () => {
+  const css = webFile('styles.css');
+  const pageColor = selector => {
+    const at = css.indexOf(`${selector} {`);
+    return css.slice(at, css.indexOf('}', at)).match(/--page:\s*(#[0-9a-f]{6})/i)?.[1];
+  };
+  const pages = { light: pageColor(':root'), sepia: pageColor(':root[data-theme="sepia"]'), dark: pageColor(':root[data-theme="dark"]') };
+  const c = withDom(app());
+  const bar = { setAttribute(_name, value) { this.content = value; } };
+  c.document.querySelector = selector => (selector === 'meta[name="theme-color"]' ? bar : null);
+  const seen = ['light', 'sepia', 'dark'].map(theme => {
+    vm.runInContext(`readingSettings.theme = '${theme}'; applyReadingSettings();`, c);
+    return [bar.content, c.document.getElementById('quick-theme-toggle').textContent];
+  });
+  assert.deepEqual(seen, [[pages.light, 'Açık'], [pages.sepia, 'Sepya'], [pages.dark, 'Koyu']]);
+
+  const manifest = JSON.parse(webFile('manifest.webmanifest'));
+  assert.deepEqual([manifest.theme_color, manifest.background_color], [pages.light, pages.light]);
+  for (const page of ['index.html', '404.html']) assert.ok(webFile(page).includes(`<meta name="theme-color" content="${pages.light}" />`), page);
+});
+
+test('alıştırmalar ve yazdırma kâğıtları hazır sahnenin adını yazar, dosya adını değil', () => {
+  const c = withDom(app({}, { window: { addEventListener() {}, print() {} } }));
+  const create = c.document.createElement;
+  let nodes = [];
+  c.document.createElement = tag => { const node = create(tag); nodes.push(node); return node; };
+  const textsOf = code => { nodes = []; vm.runInContext(code, c); return nodes.map(node => node.textContent).filter(Boolean); };
+  vm.runInContext(`
+    loadSampleSubtitle(true, 'detective');
+    vocabulary = [{ term: 'alibi', meaning: 'suçsuzluk kanıtı', sentence: 'We need to go over your alibi one more time.', start: 1, fileName: fileName, reps: 0, interval: 0, ease: 2.5, nextReview: 0 }];
+  `, c);
+  for (const [view, code] of [
+    ['Boşluk', 'buildClozeDeck();'],
+    ['Dikte, kelime listesinden', "dictationSource = 'vocab'; buildDictationDeck();"],
+    ['Dizme, sahneden', "scrambleSource = 'scene'; buildScrambleDeckView();"],
+    ['Dizme, kelime listesinden', "scrambleSource = 'vocab'; buildScrambleDeckView();"],
+    ['Bölüm özeti kâğıdı', 'printEpisodeSummary();'],
+    ['Kelime kâğıdı', "vocabSourceFilter = '__current__'; printVocabularySheet();"],
+    ['Kelime kâğıdı, seçili bölüm', 'vocabSourceFilter = fileName; printVocabularySheet();']
+  ]) {
+    const texts = textsOf(code);
+    assert.ok(texts.some(text => text.includes('Gece sorgusu')), `${view}: sahne adı yok (${texts.join(' | ')})`);
+    assert.deepEqual(texts.filter(text => text.includes('.srt')), [], `${view}: dosya adı görünüyor`);
+  }
+});
+
+test('hazır sahnenin Türkçe altyazısı dosya adıyla değil sahne adıyla görünür', () => {
+  const c = withDom(app());
+  const shown = () => vm.runInContext(`[$('turkish-name').textContent, $('tr-sync-filename').textContent]`, c).join(' | ');
+  vm.runInContext("loadSampleSubtitle(true, 'detective')", c);
+  assert.equal(shown(), `Eşleşti: Gece sorgusu, ${vm.runInContext('state.turkishRaw.length', c)} satır | Gece sorgusu`);
+  vm.runInContext("state.turkishFileName = 'benim-cevirim.tr.srt'; updateTrSyncBar()", c);
+  assert.match(shown(), /benim-cevirim\.tr\.srt$/, 'kullanıcının kendi dosyası kendi adıyla görünür');
+  for (const file of fs.readdirSync(path.join(__dirname, '..', 'web', 'packs'))) {
+    const pack = JSON.parse(webFile(`packs/${file}`));
+    c.trName = pack.trFileName;
+    assert.equal(vm.runInContext('sceneTitle(trName)', c), pack.title, file);
+  }
+});
+test('günlük tekrarın adım etiketleri cümle düzeninde yazılır', () => {
+  const c = withDom(app());
+  const create = c.document.createElement;
+  let nodes = [];
+  c.document.createElement = tag => { const node = create(tag); nodes.push(node); return node; };
+  vm.runInContext(`
+    vocabulary = ['alibi', 'evidence', 'verdict'].map((term, i) => ({ term, meaning: ['suçsuzluk kanıtı', 'kanıt', 'hüküm'][i], sentence: 'We talked about the ' + term + ' today.', start: i, fileName: 'A.srt', reps: 0, interval: 0, ease: 2.1, nextReview: 1 }));
+    startDailyWorkout();
+  `, c);
+  const labels = [];
+  for (const mode of ['all', 'weak']) {
+    vm.runInContext(`startDailyWorkout('${mode}')`, c);
+    for (let step = 0; step < 3; step++) {
+      nodes = [];
+      vm.runInContext(`dailyIndex = ${step}; renderDailyWorkoutView()`, c);
+      labels.push(nodes.map(node => node.textContent).find(text => /tur/i.test(text)));
+    }
+  }
+  assert.deepEqual([...new Set(labels)].sort(), [
+    'Karma tur, 4 şıklı test', 'Karma tur, boşluk doldurma', 'Karma tur, tekrar kartı',
+    'Zorlandıklarım turu, 4 şıklı test', 'Zorlandıklarım turu, boşluk doldurma', 'Zorlandıklarım turu, tekrar kartı'
+  ]);
+});
+test('arayüz metinleri uzun çizgiyle birleştirilmez', () => {
+  const files = ['study-tools.js', 'session.js', 'subtitles.js', 'media-player.js', 'reader.js', 'library.js', 'practice.js', 'app.js'];
+  const found = files.flatMap(file => webFile(file).split('\n').flatMap((line, i) => (/ — /.test(line) && !/^\s*(\/\/|\*)/.test(line) ? [`${file}:${i + 1}`] : [])));
+  assert.deepEqual(found, []);
+});
+test('her form alanının ekran okuyucuda bir adı vardır', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'web', 'index.html'), 'utf8');
+  const inLabel = new Set([...html.matchAll(/<label\b[^>]*>([\s\S]*?)<\/label>/g)].flatMap(m => [...m[1].matchAll(/<(?:input|select|textarea)\b[^>]*\bid="([^"]+)"/g)].map(x => x[1])));
+  const labelled = new Set([...html.matchAll(/<label\b[^>]*\bfor="([^"]+)"/g)].map(m => m[1]));
+  const unnamed = [...html.matchAll(/<(?:input|select|textarea)\b[^>]*>/g)].map(m => m[0])
+    .filter(tag => !/\baria-label(?:ledby)?="[^"]+"/.test(tag))
+    .map(tag => tag.match(/\bid="([^"]+)"/)?.[1] || tag)
+    .filter(id => !labelled.has(id) && !inLabel.has(id));
+  assert.deepEqual(unnamed, []);
+});
+test('arayüz etiketlerinde orta nokta ve üç nokta simgesi yoktur', () => {
+  const files = ['index.html', '404.html', 'idioms.js', 'study-tools.js', 'session.js', 'subtitles.js', 'media-player.js', 'reader.js', 'library.js', 'practice.js', 'app.js'];
+  const found = files.flatMap(file => webFile(file).split('\n').flatMap((line, i) => (/[·⋯]/.test(line) ? [`${file}:${i + 1}`] : [])));
+  assert.deepEqual(found, []);
+});
+
+test('arayüz metinlerinde emoji yoktur', () => {
+  const files = ['index.html', '404.html', 'session.js', 'subtitles.js', 'media-player.js', 'reader.js', 'library.js', 'practice.js', 'app.js'];
+  const found = files.flatMap(file => webFile(file).split('\n').flatMap((line, i) =>
+    [...line.matchAll(/\p{Extended_Pictographic}/gu)].filter(([sign]) => !'♪♫♬'.includes(sign)).map(([sign]) => `${file}:${i + 1} ${sign}`)));
+  assert.deepEqual(found, []);
 });

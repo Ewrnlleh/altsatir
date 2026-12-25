@@ -18,8 +18,30 @@ function character(state) {
   return svg;
 }
 
+/** Hazır sahneyi İngilizce ya da Türkçe (.tr.srt) dosya adından bulur; kullanıcının kendi dosyasında null döner. */
+function builtInScene(name) {
+  const scenes = [...(globalThis.SAMPLE_SCENES || []), ...(globalThis.SCENE_PACKS || [])];
+  return scenes.find(scene => scene.fileName === name || scene.fileName.replace(/\.srt$/, '.tr.srt') === name) || null;
+}
+
+function sceneTitle(name) {
+  return builtInScene(name)?.title || name;
+}
+
+function showSceneStill(img, name) {
+  const scene = builtInScene(name);
+  if (scene) img.src = `./stills/${scene.id}.svg`;
+  img.classList.toggle('hidden', !scene);
+}
+
+function showStudyScene() {
+  $('study-filename').textContent = sceneTitle(fileName);
+  showSceneStill($('study-still'), fileName);
+}
+
 function showUploadCharacter(state) {
   $('upload-character').classList.toggle('hidden', !state);
+  $('upload-message').classList.toggle('is-error', state === 'error');
   if (state) $('upload-character-use').setAttribute('href', `#satir-${state}`);
 }
 

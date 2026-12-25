@@ -915,19 +915,19 @@ globalThis.StudyTools = {
       },
       {
         id: 'second-conditional-were',
-        title: 'If ... were · 2. Tip Koşul',
+        title: 'If ... were (2. tip koşul)',
         meaning: 'şimdiki zamanda hayali durum ("yerinde olsam / öyle olsaydı...")',
         regex: /\bif\s+(?:i|he|she|it)\s+were(?:\s+you|\s+not|\s+[a-z]+)?\b/gi
       },
       {
         id: 'third-conditional',
-        title: 'If ... had + V3 · 3. Tip Koşul',
+        title: 'If ... had + V3 (3. tip koşul)',
         meaning: 'geçmişin tersini varsayma ("yapmış olsaydı / bilseydim...")',
         regex: new RegExp(`\\b(?:if\\s+(?:i|you|we|they|he|she|it)\\s+(?:had(?:n['’]t|\\s+not)?|['’]d(?:\\s+not)?)\\s+${v3Suffix}|had\\s+(?:i|you|we|they|he|she)\\s+(?:not\\s+)?(?:known|seen|been|told|stayed|left|heard))\\b`, 'gi')
       },
       {
         id: 'wish-clause',
-        title: 'wish + Past · Keşke Kalıbı',
+        title: 'wish + Past (keşke kalıbı)',
         meaning: 'şimdiki veya geçmiş gerçeğin tersini dileme ("keşke bilseydim / olsaydı")',
         regex: /\bwish(?:ed|es)?\s+(?:i|you|we|they|he|she|it)\s+(?:were|had(?:n['’]t)?|could(?:n['’]t)?|would(?:n['’]t)?|knew|didn['’]t)\b/gi
       },
@@ -939,13 +939,13 @@ globalThis.StudyTools = {
       },
       {
         id: 'passive-continuous',
-        title: 'be + being + V3 · Edilgen',
+        title: 'be + being + V3 (edilgen)',
         meaning: 'o sırada bir işin yapılıyor / yapılıyordu olması ("izleniyor / takip ediliyordu")',
         regex: new RegExp(`\\b(?:am|is|are|was|were)(?:n['’]t|\\s+not)?\\s+being\\s+${v3Suffix}\\b`, 'gi')
       },
       {
         id: 'causative-have-get',
-        title: 'have / get + nesne + V3 · Ettirgen',
+        title: 'have / get + nesne + V3 (ettirgen)',
         meaning: 'bir işi başkasına yaptırmak veya bir durumun başına gelmesi',
         regex: /\b(?:get|gets|got|getting|have|has|had)\s+(?:it|this|that|them|him|her|me|us|my\s+[a-z]+|your\s+[a-z]+|the\s+[a-z]+)\s+(?:fixed|done|checked|changed|cleaned|repaired|tested|fired|arrested|killed|built|cut|painted|delivered|removed|replaced|stolen)\b/gi
       },
@@ -1809,7 +1809,7 @@ globalThis.StudyTools = {
       shuffled
     };
   },
-  buildScrambleDeck({ source = 'scene', cues = [], currentIndex = 0, turkishMatches = null, translations = null, scopedVocab = [], fileName = '', syntheticTime = false, preferredCueIndex = null, randomFn = Math.random } = {}) {
+  buildScrambleDeck({ source = 'scene', cues = [], currentIndex = 0, turkishMatches = null, translations = null, scopedVocab = [], fileName = '', titleOf = name => name, syntheticTime = false, preferredCueIndex = null, randomFn = Math.random } = {}) {
     const seen = new Set();
     const deck = [];
     if (source === 'scene' && Array.isArray(cues) && cues.length) {
@@ -1844,7 +1844,7 @@ globalThis.StudyTools = {
           fromScene: true,
           trHint,
           patternBadge,
-          sourceLabel: `${fileName || 'Sahne'}${syntheticTime ? ` · #${idx + 1}` : ''}`
+          sourceLabel: `${titleOf(fileName) || 'Sahne'}${syntheticTime ? `, #${idx + 1}` : ''}`
         }, randomFn);
         if (!item) continue;
         const key = item.sentence.toLowerCase();
@@ -1865,9 +1865,9 @@ globalThis.StudyTools = {
         entry,
         start: entry.start,
         fromScene: false,
-        trHint: `${entry.term} — ${entry.meaning}`,
+        trHint: `${entry.term} = ${entry.meaning}`,
         patternBadge: entry.term || '',
-        sourceLabel: entry.fileName || ''
+        sourceLabel: titleOf(entry.fileName || '')
       }, randomFn);
       if (!item) continue;
       const key = item.sentence.toLowerCase();
@@ -1906,7 +1906,7 @@ globalThis.StudyTools = {
       to = Math.min(enCues.length, from + 15);
     }
     const slice = enCues.slice(from, to);
-    const baseTitle = String(title || 'Paylaşılan Sahne').trim().slice(0, 140) || 'Paylaşılan Sahne';
+    const baseTitle = String(title || 'Paylaşılan sahne').trim().slice(0, 140) || 'Paylaşılan sahne';
     const clipTitle = clipped && !baseTitle.includes('(Kesit)') ? `${baseTitle} (Kesit)` : baseTitle;
     const ytId = syntheticTime ? '' : this.sanitizeYouTubeId(youtubeVideoId);
     const payload = {
@@ -2100,6 +2100,23 @@ globalThis.StudyTools = {
       storage?.setItem?.(this.dailyStatsKey, JSON.stringify(stats));
     } catch { /* Ignore storage quota errors */ }
     return stats;
+  },
+  /** İki cihazın kaydını birleştirir. Aynı yedek yeniden yüklenince katlanmasın diye toplamaz, büyük olanı alır. */
+  mergeDailyStats(own, incoming, now = Date.now()) {
+    const a = this.sanitizeDailyStatsObject(own, now);
+    const b = this.sanitizeDailyStatsObject(incoming, now);
+    const [newer, older] = a.lastActiveDate >= b.lastActiveDate ? [a, b] : [b, a];
+    // Farklı günlerde biten iki canlı seri ancak dün ve bugün olabilir: dün biten 10 gün + bugün = 11 gün.
+    const carried = older.streak && newer.lastActiveDate !== older.lastActiveDate ? older.streak + 1 : older.streak;
+    const defaultGoal = this.sanitizeDailyStatsObject(null, now).goal;
+    return {
+      date: a.date,
+      reviewedToday: Math.max(a.reviewedToday, b.reviewedToday),
+      goal: a.goal === defaultGoal ? b.goal : a.goal,
+      streak: Math.max(newer.streak, carried),
+      lastActiveDate: newer.lastActiveDate,
+      history: [...new Set([...a.history, ...b.history])].sort().slice(-14)
+    };
   },
   isWeakWord(entry) {
     return Boolean(entry && typeof entry.ease === 'number' && entry.ease < 2.4);

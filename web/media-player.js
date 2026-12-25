@@ -120,7 +120,7 @@ function ensureYouTubeEmbedLoaded() {
   video?.classList.add('hidden');
   iframe.classList.remove('hidden');
   if (navigatorIsOffline()) {
-    $('media-status').textContent = 'Çevrimdışısın — YouTube videosu yüklenemez ancak altyazı ve çevrimdışı sözlükle çalışmaya devam edebilirsin.';
+    $('media-status').textContent = 'Çevrimdışısın. YouTube videosu yüklenemez ama altyazı ve sözlükle çalışmaya devam edebilirsin.';
     $('media-status').classList.remove('hidden');
     return;
   }
@@ -229,7 +229,7 @@ function syncNativeVideoTextTrack(enable) {
   const trHiddenCurrent = (state.recallMode || state.blindListen) && !state.revealedIndices.has(state.current);
   for (let i = 0; i < state.english.length; i++) {
     const cue = state.english[i];
-    const enText = (i === state.current && enHiddenCurrent) ? '👂 Önce dinle…' : cue.text;
+    const enText = (i === state.current && enHiddenCurrent) ? 'Önce dinle…' : cue.text;
     const tr = (i === state.current && (enHiddenCurrent || trHiddenCurrent)) ? '' : getCueTranslationText(i);
     const body = tr ? `${enText}\n${tr}` : enText;
     const vStart = Math.max(0, cue.start + offset);
@@ -278,7 +278,7 @@ function renderMediaCaption() {
   trWrap?.classList.toggle('is-masked', masked);
   if (revealBtn) {
     revealBtn.classList.toggle('hidden', !masked);
-    revealBtn.textContent = enHidden ? '👂 İngilizceyi göster (T)' : 'Çeviriyi gör (T)';
+    revealBtn.textContent = enHidden ? 'İngilizceyi göster (T)' : 'Çeviriyi gör (T)';
   }
   if (!trEl) return;
 
@@ -354,8 +354,8 @@ function syncMediaStage() {
   stage.classList.toggle('hidden', !showStage);
   $('quick-media').setAttribute('aria-pressed', String(showStage));
   $('quick-media').textContent = !hasMedia
-    ? '🎬 Medya'
-    : (ytActive ? (showStage ? '▶ YouTube açık' : '▶ YouTube göster') : (showStage ? '🎬 Medya açık' : '🎬 Medyayı göster'));
+    ? 'Medya bağla'
+    : (ytActive ? (showStage ? 'YouTube açık' : 'YouTube’u göster') : (showStage ? 'Medya açık' : 'Medyayı göster'));
   const inFullscreen = isStageFullscreen() || state.mediaPseudoFullscreen;
   stage.classList.toggle('is-expanded', showStage && !state.mediaIsAudio && state.mediaExpanded && !inFullscreen);
   stage.classList.toggle('is-pseudo-fullscreen', showStage && !state.mediaIsAudio && state.mediaPseudoFullscreen && !isStageFullscreen());
@@ -367,13 +367,13 @@ function syncMediaStage() {
   }
   if (ytActive) {
     ensureYouTubeEmbedLoaded();
-    $('media-play-toggle').textContent = state.ytPlaying ? '⏸ Duraklat' : '▶ Repliği oynat';
+    $('media-play-toggle').textContent = state.ytPlaying ? 'Duraklat' : 'Repliği oynat';
     if (!$('media-filename').textContent) $('media-filename').textContent = `YouTube (${state.youtubeVideoId})`;
   } else {
     $('youtube-embed')?.classList.add('hidden');
     $('study-media')?.classList.remove('hidden');
     const media = $('study-media');
-    $('media-play-toggle').textContent = media.paused !== false ? '▶ Repliği oynat' : '⏸ Duraklat';
+    $('media-play-toggle').textContent = media.paused !== false ? 'Repliği oynat' : 'Duraklat';
   }
   $('media-loop-toggle').setAttribute('aria-pressed', String(state.mediaLoop));
   $('media-autopause-toggle').setAttribute('aria-pressed', String(state.mediaAutoPause));
@@ -387,20 +387,18 @@ function syncMediaStage() {
   $('media-fullscreen-corner')?.classList.toggle('hidden', !canEnlarge);
   if ($('media-expand-toggle')) {
     $('media-expand-toggle').setAttribute('aria-pressed', String(state.mediaExpanded));
-    $('media-expand-toggle').textContent = state.mediaExpanded ? '⤡ Küçült' : '⤢ Büyüt';
+    $('media-expand-toggle').textContent = state.mediaExpanded ? 'Küçült' : 'Büyüt';
   }
   if ($('media-fullscreen-toggle')) {
     $('media-fullscreen-toggle').setAttribute('aria-pressed', String(inFullscreen));
-    $('media-fullscreen-toggle').textContent = inFullscreen ? '✕ Küçült' : '⛶ Tam ekran';
+    $('media-fullscreen-toggle').textContent = inFullscreen ? 'Tam ekrandan çık' : 'Tam ekran';
   }
   if ($('media-fullscreen-corner')) {
-    $('media-fullscreen-corner').textContent = inFullscreen ? '✕ Çık' : '⛶ Tam ekran';
+    $('media-fullscreen-corner').textContent = inFullscreen ? 'Çık' : 'Tam ekran';
     $('media-fullscreen-corner').setAttribute('aria-label', inFullscreen ? 'Tam ekrandan çık' : 'Videoyu tam ekran yap');
   }
   if ($('media-offset-value')) {
-    const off = Number(state.mediaOffset || 0);
-    const sign = off > 0 ? '+' : '';
-    $('media-offset-value').textContent = `${sign}${off.toFixed(1)} sn`;
+    $('media-offset-value').textContent = fmtOffset(Number(state.mediaOffset || 0));
   }
   if (typeof syncEmbeddedTracksBar === 'function') syncEmbeddedTracksBar();
   renderMediaCaption();

@@ -81,7 +81,7 @@ function syncStudyOptions() {
   $('quick-autospeak').setAttribute('aria-pressed', String(state.autoSpeak));
   $('quick-media').setAttribute('aria-pressed', String(hasActiveMedia() && !state.mediaCollapsed));
   const activeTools = [state.recallMode && 'Kendini dene', state.blindListen && 'Önce dinle', state.autoSpeak && 'Oto-oku'].filter(Boolean);
-  $('extra-controls-summary').textContent = activeTools.length ? `Dakikaya git ve kelime gezintisi · ${activeTools.join(', ')} açık` : 'Dakikaya git ve kelime gezintisi';
+  $('extra-controls-summary').textContent = activeTools.length ? `Dakikaya git ve kelime gezintisi (${activeTools.join(', ')} açık)` : 'Dakikaya git ve kelime gezintisi';
 }
 
 function setFilter(mode) {
@@ -205,7 +205,7 @@ function updateBrowseStatus() {
       : state.onlyIdioms
         ? ' kalıp içeren cümle'
         : ' cümle';
-  $('browse-status').textContent = `${matchCount}${filterLabel}${state.combined ? ' · Bölünmüş cümleler birleştiriliyor' : ''}`;
+  $('browse-status').textContent = `${matchCount}${filterLabel}${state.combined ? ', bölünmüş cümleler birleştiriliyor' : ''}`;
 }
 
 function preserveSentencePosition(index, update) {
@@ -247,21 +247,27 @@ function renderInlineTranslation(index) {
 }
 
 function populateCueTranslationElement(targetEl, index, onRetry) {
+  const status = fillCueTranslation(targetEl, index, onRetry);
+  // Durum ve hata mesajı çeviri sanılmasın diye ayrı biçimlenir.
+  targetEl?.classList?.toggle('is-status', status === 'pending' || status === 'error');
+  return status;
+}
+
+function fillCueTranslation(targetEl, index, onRetry) {
   const cue = state.english?.[index];
   if (!targetEl || !cue) return 'empty';
   const text = cue.text;
   const trSubtitle = state.turkishMatches?.[index];
   if (trSubtitle) {
-    targetEl.replaceChildren(el('span', 'tr-source-pill', 'TR Altyazı'), document.createTextNode(trSubtitle));
+    targetEl.textContent = trSubtitle;
     return 'matched';
   }
   const result = state.translations.get(text);
   if (result) {
-    if (result.source === 'device') {
-      targetEl.replaceChildren(el('span', 'tr-source-pill', 'Cihaz içi'), document.createTextNode(result.text));
-    } else {
-      targetEl.textContent = result.text;
-    }
+    // Kaynak yalnız beklenenden farklıysa yazılır: cihazda çevrilen ya da Türkçe altyazının atladığı satır.
+    const source = result.source === 'device' ? 'Cihaz içi çeviri' : state.turkishMatches?.some(Boolean) ? 'Otomatik çeviri' : '';
+    if (source) targetEl.replaceChildren(el('span', 'tr-source-pill', source), document.createTextNode(result.text));
+    else targetEl.textContent = result.text;
     return 'translated';
   }
   if (state.errors.has(text)) {
@@ -298,7 +304,7 @@ function updateInlineTranslation(index) {
     wrap.classList.toggle('is-masked', masked);
     if (revealBtn) {
       revealBtn.classList.toggle('hidden', !masked);
-      revealBtn.textContent = enHidden ? '👂 İngilizceyi göster (T)' : 'Çeviriyi gör (T)';
+      revealBtn.textContent = enHidden ? 'İngilizceyi göster (T)' : 'Çeviriyi gör (T)';
     }
   } else {
     answer.classList.toggle('hidden', !expanded);
@@ -321,7 +327,7 @@ function appendOfflineGlossaryHint(container, cue) {
   if (!items.length) return;
   const hint = el('span', 'offline-glossary-hint');
   hint.append(el('strong', '', 'Çevrimdışı sözlük: '));
-  hint.append(document.createTextNode(items.map(it => `${it.term} (${it.meaning})`).join(' · ')));
+  hint.append(document.createTextNode(items.map(it => `${it.term} (${it.meaning})`).join(', ')));
   container.append(hint);
 }
 
@@ -380,7 +386,6 @@ function updateSelectedLine(index, scroll = true, fromUserNav = false) {
     if (previousExpanded !== null && previousExpanded !== index) renderInlineTranslation(previousExpanded);
     row.querySelector('.transcript-row').classList.add('active');
     row.classList.add('is-current', 'is-visited');
-    row.querySelector('.transcript-mark').textContent = '✓';
     renderInlineTranslation(index);
     updateBrowseStatus();
   }
@@ -492,7 +497,7 @@ function updateWordSelection() {
     badge.textContent = spoken.slang ? 'Konuşma dili' : 'Kısaltma';
     badge.classList.add('is-slang');
     badge.classList.remove('hidden');
-    expandedEl.textContent = `Açılımı: ${spoken.expanded} · ${spoken.note}`;
+    expandedEl.textContent = `Açılımı: ${spoken.expanded}. ${spoken.note}`;
     expandedEl.classList.remove('hidden');
     meaning = spoken.meaning;
   } else if (contextual) {
@@ -501,7 +506,7 @@ function updateWordSelection() {
     badge.classList.remove('hidden');
     meaning = contextual;
   } else if (dictEntry) {
-    badge.textContent = `Sözlük · ${dictEntry.level}`;
+    badge.textContent = `Sözlük, ${dictEntry.level}`;
     badge.classList.add('is-dict');
     badge.classList.remove('hidden');
     if (dictEntry.lemma !== normalizedSelected) {
@@ -517,6 +522,7 @@ function updateWordSelection() {
   const retryEl = $('popover-retry');
   retryEl.replaceChildren();
 
+  meaningEl.classList.toggle('is-status', !meaning);
   if (meaning) {
     meaningEl.textContent = meaning;
   } else if (state.errors.has(selected.text)) {
@@ -528,7 +534,7 @@ function updateWordSelection() {
 
   const saveBtn = $('popover-save');
   const exists = vocabulary.some(entry => entry.term.toLowerCase() === selected.text.toLowerCase() && entry.sentence === cueText);
-  saveBtn.textContent = exists ? '✓ Kaydedildi' : '+ Kaydet';
+  saveBtn.textContent = exists ? 'Kayıtlı' : 'Kaydet';
   saveBtn.disabled = exists || !meaning;
   saveBtn.dataset.meaning = meaning || '';
   saveBtn.dataset.category = selected.idiom?.category || (spoken ? 'slang' : '');
@@ -788,7 +794,7 @@ function buildRowPatterns(cue, index) {
     seen.add(key);
     const chip = el('button', 'pattern-chip');
     chip.type = 'button';
-    chip.append(el('strong', '', label), document.createTextNode(` — ${idiom.meaning}`));
+    chip.append(el('strong', '', label), el('span', '', idiom.meaning));
     chip.addEventListener('click', event => {
       event.stopPropagation();
       selectIdiom(index, idiom.startOffset, idiom);
@@ -802,7 +808,7 @@ function buildRowPatterns(cue, index) {
     seen.add(key);
     const chip = el('button', 'pattern-chip is-grammar');
     chip.type = 'button';
-    chip.append(el('strong', '', label), document.createTextNode(` · ${g.title} — ${g.meaning}`));
+    chip.append(el('strong', '', label), el('span', '', `${g.title}: ${g.meaning}`));
     chip.addEventListener('click', event => {
       event.stopPropagation();
       selectIdiom(index, g.startOffset, g);
@@ -816,7 +822,7 @@ function buildRowPatterns(cue, index) {
     seen.add(key);
     const chip = el('button', 'pattern-chip is-connected');
     chip.type = 'button';
-    chip.append(el('strong', '', `🎧 ${label}`), document.createTextNode(` · ${cs.title}`));
+    chip.append(el('strong', '', label), el('span', '', cs.title));
     chip.addEventListener('click', event => {
       event.stopPropagation();
       selectIdiom(index, cs.startOffset, cs);
@@ -830,7 +836,7 @@ function buildRowPatterns(cue, index) {
       seen.add(token);
       const chip = el('button', 'pattern-chip is-slang');
       chip.type = 'button';
-      chip.append(el('strong', '', match[0]), document.createTextNode(` (${spoken.expanded}) — ${spoken.meaning}`));
+      chip.append(el('strong', '', match[0]), el('span', '', `${spoken.expanded}: ${spoken.meaning}`));
       chip.addEventListener('click', event => {
         event.stopPropagation();
         selectWord(index, match.index, match[0], 0, false);
@@ -861,7 +867,7 @@ function renderTranscript() {
     fragment.append(button);
   };
 
-  if (start > 0) pageButton('↑ Önceki cümleleri göster', indices[start - 1]);
+  if (start > 0) pageButton('Önceki cümleleri göster', indices[start - 1]);
 
   const buildRow = ({ cue, index }) => {
     const row = document.createElement('div');
@@ -881,17 +887,17 @@ function renderTranscript() {
     const line = el('span', 'transcript-text');
     appendSelectableWords(line, cue.text, index);
 
-    const mark = el('span', 'transcript-mark', state.visited.has(index) ? '✓' : '↗');
+    const mark = el('span', 'transcript-mark');
     button.append(time, line, mark);
     button.addEventListener('click', () => selectLine(index, false));
 
     const actions = el('div', 'inline-actions');
-    const listen = el('button', 'inline-listen', '▶ Dinle');
+    const listen = el('button', 'inline-listen', 'Dinle');
     listen.type = 'button';
     listen.setAttribute('aria-label', `${state.syntheticTime ? `${index + 1}.` : fmt(cue.start)} satırını dinle`);
     listen.addEventListener('click', event => { event.stopPropagation(); speakText(cue.text, listen); });
 
-    const slowListen = el('button', 'inline-slow', '0,7× Yavaş');
+    const slowListen = el('button', 'inline-slow', 'Yavaş dinle');
     slowListen.type = 'button';
     slowListen.title = 'Yavaş hızda dinle (R)';
     slowListen.addEventListener('click', event => { event.stopPropagation(); speakText(cue.text, slowListen, 0.7); });
@@ -909,7 +915,7 @@ function renderTranscript() {
       renderWordSelection();
     });
 
-    const bookmark = el('button', 'bookmark-button', isBookmarked(cue) ? '★ İşaretli' : '☆ Sonra bak');
+    const bookmark = el('button', 'bookmark-button', isBookmarked(cue) ? 'İşaretli' : 'Sonra bak');
     bookmark.type = 'button';
     bookmark.setAttribute('aria-pressed', String(Boolean(isBookmarked(cue))));
     bookmark.addEventListener('click', event => { event.stopPropagation(); toggleBookmark(index); });
@@ -927,7 +933,7 @@ function renderTranscript() {
     });
     translationWrap.append(answer, revealBtn);
 
-    const fallback = el('a', 'inline-fallback hidden', 'Google Çeviri’de aç ↗');
+    const fallback = el('a', 'inline-fallback hidden', 'Google Çeviri’de aç');
     fallback.target = '_blank';
     fallback.rel = 'noopener noreferrer';
 
@@ -939,7 +945,7 @@ function renderTranscript() {
 
   const finish = () => {
     if (version !== transcriptRenderVersion || source !== state.english) return;
-    if (start + pageSize < indices.length) pageButton('↓ Sonraki cümleleri göster', indices[start + pageSize]);
+    if (start + pageSize < indices.length) pageButton('Sonraki cümleleri göster', indices[start + pageSize]);
     if (!matches.length) {
       const hasQuery = Boolean($('subtitle-search').value.trim());
       const emptyText = hasQuery
@@ -967,8 +973,6 @@ function renderTranscript() {
         current.querySelector('.transcript-row')?.classList.add('active');
         if (state.visited.has(state.current)) {
           current.classList.add('is-visited');
-          const mark = current.querySelector('.transcript-mark');
-          if (mark) mark.textContent = '✓';
         }
         if (pendingTranscriptScroll === state.current && current.getBoundingClientRect) {
           const sentence = current.querySelector('.transcript-row');
@@ -1300,7 +1304,7 @@ function syncShadowBar() {
   if (bar) bar.classList.toggle('hidden', !open);
   const recBtn = $('shadow-record-btn');
   if (recBtn) {
-    recBtn.textContent = state.shadowRecording ? '⏹ Durdur' : '🎙 Kaydet';
+    recBtn.textContent = state.shadowRecording ? 'Kaydı durdur' : 'Sesini kaydet';
     recBtn.setAttribute('aria-pressed', String(state.shadowRecording));
   }
   const hasClip = Boolean(state.shadowAudioUrl) && !state.shadowRecording;
@@ -1310,7 +1314,7 @@ function syncShadowBar() {
   if (speechBtn) {
     const supported = Boolean(getSpeechRecognitionCtor());
     speechBtn.classList.toggle('hidden', !supported);
-    speechBtn.textContent = state.shadowRecognizing ? '⏹ Dinleniyor…' : '🗣 Söyle & Kontrol Et';
+    speechBtn.textContent = state.shadowRecognizing ? 'Dinleniyor…' : 'Söyle ve kontrol et';
     speechBtn.setAttribute('aria-pressed', String(state.shadowRecognizing));
   }
 }
@@ -1347,7 +1351,7 @@ function clearShadowRecording(keepBarOpen = true) {
     diffBox.classList.add('hidden');
   }
   if ($('shadow-status')) {
-    $('shadow-status').textContent = 'Repliği dinle, ardından kendi sesinle tekrar edip karşılaştır (yalnızca bu cihazda bellekte tutulur).';
+    $('shadow-status').textContent = 'Repliği dinle, sonra kendi sesinle tekrarla ve karşılaştır. Kayıt bu cihazdan çıkmaz.';
   }
   syncShadowBar();
 }
@@ -1399,8 +1403,8 @@ function toggleShadowSpeechCheck() {
       }
       if ($('shadow-status')) {
         $('shadow-status').textContent = grade.exact
-          ? `✓ Harika telaffuz! %100 eşleşme (“${transcript}”)`
-          : `%${grade.accuracy} eşleşme (${grade.matchedCount}/${grade.expectedCount} kelime) — Algılanan: “${transcript}”`;
+          ? `Harika telaffuz! %100 eşleşme (“${transcript}”)`
+          : `%${grade.accuracy} eşleşme (${grade.matchedCount}/${grade.expectedCount} kelime). Algılanan: “${transcript}”`;
       }
     };
     rec.onerror = event => {
@@ -1477,7 +1481,7 @@ async function toggleShadowRecording() {
         const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
         state.shadowAudioUrl = URL.createObjectURL ? URL.createObjectURL(blob) : 'blob:shadow-clip';
         state.shadowCueIndex = cueIdx;
-        if ($('shadow-status')) $('shadow-status').textContent = 'Kaydın hazır (yalnızca bu cihazda bellekte tutulur). Dinleyebilir veya karşılaştırabilirsin.';
+        if ($('shadow-status')) $('shadow-status').textContent = 'Kaydın hazır. Dinleyebilir veya karşılaştırabilirsin. Kayıt bu cihazdan çıkmaz.';
       } else if ($('shadow-status')) {
         $('shadow-status').textContent = 'Kayıt durduruldu.';
       }
@@ -1493,7 +1497,7 @@ async function toggleShadowRecording() {
     };
     recorder.start();
     state.shadowRecording = true;
-    if ($('shadow-status')) $('shadow-status').textContent = 'Kaydediliyor… Bitirmek için "⏹ Durdur" düğmesine bas.';
+    if ($('shadow-status')) $('shadow-status').textContent = 'Kaydediliyor… Bitirmek için "Kaydı durdur" düğmesine bas.';
     syncShadowBar();
   } catch {
     stopShadowStream();

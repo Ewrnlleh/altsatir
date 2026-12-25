@@ -78,6 +78,7 @@ function startStaticServer() {
   const globalHeaders = vercelCfg.headers.find(h => h.source === '/(.*)')?.headers || [];
   const swHeaders = vercelCfg.headers.find(h => h.source === '/sw.js')?.headers || [];
   const notFoundHtml = fs.readFileSync(path.join(WEB_DIR, '404.html'));
+  const overrides = new Map();
 
   const server = http.createServer((req, res) => {
     const url = new URL(req.url || '/', 'http://127.0.0.1');
@@ -94,7 +95,9 @@ function startStaticServer() {
     if (insideWeb && fs.existsSync(resolved) && fs.statSync(resolved).isFile()) {
       const ext = path.extname(resolved).toLowerCase();
       res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
-      fs.createReadStream(resolved).pipe(res);
+      const rewrite = overrides.get(url.pathname);
+      if (rewrite) res.end(rewrite(fs.readFileSync(resolved, 'utf8')));
+      else fs.createReadStream(resolved).pipe(res);
       return;
     }
 
@@ -106,7 +109,7 @@ function startStaticServer() {
     server.on('error', reject);
     server.listen(0, '127.0.0.1', () => {
       const addr = server.address();
-      resolve({ server, port: addr.port, origin: `http://127.0.0.1:${addr.port}` });
+      resolve({ server, port: addr.port, origin: `http://127.0.0.1:${addr.port}`, overrides });
     });
   });
 }
@@ -202,9 +205,289 @@ class CdpClient {
   }
 }
 
+const KEY_CODES = { Tab: 9, Enter: 13, Escape: 27, ' ': 32 };
+
+/** Gerçek klavye, fare ve ekran ölçümüyle, daha önce yaşanmış hataları arar. Tüm bulguları birlikte bildirir. */
+async function checkRegressions({ cdp, origin, overrides }) {
+  const failures = [];
+  const check = async (name, fn) => {
+    try { await fn(); } catch (err) {
+      const detail = err.generatedMessage ? `beklenen ${JSON.stringify(err.expected)}, bulunan ${JSON.stringify(err.actual)}` : err.message.split('\n')[0];
+      failures.push(`${name} → ${detail}`);
+    }
+  };
+  const pause = ms => new Promise(r => setTimeout(r, ms));
+  const waitFor = async (expression, what, timeoutMs = 4000) => {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      // Sayfa yenilenirken değerlendirme düşebilir; bir sonraki turda yeniden denenir.
+      if (await cdp.eval(expression).catch(() => false)) return;
+      await pause(40);
+    }
+    throw new Error(`${what} beklendi ama olmadı`);
+  };
+  const setWidth = (width, height = 800) => cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  const pressKey = async key => {
+    const base = { key, code: key === ' ' ? 'Space' : key, windowsVirtualKeyCode: KEY_CODES[key] };
+    const text = { ' ': ' ', Enter: '\r' }[key];
+    await cdp.send('Input.dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', text, ...base });
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
+    await pause(30);
+  };
+  const clickOn = async selector => {
+    const point = await cdp.eval(`(() => {
+      const node = document.querySelector(${JSON.stringify(selector)});
+      node?.scrollIntoView({ block: 'center' });
+      const r = node?.getBoundingClientRect();
+      if (!r?.width || !r.height) return null;
+      const x = r.left + r.width / 2, y = r.top + r.height / 2;
+      const hit = document.elementFromPoint(x, y);
+      return hit && node.contains(hit) ? { x, y } : null;
+    })()`);
+    assert.ok(point, `${selector} görünür ve tıklanabilir olmalı`);
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await cdp.send('Input.dispatchMouseEvent', { type, ...point, button: 'left', clickCount: 1 });
+    }
+    await pause(60);
+  };
+  const focusedName = () => cdp.eval(`(() => { const n = document.activeElement; return n.id || (n.tagName === 'SUMMARY' ? 'summary:' + n.textContent.trim() : n.tagName); })()`);
+  const visibleText = text => `[...document.querySelectorAll('body *')].some(node => {
+    if (node.childElementCount || !node.textContent.includes(${JSON.stringify(text)}) || !node.checkVisibility()) return false;
+    const r = node.getBoundingClientRect();
+    return r.width > 20 && r.height > 8 && r.top >= 0 && r.bottom <= innerHeight;
+  })`;
+  const freshVisit = async () => {
+    await cdp.waitForLoad(() => cdp.send('Page.navigate', { url: 'about:blank' }));
+    await cdp.send('Storage.clearDataForOrigin', { origin, storageTypes: 'local_storage,indexeddb' });
+    await cdp.waitForLoad(() => cdp.send('Page.navigate', { url: `${origin}/` }));
+  };
+  const openSampleScene = async () => {
+    await freshVisit();
+    await cdp.eval(`document.getElementById('quick-sample').click()`);
+    await waitFor(`document.querySelector('#transcript .is-current .subtitle-word')?.checkVisibility()`, 'örnek sahne');
+  };
+  const openToolsMenu = async () => {
+    await clickOn('#study-menu > summary');
+    await waitFor(`document.getElementById('study-menu').open`, 'Araçlar menüsü');
+  };
+
+  await setWidth(1280);
+
+  await openSampleScene();
+  await check('Sahneyi paylaş sonucu ekranda bildirir', async () => {
+    await cdp.eval(`Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => {} } })`);
+    await openToolsMenu();
+    await clickOn('#share-scene-btn');
+    await waitFor(visibleText('kopyalandı'), 'görünür "kopyalandı" bildirimi', 1500);
+  });
+  await check('Pano kapalıysa paylaşım bağlantısı ekrandan kopyalanabilir', async () => {
+    await cdp.eval(`Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new Error('izin yok')) } })`);
+    await openToolsMenu();
+    await clickOn('#share-scene-btn');
+    await waitFor(`[...document.querySelectorAll('input, textarea')].some(field => {
+      const r = field.getBoundingClientRect();
+      return field.value.includes('#s=') && field.checkVisibility() && r.width > 120 && r.top >= 0 && r.bottom <= innerHeight;
+    })`, 'bağlantıyı gösteren alan', 1500);
+    await pressKey('Escape');
+    assert.equal(await cdp.eval(`document.getElementById('undo-banner').checkVisibility()`), false, 'Escape bildirimi kapatmalı');
+    assert.equal(await focusedName(), 'summary:Araçlar');
+  });
+
+  await openSampleScene();
+  await check('Geçersiz dakika alanın yanında uyarılır, doğru giriş uyarıyı kaldırır', async () => {
+    const warning = 'satırı #15 biçiminde';
+    const submitJump = async value => {
+      await cdp.eval(`(() => {
+        const input = document.getElementById('jump-time');
+        document.getElementById('study-controls').classList.remove('hidden');
+        for (let box = input.closest('details'); box; box = box.parentElement.closest('details')) box.open = true;
+        input.value = ${JSON.stringify(value)};
+        input.focus();
+      })()`);
+      await pressKey('Enter');
+    };
+    await submitJump('abc');
+    await waitFor(visibleText(warning), 'görünür uyarı', 1500);
+    assert.equal(await cdp.eval(`document.getElementById('jump-time').getAttribute('aria-invalid')`), 'true');
+    await submitJump('#2');
+    assert.equal(await cdp.eval(visibleText(warning)), false, 'uyarı kalkmalı');
+    assert.notEqual(await cdp.eval(`document.getElementById('jump-time').getAttribute('aria-invalid')`), 'true');
+  });
+
+  await openSampleScene();
+  await check('Boşluk tuşu "Araçlar" menüsünü açar', async () => {
+    await cdp.eval(`document.querySelector('#study-menu > summary').focus()`);
+    await pressKey(' ');
+    assert.equal(await cdp.eval(`document.getElementById('study-menu').open`), true);
+  });
+  for (const id of ['open-vocab', 'open-practice', 'open-dictation', 'open-scramble', 'open-shortcuts', 'toggle-settings']) {
+    await check(`"Araçlar" içinden açılan panel (${id}) kapanınca odak menü düğmesine döner`, async () => {
+      await cdp.eval(`document.getElementById('study-menu').open = true; document.getElementById('${id}').focus()`);
+      await pressKey('Enter');
+      assert.notEqual(await focusedName(), 'BODY', 'panel açılınca odak kaybolmamalı');
+      await pressKey('Escape');
+      assert.equal(await focusedName(), 'summary:Araçlar');
+    });
+  }
+  await check('"Telaffuz" ekranda görünen yerde açılır, "Gizle" odağı menü düğmesine döndürür', async () => {
+    for (const [width, height] of [[1280, 800], [360, 640]]) {
+      await setWidth(width, height);
+      await cdp.eval('scrollTo(0, 0)');
+      await openToolsMenu();
+      await clickOn('#open-shadow-recorder');
+      const bar = await cdp.eval(`(() => {
+        const node = document.getElementById('shadow-bar');
+        const nav = document.querySelector('.study-nav');
+        const floor = getComputedStyle(nav).position === 'fixed' ? nav.getBoundingClientRect().top : innerHeight;
+        const r = node.getBoundingClientRect();
+        return { inView: r.height > 0 && r.top >= 0 && r.bottom <= floor, focused: node.contains(document.activeElement), at: Math.round(r.top) + '–' + Math.round(r.bottom) + ' / ' + Math.round(floor) };
+      })()`);
+      assert.ok(bar.inView, `${width}px: çubuk ekranın dışında (${bar.at})`);
+      assert.ok(bar.focused, `${width}px: odak çubuğa geçmeli`);
+      await clickOn('#shadow-close-btn');
+      assert.equal(await focusedName(), 'summary:Araçlar');
+    }
+  });
+  await check('Dar telefonda çalışma başlığı ve "Araçlar" menüsü taşmaz, düğmeler parmakla vurulabilir', async () => {
+    const bad = [];
+    for (const width of [320, 360, 390]) {
+      await setWidth(width, 640);
+      await cdp.eval(`scrollTo(0, 0); document.getElementById('study-menu').open = true; document.getElementById('study').classList.add('show-lines')`);
+      await cdp.eval(`(() => { if (!document.getElementById('reading-size').checkVisibility()) document.getElementById('toggle-settings').click(); document.querySelectorAll('#study-controls details').forEach(node => { node.open = true; }); document.getElementById('study-menu').open = true; })()`);
+      await pause(60);
+      bad.push(...await cdp.eval(`(() => {
+        const name = node => node.id || node.className;
+        const seen = selector => [...document.querySelectorAll(selector)].filter(node => node.checkVisibility());
+        const out = [];
+        for (const node of seen('.study-top-actions > *, .study-menu > summary')) {
+          const r = node.getBoundingClientRect();
+          if (r.right > innerWidth - 8 || r.left < 8) out.push(name(node) + ' kenara taşıyor (' + Math.round(r.left) + '–' + Math.round(r.right) + ')');
+        }
+        for (const node of seen('.study-top-actions .tool-chip, #study-menu button')) {
+          const box = node.getBoundingClientRect(), text = document.createRange();
+          text.selectNodeContents(node);
+          const t = text.getBoundingClientRect();
+          if (t.right > box.right - 4 || t.left < box.left + 4) out.push(name(node) + ' yazısı düğmeye sığmıyor');
+        }
+        for (const node of [...seen('.transcript-time').slice(0, 1), ...seen('#reading-size')]) {
+          const height = Math.round(node.getBoundingClientRect().height);
+          if (height < 24) out.push(name(node) + ' ' + height + 'px yüksek');
+        }
+        const page = document.documentElement.scrollWidth;
+        if (page > ${width}) out.push('sayfa ' + page + 'px genişliğinde');
+        return out;
+      })()`).then(list => list.map(text => `${width}px: ${text}`)));
+    }
+    for (const [width, height] of [[320, 480], [667, 375], [844, 390]]) {
+      await setWidth(width, height);
+      await pause(60);
+      const bottom = await cdp.eval(`(() => { scrollTo(0, 0); return Math.round(document.querySelector('.study-header-actions').getBoundingClientRect().bottom); })()`);
+      if (bottom > height) bad.push(`${width}×${height}: menünün altı ${bottom}px`);
+    }
+    await cdp.eval(`document.getElementById('study-menu').open = false; document.getElementById('study').classList.remove('show-lines'); document.getElementById('toggle-settings').click()`);
+    assert.equal(await cdp.eval(`document.getElementById('reading-size').checkVisibility()`), false, 'ayarlar kapanmalı');
+    assert.equal(bad.join(', '), '');
+  });
+  await setWidth(1280);
+  await check('Boş kelime panelinde Tab panelin içinde kalır', async () => {
+    await cdp.eval(`document.getElementById('open-vocab').click()`);
+    for (const tab of ['list', 'cards', 'cloze', 'dictation', 'quiz', 'scramble']) {
+      await cdp.eval(`document.getElementById('vocab-tab-${tab}').click(); document.getElementById('close-vocab-drawer').focus()`);
+      for (let i = 0; i < 25; i++) {
+        await pressKey('Tab');
+        assert.ok(await cdp.eval(`document.getElementById('vocabulary-panel').contains(document.activeElement)`), `${tab} sekmesinde ${i + 1}. Tab dışarı çıktı`);
+      }
+    }
+    await cdp.eval(`document.getElementById('close-vocab-drawer').click()`);
+  });
+
+  // Kayıtlı çalışma varken giriş sayfası
+  await cdp.eval(`document.getElementById('new-files').click()`);
+  await check('"Uygulamayı kur" düğmesi ve sayaç görünürken telefonda üst çubuk taşmaz', async () => {
+    const bad = [];
+    await cdp.eval(`document.getElementById('install-pwa-button').classList.remove('hidden'); document.getElementById('topbar-vocab-count').textContent = '128'`);
+    for (const width of [320, 360, 390]) {
+      await setWidth(width, 640);
+      await pause(60);
+      const edge = await cdp.eval(`Math.max(...[...document.querySelectorAll('.topbar .icon-pill, .topbar .badge')].filter(node => node.checkVisibility()).map(node => Math.round(node.getBoundingClientRect().right)))`);
+      const page = await cdp.eval('document.documentElement.scrollWidth');
+      if (edge > width - 8 || page > width) bad.push(`${width}px: düğme ${edge}, sayfa ${page}`);
+    }
+    await cdp.eval(`document.getElementById('install-pwa-button').classList.add('hidden')`);
+    assert.equal(bad.join(', '), '');
+  });
+  await setWidth(1280);
+  await check('Kayıtlı çalışma varken girişte büyük boşluk kalmaz', async () => {
+    const gaps = [];
+    for (const width of [768, 1024, 1280, 1920]) {
+      await setWidth(width, 900);
+      for (const tab of ['upload', 'sample']) {
+        await cdp.eval(`document.getElementById('tab-${tab}').click()`);
+        await pause(60);
+        const gap = await cdp.eval(`(() => {
+          const landing = document.querySelector('.landing');
+          const box = landing.getBoundingClientRect();
+          const leaves = [...landing.querySelectorAll('*')]
+            .filter(node => !node.childElementCount && node.checkVisibility())
+            .map(node => node.getBoundingClientRect())
+            .filter(r => r.width > 1 && r.height > 1)
+            .sort((a, b) => a.top - b.top);
+          let worst = 0;
+          // Sayfa eninin dörtte biri kadar şeritler: sütunlar arasındaki dar aralık boşluk sayılmaz.
+          for (const share of [0, 0.25, 0.5, 0.75]) {
+            const from = box.left + box.width * share;
+            const to = from + box.width / 4;
+            let end = box.top;
+            for (const r of leaves.filter(leaf => leaf.left < to && leaf.right > from)) {
+              worst = Math.max(worst, r.top - end);
+              end = Math.max(end, r.bottom);
+            }
+          }
+          return Math.round(worst);
+        })()`);
+        if (gap > 260) gaps.push(`${width}px/${tab}: ${gap}px`);
+      }
+    }
+    assert.equal(gaps.join(', '), '');
+  });
+  await check('Sahne kartlarının yazısı karttan taşmaz', async () => {
+    const bad = [];
+    await cdp.eval(`document.getElementById('tab-sample').click()`);
+    for (const width of [360, 480, 761, 844, 900, 960, 1000, 1060, 1280]) {
+      await setWidth(width, 900);
+      await pause(60);
+      const count = await cdp.eval(`[...document.querySelectorAll('#sample-scene-grid > *, #scene-pack-grid > *')].filter(card => {
+        const edge = card.getBoundingClientRect().right;
+        return [...card.querySelectorAll('*')].some(node => node.getBoundingClientRect().right > edge + 1);
+      }).length`);
+      if (count) bad.push(`${width}px: ${count} kart`);
+    }
+    assert.equal(bad.join(', '), '');
+  });
+  await setWidth(1280);
+  await check('Örnek sahne seçilince klavye odağı seçilen kartta kalır', async () => {
+    await cdp.eval(`document.querySelectorAll('#sample-scene-grid > *')[1].focus()`);
+    await pressKey('Enter');
+    assert.equal(await cdp.eval(`[...document.querySelectorAll('#sample-scene-grid > *')].indexOf(document.activeElement)`), 1);
+  });
+
+  await check('"Yenile" düğmesi yeni sürümü yükler', async () => {
+    await freshVisit();
+    await waitFor('navigator.serviceWorker.controller !== null', 'çalışan Service Worker');
+    overrides.set('/sw.js', source => source.replace(/altsatir-shell-v\d+/, 'altsatir-shell-yeni'));
+    await cdp.eval(`globalThis.__eskiSayfa = true; navigator.serviceWorker.getRegistration().then(reg => reg.update()).then(() => true)`);
+    await waitFor(`!document.getElementById('sw-update-banner').classList.contains('hidden')`, 'güncelleme bildirimi');
+    await clickOn('#sw-reload-button');
+    await waitFor(`!globalThis.__eskiSayfa && document.readyState === 'complete'`, 'sayfanın yenilenmesi');
+    assert.deepEqual(await cdp.eval('caches.keys()'), ['altsatir-shell-yeni']);
+  });
+
+  assert.equal(failures.length, 0, `${failures.length} hata geri geldi:\n  - ${failures.join('\n  - ')}`);
+}
+
 async function run() {
   const browserBin = findBrowserBinary();
-  const { server, origin } = await startStaticServer();
+  const { server, origin, overrides } = await startStaticServer();
   const debugPort = await getFreePort();
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'altsatir-cdp-'));
   let browserProc = null;
@@ -300,7 +583,7 @@ async function run() {
       const swReg = 'serviceWorker' in navigator
         ? await Promise.race([
             navigator.serviceWorker.ready.then(r => Boolean(r?.active || r?.installing || r?.waiting)),
-            new Promise(r => setTimeout(() => r(true), 2500))
+            new Promise(r => setTimeout(() => r(false), 10000))
           ])
         : true;
       const manifestResp = await fetch('./manifest.webmanifest');
@@ -543,6 +826,9 @@ async function run() {
       assert.equal(reloadCheck.menuSections, 3, 'Araçlar menüsü 3 kategoride gruplanmalı');
       assert.equal(reloadCheck.packFilterCols, 2, '360px mobilde paket seviye filtreleri 2x2 ızgara olmalı');
       assert.deepEqual(reloadCheck.domCspEvents, []);
+
+    // 6) Yaşanmış hataların kontrolü
+    await checkRegressions({ cdp, origin, overrides });
 
     assert.deepEqual(cspViolations, [], `CSP ihlali olmamalı: ${cspViolations.join('; ')}`);
     assert.deepEqual(runtimeErrors, [], `Çalışma zamanı hatası olmamalı: ${runtimeErrors.join('; ')}`);

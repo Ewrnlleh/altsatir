@@ -4,10 +4,10 @@ function normalizePracticeText(value) {
 
 function createTermAudioRow(term, sentence) {
   const row = el('div', 'vocab-entry-controls');
-  const listenBtn = el('button', '', '▶ Kelime');
+  const listenBtn = el('button', '', 'Kelimeyi dinle');
   listenBtn.type = 'button';
   listenBtn.addEventListener('click', () => speakText(term, listenBtn));
-  const sentenceBtn = el('button', '', '▶ Cümle');
+  const sentenceBtn = el('button', '', 'Cümleyi dinle');
   sentenceBtn.type = 'button';
   sentenceBtn.addEventListener('click', () => speakText(sentence, sentenceBtn));
   row.append(listenBtn, sentenceBtn);
@@ -15,7 +15,7 @@ function createTermAudioRow(term, sentence) {
 }
 
 function createSceneClipButton(startSec) {
-  const clipBtn = el('button', '', '🎬 Sahne sesi');
+  const clipBtn = el('button', '', 'Sahne sesi');
   clipBtn.type = 'button';
   clipBtn.addEventListener('click', () => {
     stopSpeech();
@@ -157,7 +157,7 @@ function renderClozeView() {
 
   const { entry, cloze } = clozeDeck[clozeIndex];
   const progress = el('div', 'practice-progress');
-  progress.append(el('span', '', `Soru ${clozeIndex + 1} / ${clozeDeck.length}`), el('span', '', entry.fileName));
+  progress.append(el('span', '', `Soru ${clozeIndex + 1} / ${clozeDeck.length}`), el('span', '', sceneTitle(entry.fileName)));
 
   const card = el('div', 'cloze-card');
   card.append(el('p', 'flashcard-context', cloze.masked));
@@ -178,10 +178,10 @@ function renderClozeView() {
   const controls = el('div', 'vocab-entry-controls');
   const showAnswerBtn = el('button', '', 'Cevabı göster');
   showAnswerBtn.type = 'button';
-  const listenSentenceBtn = el('button', '', '▶ Cümleyi dinle');
+  const listenSentenceBtn = el('button', '', 'Cümleyi dinle');
   listenSentenceBtn.type = 'button';
   listenSentenceBtn.addEventListener('click', () => speakText(entry.sentence, listenSentenceBtn));
-  const nextBtn = el('button', '', 'Sonraki →');
+  const nextBtn = el('button', '', 'Sonraki');
   nextBtn.type = 'button';
   nextBtn.addEventListener('click', () => { clozeIndex++; clozeChecked = false; renderClozeView(); });
   controls.append(showAnswerBtn, listenSentenceBtn, nextBtn);
@@ -189,10 +189,10 @@ function renderClozeView() {
   let clozeReviewed = false;
   const evaluate = revealOnly => {
     clozeChecked = true;
-    checkBtn.textContent = 'Sonraki →';
+    checkBtn.textContent = 'Sonraki';
     feedback.classList.remove('hidden', 'is-ok', 'is-miss');
     if (!revealOnly && normalizePracticeText(input.value) === normalizePracticeText(cloze.answer)) {
-      feedback.textContent = `✓ Doğru! "${cloze.answer}"`;
+      feedback.textContent = `Doğru! "${cloze.answer}"`;
       feedback.classList.add('is-ok');
       if (!clozeReviewed) {
         clozeReviewed = true;
@@ -258,7 +258,7 @@ function buildDictationDeck() {
         trHint: state.turkishMatches?.[idx] || state.translations.get(cue.text)?.text || '',
         fromScene: true,
         cueIndex: idx,
-        sourceLabel: `${fileName} · ${state.syntheticTime ? `#${idx + 1}` : fmt(cue.start)}`
+        sourceLabel: `${sceneTitle(fileName)}, ${state.syntheticTime ? `#${idx + 1}` : fmt(cue.start)}`
       });
     }
     dictationDeck = deck;
@@ -272,9 +272,9 @@ function buildDictationDeck() {
       deck.push({
         text: cleaned,
         start: entry.start,
-        trHint: `${entry.term} — ${entry.meaning}`,
+        trHint: `${entry.term} = ${entry.meaning}`,
         fromScene: false,
-        sourceLabel: entry.fileName
+        sourceLabel: sceneTitle(entry.fileName)
       });
     }
     dictationDeck = deck;
@@ -309,7 +309,7 @@ function renderDictationView() {
 
   if (!dictationDeck.length) {
     const empty = el('div', 'practice-empty');
-    empty.append(character('empty'), el('p', 'vocabulary-empty', 'Dinle ve Yaz pratiği için bir sahne aç veya kelime listene en az bir kayıt ekle.'));
+    empty.append(character('empty'), el('p', 'vocabulary-empty', 'Dikte için bir sahne aç ya da listene en az bir kelime ekle.'));
     container.replaceChildren(...(sourceBar ? [sourceBar, empty] : [empty]));
     return;
   }
@@ -335,7 +335,7 @@ function renderDictationView() {
 
   const card = el('div', 'dictation-card');
   const audioRow = el('div', 'vocab-entry-controls');
-  const playBtn = el('button', 'primary-button', '▶ Cümleyi dinle');
+  const playBtn = el('button', 'primary-button', 'Cümleyi dinle');
   playBtn.type = 'button';
   playBtn.addEventListener('click', () => speakText(item.text, playBtn));
   const slowBtn = el('button', '', '0,7× Yavaş');
@@ -384,7 +384,7 @@ function renderDictationView() {
     });
     controls.append(trBtn);
   }
-  const nextBtn = el('button', '', 'Sonraki →');
+  const nextBtn = el('button', '', 'Sonraki');
   nextBtn.type = 'button';
   nextBtn.addEventListener('click', () => {
     dictationIndex++;
@@ -398,12 +398,12 @@ function renderDictationView() {
   const evaluateDictation = () => {
     const grade = StudyTools.gradeDictation(item.text, input.value);
     dictationChecked = true;
-    checkBtn.textContent = 'Sonraki →';
+    checkBtn.textContent = 'Sonraki';
     feedback.classList.remove('hidden', 'is-ok', 'is-miss');
     feedback.classList.add(grade.exact ? 'is-ok' : 'is-miss');
     feedback.textContent = grade.exact
-      ? `✓ Mükemmel! %100 (${grade.matchedCount}/${grade.expectedCount} kelime)`
-      : `%${grade.accuracy} doğruluk (${grade.matchedCount}/${grade.expectedCount} kelime) — Doğru cümle aşağıda:`;
+      ? `Mükemmel! %100 (${grade.matchedCount}/${grade.expectedCount} kelime)`
+      : `%${grade.accuracy} doğruluk (${grade.matchedCount}/${grade.expectedCount} kelime). Doğru cümle aşağıda:`;
     diffBox.replaceChildren(...grade.tokens.map(tok => el('span', `dictation-token ${tok.ok ? 'is-ok' : 'is-miss'}`, tok.word)));
     diffBox.classList.remove('hidden');
   };
@@ -516,9 +516,9 @@ function renderQuizView() {
   if (quizAnswered) {
     const isOk = quizSelectedOption === q.correctIndex;
     const fb = el('p', `cloze-feedback ${isOk ? 'is-ok' : 'is-miss'}`, isOk
-      ? '✓ Doğru!'
+      ? 'Doğru!'
       : `Doğru anlam: ${q.options[q.correctIndex]}`);
-    const nextBtn = el('button', 'primary-button', quizIndex + 1 < quizDeck.length ? 'Sonraki soru →' : 'Sonucu gör →');
+    const nextBtn = el('button', 'primary-button', quizIndex + 1 < quizDeck.length ? 'Sonraki soru' : 'Sonucu gör');
     nextBtn.type = 'button';
     nextBtn.addEventListener('click', () => {
       quizIndex++;
@@ -554,6 +554,7 @@ function buildScrambleDeckView(preferredCueIndex = null) {
         translations: state.translations,
         scopedVocab,
         fileName,
+        titleOf: sceneTitle,
         syntheticTime: state.syntheticTime,
         preferredCueIndex
       })
@@ -671,7 +672,7 @@ function renderScrambleView() {
 
   const item = scrambleDeck[scrambleIndex];
   const progress = el('div', 'practice-progress');
-  const timeSuffix = item.fromScene && !state.syntheticTime && Number.isFinite(item.start) ? ` · ${fmt(item.start)}` : '';
+  const timeSuffix = item.fromScene && !state.syntheticTime && Number.isFinite(item.start) ? `, ${fmt(item.start)}` : '';
   progress.append(
     el('span', '', `Cümle ${scrambleIndex + 1} / ${scrambleDeck.length}`),
     el('span', '', `${item.sourceLabel}${timeSuffix}`)
@@ -686,7 +687,7 @@ function renderScrambleView() {
   }
 
   const audioRow = el('div', 'vocab-entry-controls');
-  const listenBtn = el('button', '', '▶ Cümleyi dinle');
+  const listenBtn = el('button', '', 'Cümleyi dinle');
   listenBtn.type = 'button';
   listenBtn.addEventListener('click', () => speakText(item.sentence, listenBtn));
   const slowBtn = el('button', '', '0,7× Yavaş');
@@ -740,7 +741,7 @@ function renderScrambleView() {
 
   if (grade) {
     const fb = el('p', `cloze-feedback ${grade.exact ? 'is-ok' : 'is-miss'}`, grade.exact
-      ? `✓ Doğru dizilim! “${item.sentence}”`
+      ? `Doğru dizilim! “${item.sentence}”`
       : `Doğru sıra (${grade.correctCount}/${grade.total}): “${item.sentence}”`);
     card.append(fb);
   }
@@ -752,7 +753,7 @@ function renderScrambleView() {
     checkBtn.disabled = scramblePlaced.length === 0;
     checkBtn.addEventListener('click', () => evaluateScramble(false));
 
-    const undoBtn = el('button', '', '⌫ Geri al');
+    const undoBtn = el('button', '', 'Geri al');
     undoBtn.type = 'button';
     undoBtn.disabled = scramblePlaced.length === 0;
     undoBtn.addEventListener('click', () => removeScrambleSlot(scramblePlaced.length - 1));
@@ -768,7 +769,7 @@ function renderScrambleView() {
 
     actions.append(checkBtn, undoBtn, hintBtn, revealBtn);
   } else {
-    const nextBtn = el('button', 'primary-button', scrambleIndex + 1 < scrambleDeck.length ? 'Sonraki cümle →' : 'Sonucu gör →');
+    const nextBtn = el('button', 'primary-button', scrambleIndex + 1 < scrambleDeck.length ? 'Sonraki cümle' : 'Sonucu gör');
     nextBtn.type = 'button';
     nextBtn.addEventListener('click', () => {
       scrambleIndex++;
@@ -860,11 +861,11 @@ function renderDailyWorkoutView() {
   if (!container) return;
 
   const backBar = el('div', 'practice-scope-bar');
-  const backBtn = el('button', 'text-link', '← Kelime listesine dön');
+  const backBtn = el('button', 'text-link', 'Kelime listesine dön');
   backBtn.type = 'button';
   backBtn.addEventListener('click', () => switchVocabTab('list'));
   const stats = typeof StudyTools.readDailyStats === 'function' ? StudyTools.readDailyStats(localStorage) : { reviewedToday: 0, goal: 10, streak: 0 };
-  backBar.append(backBtn, el('span', '', `Bugün ${stats.reviewedToday}/${stats.goal}${stats.streak ? ` · 🔥 ${stats.streak} gün` : ''}`));
+  backBar.append(backBtn, el('span', '', `Bugün ${stats.reviewedToday}/${stats.goal}${stats.streak ? `, ${stats.streak} günlük seri` : ''}`));
 
   if (!dailyDeck.length) {
     const empty = el('div', 'practice-empty');
@@ -877,8 +878,8 @@ function renderDailyWorkoutView() {
     const done = el('div', 'flashcard');
     done.append(
       character('happy'),
-      el('h3', 'flashcard-term', 'Günlük tur tamamlandı! 🎉'),
-      el('p', 'flashcard-context', `${dailyDeck.length} adımda ${dailyCorrect} başarılı tekrar · Bugün toplam ${stats.reviewedToday}/${stats.goal}${stats.streak ? ` · 🔥 ${stats.streak} gün seri` : ''}.`)
+      el('h3', 'flashcard-term', 'Günlük tur tamamlandı!'),
+      el('p', 'flashcard-context', `${dailyDeck.length} adımda ${dailyCorrect} başarılı tekrar. Bugün toplam ${stats.reviewedToday}/${stats.goal}${stats.streak ? `, ${stats.streak} günlük seri` : ''}.`)
     );
     const controls = el('div', 'vocab-entry-controls');
     const againBtn = el('button', 'primary-button', 'Yeni tur başlat');
@@ -894,12 +895,12 @@ function renderDailyWorkoutView() {
   }
 
   const item = dailyDeck[dailyIndex];
-  const modeLabel = item.mode === 'quiz' ? '4 Şıklı Test' : (item.mode === 'cloze' ? 'Boşluk Doldurma' : 'Tekrar Kartı');
-  const tourTitle = dailyWorkoutMode === 'weak' ? 'Zorlandıklarım Turu' : 'Karma Tur';
+  const modeLabel = item.mode === 'quiz' ? '4 şıklı test' : (item.mode === 'cloze' ? 'boşluk doldurma' : 'tekrar kartı');
+  const tourTitle = dailyWorkoutMode === 'weak' ? 'Zorlandıklarım turu' : 'Karma tur';
   const progress = el('div', 'practice-progress');
   progress.append(
     el('span', '', `Adım ${dailyIndex + 1} / ${dailyDeck.length}`),
-    el('span', '', `${tourTitle} · ${modeLabel}`)
+    el('span', '', `${tourTitle}, ${modeLabel}`)
   );
 
   if (item.mode === 'quiz' && item.quizItem) {
@@ -926,8 +927,8 @@ function renderDailyWorkoutView() {
 
     if (dailyStepDone) {
       const ok = dailySelectedOption === q.correctIndex;
-      const fb = el('p', `cloze-feedback ${ok ? 'is-ok' : 'is-miss'}`, ok ? '✓ Doğru!' : `Doğru anlam: ${q.options[q.correctIndex]}`);
-      const nextBtn = el('button', 'primary-button', dailyIndex + 1 < dailyDeck.length ? 'Sonraki adım →' : 'Turu bitir →');
+      const fb = el('p', `cloze-feedback ${ok ? 'is-ok' : 'is-miss'}`, ok ? 'Doğru!' : `Doğru anlam: ${q.options[q.correctIndex]}`);
+      const nextBtn = el('button', 'primary-button', dailyIndex + 1 < dailyDeck.length ? 'Sonraki adım' : 'Turu bitir');
       nextBtn.type = 'button';
       nextBtn.addEventListener('click', advanceDailyStep);
       card.append(fb, nextBtn);
@@ -956,7 +957,7 @@ function renderDailyWorkoutView() {
     const controls = el('div', 'vocab-entry-controls');
     const revealBtn = el('button', '', 'Cevabı göster');
     revealBtn.type = 'button';
-    const skipBtn = el('button', '', 'Geç →');
+    const skipBtn = el('button', '', 'Geç');
     skipBtn.type = 'button';
     skipBtn.addEventListener('click', advanceDailyStep);
     controls.append(revealBtn, skipBtn);
@@ -964,10 +965,10 @@ function renderDailyWorkoutView() {
     let graded = false;
     const evaluate = revealOnly => {
       dailyStepDone = true;
-      checkBtn.textContent = dailyIndex + 1 < dailyDeck.length ? 'Sonraki →' : 'Bitir →';
+      checkBtn.textContent = dailyIndex + 1 < dailyDeck.length ? 'Sonraki' : 'Bitir';
       feedback.classList.remove('hidden', 'is-ok', 'is-miss');
       const ok = !revealOnly && normalizePracticeText(input.value) === normalizePracticeText(item.cloze.answer);
-      feedback.textContent = ok ? `✓ Doğru! "${item.cloze.answer}"` : `Doğru cevap: "${item.cloze.answer}"`;
+      feedback.textContent = ok ? `Doğru! "${item.cloze.answer}"` : `Doğru cevap: "${item.cloze.answer}"`;
       feedback.classList.add(ok ? 'is-ok' : 'is-miss');
       if (!graded) {
         graded = true;
@@ -1086,10 +1087,10 @@ function renderEpisodePrepView() {
   if (!container) return;
 
   const backBar = el('div', 'practice-scope-bar');
-  const backBtn = el('button', 'text-link', '← Bölüm özetine dön');
+  const backBtn = el('button', 'text-link', 'Bölüm özetine dön');
   backBtn.type = 'button';
   backBtn.addEventListener('click', openInsightsDrawer);
-  backBar.append(backBtn, el('span', '', 'Bölüm Ön-Hazırlığı · 4 Şıklı Test'));
+  backBar.append(backBtn, el('span', '', 'Bölüm ön hazırlığı, 4 şıklı test'));
 
   if (!prepDeck.length) {
     const empty = el('div', 'practice-empty');
@@ -1101,15 +1102,15 @@ function renderEpisodePrepView() {
   if (dailyIndex >= prepDeck.length) {
     const done = el('div', 'flashcard');
     const savedNote = prepSavedCount > 0
-      ? ` · Bilemediğin ${prepSavedCount} ifade otomatik listene eklendi.`
-      : ' · Harika, tüm kritik ifadeleri tanıdın!';
+      ? ` Bilemediğin ${prepSavedCount} ifade otomatik listene eklendi.`
+      : ' Tüm kritik ifadeleri tanıdın!';
     done.append(
       character('happy'),
-      el('h3', 'flashcard-term', 'Ön-hazırlık tamamlandı! ⚡'),
+      el('h3', 'flashcard-term', 'Ön hazırlık tamamlandı!'),
       el('p', 'flashcard-context', `${prepDeck.length} soruda ${dailyCorrect} doğru${savedNote}`)
     );
     const controls = el('div', 'vocab-entry-controls');
-    const startBtn = el('button', 'primary-button', 'Bölüme başla →');
+    const startBtn = el('button', 'primary-button', 'Bölüme başla');
     startBtn.type = 'button';
     startBtn.addEventListener('click', () => {
       closeDrawers();
@@ -1159,11 +1160,11 @@ function renderEpisodePrepView() {
     const key = prepEntryKey(q.entry);
     const alreadySaved = prepSavedKeys.has(key) || vocabulary.some(v => v.term.toLowerCase() === q.entry.term.toLowerCase() && v.sentence === (q.entry.sentence || ''));
     const fbText = ok
-      ? '✓ Doğru!'
-      : `Doğru anlam: ${q.options[q.correctIndex]}${alreadySaved ? ' · Bilmediğin için listene eklendi' : ''}`;
+      ? 'Doğru!'
+      : `Doğru anlam: ${q.options[q.correctIndex]}${alreadySaved ? ' (listene eklendi)' : ''}`;
     const fb = el('p', `cloze-feedback ${ok ? 'is-ok' : 'is-miss'}`, fbText);
     const actions = el('div', 'vocab-entry-controls');
-    const nextBtn = el('button', 'primary-button', dailyIndex + 1 < prepDeck.length ? 'Sonraki soru →' : 'Sonucu gör →');
+    const nextBtn = el('button', 'primary-button', dailyIndex + 1 < prepDeck.length ? 'Sonraki soru' : 'Sonucu gör');
     nextBtn.type = 'button';
     nextBtn.addEventListener('click', advancePrepStep);
     actions.append(nextBtn);
@@ -1172,7 +1173,7 @@ function renderEpisodePrepView() {
       saveBtn.type = 'button';
       saveBtn.addEventListener('click', () => {
         savePrepItemToVocabulary(q.entry);
-        saveBtn.textContent = '✓ Kayıtlı';
+        saveBtn.textContent = 'Kayıtlı';
         saveBtn.disabled = true;
       });
       actions.append(saveBtn);

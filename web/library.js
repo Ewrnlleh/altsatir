@@ -27,36 +27,43 @@ function renderSceneShelf() {
   const shelfEl = $('scene-shelf');
   const hasResume = Boolean(state.english?.length);
   shelfEl.classList.toggle('hidden', !others.length);
-  document.body.classList.toggle('has-resume', hasResume || Boolean(others.length));
+  document.body.classList.toggle('has-resume', hasResume);
   if (!others.length) {
     $('shelf-list').replaceChildren();
     return;
   }
   const nodes = others.map(item => {
     const row = el('div', 'shelf-item');
+    const still = el('img', 'shelf-still');
+    still.alt = '';
+    showSceneStill(still, item.fileName);
+    const frame = el('div', 'shelf-frame');
+    frame.append(still);
+    const title = sceneTitle(item.fileName);
     const info = el('div', 'shelf-item-info');
-    info.append(el('strong', '', item.fileName));
+    info.append(el('strong', '', title));
     const total = item.cues.length;
     const visitedCount = item.visited.length;
     const pct = total ? Math.round((visitedCount / total) * 100) : 0;
     const meta = el('div', 'shelf-item-meta');
-    meta.append(el('span', '', `${item.current + 1}/${total} cümle · %${pct}`));
-    if (item.bookmarks?.length) meta.append(el('span', '', `★ ${item.bookmarks.length}`));
+    meta.append(el('span', '', `${item.current + 1} / ${total}. cümle, %${pct}`));
+    if (item.bookmarks?.length) meta.append(el('span', '', `${item.bookmarks.length} işaretli`));
     if (item.turkishRaw?.length) meta.append(el('span', 'tr-badge', 'TR'));
     if (item.youtubeVideoId) meta.append(el('span', 'tr-badge', 'YT'));
     info.append(meta);
 
     const actions = el('div', 'shelf-item-actions');
-    const openBtn = el('button', 'shelf-open-btn', 'Aç →');
+    const openBtn = el('button', 'shelf-open-btn', 'Aç');
     openBtn.type = 'button';
+    openBtn.setAttribute('aria-label', `Aç: ${title}`);
     openBtn.addEventListener('click', () => openShelfScene(item.id));
     const removeBtn = el('button', 'shelf-remove-btn', '×');
     removeBtn.type = 'button';
-    removeBtn.setAttribute('aria-label', `${item.fileName} kaydını kitaplıktan kaldır`);
+    removeBtn.setAttribute('aria-label', `${title} kaydını kitaplıktan kaldır`);
     removeBtn.addEventListener('click', () => removeShelfScene(item.id));
     actions.append(openBtn, removeBtn);
 
-    row.append(info, actions);
+    row.append(frame, info, actions);
     return row;
   });
   $('shelf-list').replaceChildren(...nodes);
@@ -96,29 +103,85 @@ function removeShelfScene(id) {
 
 let undoTimer = null;
 let pendingUndoAction = null;
+let noticeOpener = null;
 
 function hideUndoToast() {
   clearTimeout(undoTimer);
   undoTimer = null;
   pendingUndoAction = null;
-  $('undo-banner')?.classList.add('hidden');
+  const banner = $('undo-banner');
+  const hadFocus = banner?.contains?.(document.activeElement);
+  banner?.classList.add('hidden');
+  if (hadFocus) noticeOpener?.focus?.();
+  noticeOpener = null;
+}
+
+/** Ekranın altında bildirim gösterir. link verilirse seçili bir alanda durur ve kullanıcı kapatana kadar kalır. */
+function showNotice(label, { onUndo = null, link = '' } = {}) {
+  const banner = $('undo-banner');
+  const labelEl = $('undo-label');
+  const linkField = $('notice-link');
+  if (!banner || !labelEl) return;
+  clearTimeout(undoTimer);
+  noticeOpener = document.activeElement;
+  pendingUndoAction = onUndo;
+  labelEl.textContent = label;
+  $('undo-action').classList.toggle('hidden', !onUndo);
+  linkField.classList.toggle('hidden', !link);
+  linkField.value = link;
+  banner.classList.remove('hidden');
+  if (link) {
+    linkField.focus?.();
+    linkField.select?.();
+  } else {
+    undoTimer = setTimeout(hideUndoToast, 6000);
+  }
 }
 
 function showUndoToast(label, onUndo) {
-  const banner = $('undo-banner');
-  const labelEl = $('undo-label');
-  if (!banner || !labelEl) return;
-  clearTimeout(undoTimer);
-  pendingUndoAction = typeof onUndo === 'function' ? onUndo : null;
-  labelEl.textContent = label;
-  banner.classList.remove('hidden');
-  undoTimer = setTimeout(hideUndoToast, 6000);
+  showNotice(label, { onUndo });
 }
 
 function runUndoToast() {
   const fn = pendingUndoAction;
   hideUndoToast();
   if (typeof fn === 'function') fn();
+}
+
+/** Açık çalışmayı bellekten de kapatır; yoksa sayfadan ayrılırken saveSession silinen kaydı geri yazar. */
+function resetActiveStudy() {
+  loadVersion++;
+  storageClearVersion++;
+  clearTimeout(saveTimer);
+  clearTimeout(prefetchTimer);
+  clearTimeout(wordTranslationTimer);
+  invalidateSession();
+  state.english = null;
+  state.rawCues = null;
+  state.turkishRaw = null;
+  state.turkishMatches = null;
+  state.turkishFileName = '';
+  state.turkishOffset = 0;
+  state.selectedWord = null;
+  state.expandedIndex = null;
+  state.studying = false;
+  state.bookmarks.clear();
+  state.visited.clear();
+  state.revealedIndices.clear();
+  state.translations.clear();
+  state.inFlight.clear();
+  translationCache.clear();
+  episodeAnalysis = null;
+  stopSpeech();
+  if (typeof clearShadowRecording === 'function') clearShadowRecording(false);
+  if (state.mediaUrl || state.youtubeVideoId) detachMediaFile({ silent: true, skipSave: true });
+  clearPendingTurkish();
+  document.body.classList.remove('studying');
+  $('transcript').replaceChildren();
+  for (const id of ['study', 'forget-session', 'word-popover']) $(id).classList.add('hidden');
+  $('english-file').value = '';
+  $('start-button').disabled = true;
+  updateResumeCard();
 }
 
 let clearAllArmed = false;
@@ -141,8 +204,14 @@ async function clearAllLocalData() {
   clearTimeout(clearAllTimer);
   if (btn) btn.textContent = 'Bu tarayıcıdaki tüm verileri sil';
 
-  storageClearVersion++;
+  // Bellek depodan önce boşaltılır; silme sürerken başlayan bir kayıt eski veriyi geri yazamaz.
   hideUndoToast();
+  vocabulary = [];
+  knownWords = new Set();
+  sceneShelf = [];
+  editingVocabEntry = null;
+  state.errors.clear();
+  resetActiveStudy();
 
   const keysToDelete = [
     StudyTools.sessionKey,
@@ -173,15 +242,6 @@ async function clearAllLocalData() {
     } catch { /* Ignore cache cleanup error */ }
   }
 
-  vocabulary = [];
-  knownWords = new Set();
-  sceneShelf = [];
-  editingVocabEntry = null;
-  if (typeof state.translations?.clear === 'function') state.translations.clear();
-  if (typeof state.errors?.clear === 'function') state.errors.clear();
-  state.studying = false;
-  document.body.classList.remove('studying');
-  $('study')?.classList.add('hidden');
   readingSettings = StudyTools.readSettings ? StudyTools.readSettings(localStorage) : readingSettings;
   state.recallMode = false;
   state.blindListen = false;
@@ -190,10 +250,9 @@ async function clearAllLocalData() {
   applyReadingSettings();
   updateVocabBadges();
   renderVocabulary();
-  renderSceneShelf();
-  updateResumeCard();
   updateDailyReviewUi();
   if (typeof syncOnboardingUi === 'function') syncOnboardingUi();
+  $('upload-message').textContent = 'Yeni bir altyazı yükleyebilirsin.';
   if (status) status.textContent = 'Bu tarayıcıdaki tüm AltSatır verileri ve önbellek temizlendi.';
 }
 
@@ -295,10 +354,10 @@ function finishRestoreSession(saved, prepared) {
   adoptSavedStudy(saved, prepared);
   fileName = typeof saved.fileName === 'string' ? saved.fileName : 'Son altyazı';
   restoreTranslations(saved);
-  $('study-filename').textContent = fileName;
+  showStudyScene();
   if (typeof syncLandingUploadCards === 'function') syncLandingUploadCards();
   $('start-button').disabled = false;
-  $('start-button').textContent = 'Kaldığın yerden devam et →';
+  $('start-button').textContent = 'Kaldığın yerden devam et';
   $('upload-message').textContent = `Son çalışman hazır. ${state.current + 1}. satırdan devam edebilirsin.`;
   showUploadCharacter(null);
   $('forget-session').classList.remove('hidden');
@@ -320,9 +379,16 @@ function updateResumeCard() {
   $('resume-card').classList.toggle('hidden', !ready);
   renderSceneShelf();
   if (!ready) return;
-  $('resume-filename').textContent = fileName;
+  const cue = state.english[state.current];
+  const translation = state.turkishMatches?.[state.current] || state.translations.get(cue.text)?.text || '';
+  $('resume-filename').textContent = sceneTitle(fileName);
+  showSceneStill($('resume-still'), fileName);
+  $('resume-line-en').textContent = cue.text;
+  $('resume-line-en').classList.toggle('hidden', state.blindListen);
+  $('resume-line-tr').textContent = translation;
+  $('resume-line-tr').classList.toggle('hidden', !translation || state.blindListen || state.recallMode);
   const pct = Math.round((state.visited.size / state.english.length) * 100);
-  $('resume-position').textContent = `${state.current + 1} / ${state.english.length}. cümle · ${state.syntheticTime ? `#${state.current + 1}` : fmt(state.english[state.current].start)} · ${state.visited.size} cümle gezildi (%${pct})`;
+  $('resume-position').textContent = `${state.current + 1} / ${state.english.length}. cümle, bölümün %${pct}’i gezildi`;
   $('resume-progress-bar').style.width = `${pct}%`;
 }
 
@@ -436,13 +502,13 @@ function syncVocabSourceOptions() {
   allOpt.value = '';
   options.push(allOpt);
   if (state.english && fileName) {
-    const curOpt = el('option', '', `Sadece bu bölüm: ${fileName} (${counts.get(fileName) || 0})`);
+    const curOpt = el('option', '', `Sadece bu bölüm: ${sceneTitle(fileName)} (${counts.get(fileName) || 0})`);
     curOpt.value = '__current__';
     options.push(curOpt);
   }
   for (const [name, count] of counts.entries()) {
     if (!name || (state.english && fileName && name === fileName)) continue;
-    const opt = el('option', '', `${name} (${count})`);
+    const opt = el('option', '', `${sceneTitle(name)} (${count})`);
     opt.value = name;
     options.push(opt);
   }
@@ -461,7 +527,7 @@ function syncVocabSourceOptions() {
   const scoped = getScopedVocabulary();
   const due = scoped.filter(e => StudyTools.isDue(e)).length;
   const learned = scoped.filter(e => !StudyTools.isDue(e) && e.reps > 0).length;
-  $('vocabulary-summary').textContent = `${scoped.length} kayıt · ${due} tekrar zamanı · ${learned} pekiştirildi`;
+  $('vocabulary-summary').textContent = `${scoped.length} kayıt, ${due} tekrar bekliyor, ${learned} pekiştirildi`;
 }
 
 function buildPracticeScopeBar(refreshFn) {
@@ -507,15 +573,15 @@ function renderVocabulary() {
     head.append(el('strong', '', entry.term));
 
     const controls = el('div', 'vocab-entry-controls');
-    const listenTerm = el('button', '', '▶ Kelime');
+    const listenTerm = el('button', '', 'Kelimeyi dinle');
     listenTerm.type = 'button';
     listenTerm.addEventListener('click', () => speakText(entry.term, listenTerm));
 
-    const listenSentence = el('button', '', '▶ Cümle');
+    const listenSentence = el('button', '', 'Cümleyi dinle');
     listenSentence.type = 'button';
     listenSentence.addEventListener('click', () => speakText(entry.sentence, listenSentence));
 
-    const editBtn = el('button', '', editingVocabEntry === entry ? 'Vazgeç' : '✎ Düzenle');
+    const editBtn = el('button', '', editingVocabEntry === entry ? 'Vazgeç' : 'Düzenle');
     editBtn.type = 'button';
     editBtn.addEventListener('click', () => {
       editingVocabEntry = editingVocabEntry === entry ? null : entry;
@@ -546,7 +612,7 @@ function renderVocabulary() {
 
     const more = document.createElement('details');
     more.className = 'vocab-more';
-    more.append(el('summary', '', '⋯ İşlemler'));
+    more.append(el('summary', '', 'İşlemler'));
     const moreActions = el('div', 'vocab-more-actions');
     moreActions.append(listenSentence, editBtn, removeBtn);
     more.append(moreActions);
@@ -597,10 +663,10 @@ function renderVocabulary() {
     const due = StudyTools.isDue(entry);
     const statusText = due ? 'Tekrar zamanı' : `${entry.interval || 1} gün sonra tekrar`;
     const pill = el('span', `srs-pill${due ? ' is-due' : ''}`, statusText);
-    const source = el('span', 'vocabulary-source', `${entry.fileName} · ${fmt(entry.start)}`);
+    const source = el('span', 'vocabulary-source', `${sceneTitle(entry.fileName)}, ${fmt(entry.start)}`);
     meta.append(source, pill);
     if (state.english && entry.fileName === fileName) {
-      const jumpBtn = el('button', 'text-link', 'Sahneye git ↗');
+      const jumpBtn = el('button', 'text-link', 'Sahneye git');
       jumpBtn.type = 'button';
       jumpBtn.addEventListener('click', () => {
         closeDrawers();
@@ -625,7 +691,7 @@ function renderVocabulary() {
         ? 'Şu an tekrar zamanı gelen kelime yok. Harikasın!'
         : vocabFilter === 'weak'
           ? 'Şu an zorlandığın kelime görünmüyor. Harika gidiyorsun!'
-          : 'Bir kelime veya ifade seçip "+ Kaydet" düğmesine bas. Anlamı ve sahne cümlesi burada saklanır.';
+          : 'Bir kelime veya ifade seçip "Kaydet" düğmesine bas. Anlamı ve sahne cümlesi burada saklanır.';
     children.push(el('p', 'vocabulary-empty', emptyText));
   }
   $('vocabulary-list').replaceChildren(...children);
@@ -679,6 +745,24 @@ function resetKnownWords() {
   if (episodeAnalysis) renderInsightsDrawer();
 }
 
+function buildSceneCard(className, scene, cueCount) {
+  const card = el('button', className);
+  card.type = 'button';
+  const still = el('img', 'scene-still');
+  still.loading = 'lazy';
+  still.alt = '';
+  still.width = 320;
+  still.height = 180;
+  still.src = `./stills/${scene.id}.svg`;
+  card.append(
+    still,
+    el('strong', '', scene.title),
+    el('span', 'sample-scene-meta', `${scene.level}, ${scene.genre}, ${cueCount} cümle`),
+    el('span', 'sample-scene-desc', scene.description)
+  );
+  return card;
+}
+
 function renderSampleScenes() {
   const grid = $('sample-scene-grid');
   const scenes = Array.isArray(globalThis.SAMPLE_SCENES) ? globalThis.SAMPLE_SCENES : [];
@@ -686,14 +770,10 @@ function renderSampleScenes() {
   if (!scenes.some(s => s.id === selectedSampleId)) selectedSampleId = scenes[0].id;
   const cards = scenes.map(scene => {
     const selected = scene.id === selectedSampleId;
-    const card = el('button', `sample-scene-card${selected ? ' is-selected' : ''}`);
-    card.type = 'button';
+    const card = buildSceneCard(`sample-scene-card${selected ? ' is-selected' : ''}`, scene, scene.trCues.length);
     card.setAttribute('role', 'radio');
     card.setAttribute('aria-checked', String(selected));
     card.dataset.sceneId = scene.id;
-    const meta = el('div', 'sample-scene-meta');
-    meta.append(el('span', 'badge', scene.level), el('span', 'sample-scene-genre', `${scene.genre} · ${scene.trCues.length} cümle`));
-    card.append(meta, el('strong', '', scene.title), el('span', 'sample-scene-desc', scene.description));
     card.addEventListener('click', () => {
       selectedSampleId = scene.id;
       renderSampleScenes();
@@ -704,7 +784,9 @@ function renderSampleScenes() {
     });
     return card;
   });
+  const hadFocus = grid.contains?.(document.activeElement);
   grid.replaceChildren(...cards);
+  if (hadFocus) cards.find(card => card.dataset.sceneId === selectedSampleId)?.focus();
 }
 
 let packLevelFilter = 'all';
@@ -722,12 +804,8 @@ function renderScenePacks() {
     return true;
   });
   const cards = filtered.map(pack => {
-    const card = el('button', 'sample-scene-card pack-card');
-    card.type = 'button';
+    const card = buildSceneCard('sample-scene-card pack-card', pack, pack.cueCount);
     card.dataset.packId = pack.id;
-    const meta = el('div', 'sample-scene-meta');
-    meta.append(el('span', 'badge', pack.level), el('span', 'sample-scene-genre', `${pack.genre} · ${pack.cueCount} cümle`));
-    card.append(meta, el('strong', '', pack.title), el('span', 'sample-scene-desc', pack.description));
     card.addEventListener('click', () => {
       if (typeof loadScenePack === 'function') {
         loadScenePack(pack.id, $('sample-with-tr')?.checked !== false);
@@ -738,6 +816,12 @@ function renderScenePacks() {
   grid.replaceChildren(...cards);
 }
 
+function printPair(term, meaning) {
+  const row = el('li', 'print-row');
+  row.append(el('strong', '', term), el('span', '', meaning));
+  return row;
+}
+
 function printEpisodeSummary() {
   if (!episodeAnalysis || !state.english?.length) return;
   const sheet = $('print-sheet');
@@ -745,20 +829,18 @@ function printEpisodeSummary() {
   const nodes = [];
   const head = el('header', 'print-header');
   head.append(
-    el('h1', '', `AltSatır — Bölüm Çalışma Özeti: ${fileName || 'Sahne'}`),
-    el('p', '', `${episodeAnalysis.cueCount} cümle · ${episodeAnalysis.uniqueWords} benzersiz kelime${episodeAnalysis.cefrTotal ? ` · %${episodeAnalysis.basicRatio} A1–B1 / %${100 - episodeAnalysis.basicRatio} B2–C1` : ''}`)
+    el('h1', '', `Bölüm özeti: ${sceneTitle(fileName) || 'Sahne'}`),
+    el('p', '', `${episodeAnalysis.cueCount} cümle, ${episodeAnalysis.uniqueWords} benzersiz kelime${episodeAnalysis.cefrTotal ? `, %${episodeAnalysis.basicRatio} temel ve orta (A1–B1), %${100 - episodeAnalysis.basicRatio} ileri (B2–C1)` : ''}`)
   );
   nodes.push(head);
 
   const visibleAdvanced = (episodeAnalysis.advancedWords || []).filter(item => !knownWords.has(item.word));
   if (visibleAdvanced.length) {
     const sec = el('section', 'print-section');
-    sec.append(el('h2', '', 'Öne Çıkan İleri Seviye Kelimeler (B2–C1)'));
+    sec.append(el('h2', '', 'İleri seviye kelimeler (B2–C1)'));
     const list = el('ul', 'print-list');
     for (const item of visibleAdvanced.slice(0, 30)) {
-      const li = el('li', 'print-row');
-      li.append(el('strong', '', `${item.word} [${item.level}] (${item.count}×)`), makeText(` — ${item.meaning}`));
-      list.append(li);
+      list.append(printPair(`${item.word} (${item.level}, ${item.count}×)`, item.meaning));
     }
     sec.append(list);
     nodes.push(sec);
@@ -766,12 +848,10 @@ function printEpisodeSummary() {
 
   if (episodeAnalysis.expressions.length) {
     const sec = el('section', 'print-section');
-    sec.append(el('h2', '', 'Deyimler, Fiil Kalıpları ve Konuşma Dili'));
+    sec.append(el('h2', '', 'Deyimler, fiil kalıpları ve konuşma dili'));
     const list = el('ul', 'print-list');
     for (const exp of episodeAnalysis.expressions.slice(0, 40)) {
-      const li = el('li', 'print-row');
-      li.append(el('strong', '', `${exp.phrase} (${exp.count}×)`), makeText(` — ${exp.meaning}`));
-      list.append(li);
+      list.append(printPair(`${exp.phrase} (${exp.count}×)`, exp.meaning));
     }
     sec.append(list);
     nodes.push(sec);
@@ -779,12 +859,10 @@ function printEpisodeSummary() {
 
   if (episodeAnalysis.grammarPatterns?.length) {
     const sec = el('section', 'print-section');
-    sec.append(el('h2', '', 'Yakalanan Dilbilgisi Yapıları'));
+    sec.append(el('h2', '', 'Dilbilgisi yapıları'));
     const list = el('ul', 'print-list');
     for (const g of episodeAnalysis.grammarPatterns.slice(0, 30)) {
-      const li = el('li', 'print-row');
-      li.append(el('strong', '', `${g.phrase} [${g.title}] (${g.count}×)`), makeText(` — ${g.meaning}`));
-      list.append(li);
+      list.append(printPair(`${g.phrase} (${g.count}×)`, `${g.title}: ${g.meaning}`));
     }
     sec.append(list);
     nodes.push(sec);
@@ -792,12 +870,10 @@ function printEpisodeSummary() {
 
   if (episodeAnalysis.connectedSpeech?.length) {
     const sec = el('section', 'print-section');
-    sec.append(el('h2', '', 'Hızlı Konuşma ve Ses Birleşmeleri'));
+    sec.append(el('h2', '', 'Hızlı konuşma ve ses birleşmeleri'));
     const list = el('ul', 'print-list');
     for (const cs of episodeAnalysis.connectedSpeech.slice(0, 30)) {
-      const li = el('li', 'print-row');
-      li.append(el('strong', '', `${cs.phrase} [${cs.title}] (${cs.count}×)`), makeText(` — ${cs.meaning}`));
-      list.append(li);
+      list.append(printPair(`${cs.phrase} (${cs.count}×)`, `${cs.title}: ${cs.meaning}`));
     }
     sec.append(list);
     nodes.push(sec);
@@ -815,22 +891,17 @@ function printVocabularySheet() {
   }
   const sheet = $('print-sheet');
   if (!sheet) return;
-  const scopeLabel = vocabSourceFilter === '__current__' && fileName
-    ? `Bölüm: ${fileName}`
-    : (vocabSourceFilter || 'Tüm bölümler');
+  const scopeName = vocabSourceFilter === '__current__' ? fileName : vocabSourceFilter;
+  const scopeLabel = sceneTitle(scopeName) || 'Tüm bölümler';
   const head = el('header', 'print-header');
   head.append(
-    el('h1', '', 'AltSatır — Kişisel Kelime Çalışma Kâğıdı'),
-    el('p', '', `${scopeLabel} · ${scoped.length} kayıt`)
+    el('h1', '', 'Kelime listem'),
+    el('p', '', `${scopeLabel}, ${scoped.length} kayıt`)
   );
-  const list = el('div', 'print-vocab-grid');
+  const list = el('ul', 'print-list');
   for (const entry of scoped) {
-    const card = el('article', 'print-row print-vocab-item');
-    card.append(
-      el('strong', '', entry.term),
-      makeText(` — ${entry.meaning}`),
-      el('p', 'print-sentence', entry.sentence)
-    );
+    const card = printPair(entry.term, entry.meaning);
+    card.append(el('p', 'print-sentence', entry.sentence));
     if (entry.note) card.append(el('p', 'print-note', `Not: ${entry.note}`));
     list.append(card);
   }
@@ -867,7 +938,7 @@ function renderInsightsDrawer() {
       const b2c1 = counts.B2 + counts.C1;
       const basicPct = episodeAnalysis.basicRatio;
       const advPct = Math.max(0, 100 - basicPct);
-      const summary = el('p', 'cefr-summary', `Seviye profili: %${basicPct} Temel–Orta (A1–B1) · %${advPct} İleri (B2–C1)`);
+      const summary = el('p', 'cefr-summary', `Seviye profili: %${basicPct} temel ve orta (A1–B1), %${advPct} ileri (B2–C1)`);
       const bar = el('div', 'cefr-bar');
       bar.setAttribute('aria-hidden', 'true');
       if (a12 > 0) { const s = el('span', 'cefr-seg is-a'); s.style.width = `${(a12 / total) * 100}%`; bar.append(s); }
@@ -908,18 +979,18 @@ function renderInsightsDrawer() {
         main.append(titleRow, el('p', '', adv.meaning));
         const actions = el('div', 'insight-item-actions');
         const jumpLabel = state.syntheticTime ? `#${adv.firstIndex + 1}` : fmt(state.english[adv.firstIndex]?.start || 0);
-        const goBtn = el('button', '', `${jumpLabel} ↗`);
+        const goBtn = el('button', '', jumpLabel);
         goBtn.type = 'button';
         goBtn.addEventListener('click', () => {
           closeDrawers();
           selectLine(adv.firstIndex, true);
         });
-        const saveBtn = el('button', '', '+ Kaydet');
+        const saveBtn = el('button', '', 'Kaydet');
         saveBtn.type = 'button';
         const cue = state.english[adv.firstIndex];
         const termToSave = adv.surface || adv.word;
         const exists = cue && vocabulary.some(v => v.term.toLowerCase() === termToSave.toLowerCase() && v.sentence === cue.text);
-        if (exists) { saveBtn.textContent = '✓ Kayıtlı'; saveBtn.disabled = true; }
+        if (exists) { saveBtn.textContent = 'Kayıtlı'; saveBtn.disabled = true; }
         saveBtn.addEventListener('click', () => {
           if (!cue) return;
           const res = insertVocabularyEntry({
@@ -932,11 +1003,11 @@ function renderInsightsDrawer() {
           });
           if (res.status === 'added' || res.status === 'duplicate') {
             renderVocabulary();
-            saveBtn.textContent = '✓ Kayıtlı';
+            saveBtn.textContent = 'Kayıtlı';
             saveBtn.disabled = true;
           }
         });
-        const knownBtn = el('button', 'known-word-btn', '✓ Biliyorum');
+        const knownBtn = el('button', 'known-word-btn', 'Biliyorum');
         knownBtn.type = 'button';
         knownBtn.setAttribute('aria-label', `${adv.word} kelimesini biliyorum olarak gizle`);
         knownBtn.addEventListener('click', () => markWordKnown(adv.word));
@@ -961,17 +1032,17 @@ function renderInsightsDrawer() {
       );
       const actions = el('div', 'insight-item-actions');
       const jumpLabel = state.syntheticTime ? `#${exp.firstIndex + 1}` : fmt(state.english[exp.firstIndex]?.start || 0);
-      const goBtn = el('button', '', `${jumpLabel} ↗`);
+      const goBtn = el('button', '', jumpLabel);
       goBtn.type = 'button';
       goBtn.addEventListener('click', () => {
         closeDrawers();
         selectLine(exp.firstIndex, true);
       });
-      const saveBtn = el('button', '', '+ Kaydet');
+      const saveBtn = el('button', '', 'Kaydet');
       saveBtn.type = 'button';
       const cue = state.english[exp.firstIndex];
       const exists = cue && vocabulary.some(v => v.term.toLowerCase() === exp.phrase.toLowerCase() && v.sentence === cue.text);
-      if (exists) { saveBtn.textContent = '✓ Kayıtlı'; saveBtn.disabled = true; }
+      if (exists) { saveBtn.textContent = 'Kayıtlı'; saveBtn.disabled = true; }
       saveBtn.addEventListener('click', () => {
         if (!cue) return;
         const res = insertVocabularyEntry({
@@ -984,7 +1055,7 @@ function renderInsightsDrawer() {
         });
         if (res.status === 'added' || res.status === 'duplicate') {
           renderVocabulary();
-          saveBtn.textContent = '✓ Kayıtlı';
+          saveBtn.textContent = 'Kayıtlı';
           saveBtn.disabled = true;
         }
       });
@@ -1009,10 +1080,10 @@ function renderInsightsDrawer() {
         main.append(titleRow, el('p', '', g.meaning));
         const actions = el('div', 'insight-item-actions');
         const jumpLabel = state.syntheticTime ? `#${g.firstIndex + 1}` : fmt(state.english[g.firstIndex]?.start || 0);
-        const goBtn = el('button', '', `${jumpLabel} ↗`);
+        const goBtn = el('button', '', jumpLabel);
         goBtn.type = 'button';
         goBtn.addEventListener('click', () => { closeDrawers(); selectLine(g.firstIndex, true); });
-        const dizBtn = el('button', '', '🧩 Diz');
+        const dizBtn = el('button', '', 'Cümleyi diz');
         dizBtn.type = 'button';
         dizBtn.title = 'Bu dilbilgisi cümlesiyle cümle dizme pratiği yap';
         dizBtn.addEventListener('click', () => {
@@ -1039,11 +1110,11 @@ function renderInsightsDrawer() {
         const item = el('div', 'insight-item');
         const main = el('div', 'insight-item-main');
         const titleRow = el('div', 'insight-title-row');
-        titleRow.append(el('strong', '', `🎧 ${cs.phrase} (${cs.count}×)`), el('span', 'badge is-connected', cs.title));
+        titleRow.append(el('strong', '', `${cs.phrase} (${cs.count}×)`), el('span', 'badge is-connected', cs.title));
         main.append(titleRow, el('p', '', cs.meaning));
         const actions = el('div', 'insight-item-actions');
         const jumpLabel = state.syntheticTime ? `#${cs.firstIndex + 1}` : fmt(state.english[cs.firstIndex]?.start || 0);
-        const goBtn = el('button', '', `${jumpLabel} ↗`);
+        const goBtn = el('button', '', jumpLabel);
         goBtn.type = 'button';
         goBtn.addEventListener('click', () => { closeDrawers(); selectLine(cs.firstIndex, true); });
         actions.append(goBtn);
@@ -1086,7 +1157,7 @@ function renderInsightsDrawer() {
           if (visible.length) selectLine(visible[0], true);
           updateProgress();
         });
-        const dismissBtn = el('button', 'word-known-mini', '✓');
+        const dismissBtn = el('button', 'word-known-mini');
         dismissBtn.type = 'button';
         dismissBtn.title = 'Biliyorum (özetten gizle)';
         dismissBtn.setAttribute('aria-label', `${item.word} kelimesini biliyorum olarak gizle`);
@@ -1119,6 +1190,14 @@ function renderInsightsDrawer() {
   }
 }
 
+/** "Araçlar" menüsünü kapatır; odak gizlenen bir öğede kalmasın diye menü düğmesine geçer. */
+function closeStudyMenu() {
+  const menu = $('study-menu');
+  const hadFocus = menu.contains?.(document.activeElement);
+  menu.open = false;
+  if (hadFocus) menu.querySelector('summary')?.focus({ preventScroll: true });
+}
+
 function closeDrawers(restoreFocus = true) {
   activeOverlay = null;
   document.body?.classList?.remove?.('has-overlay');
@@ -1134,7 +1213,7 @@ function closeDrawers(restoreFocus = true) {
 
 function openVocabularyDrawer(tab = vocabTab) {
   closeDrawers(false);
-  $('study-menu').open = false;
+  closeStudyMenu();
   drawerOpener = document.activeElement;
   activeOverlay = 'vocabulary-panel';
   document.body?.classList?.add?.('has-overlay');
@@ -1148,7 +1227,7 @@ function openVocabularyDrawer(tab = vocabTab) {
 function openInsightsDrawer() {
   if (!state.english) return;
   closeDrawers(false);
-  $('study-menu').open = false;
+  closeStudyMenu();
   drawerOpener = document.activeElement;
   activeOverlay = 'insights-drawer';
   renderInsightsDrawer();
@@ -1160,7 +1239,7 @@ function openInsightsDrawer() {
 
 function openShortcutsModal() {
   closeDrawers(false);
-  $('study-menu').open = false;
+  closeStudyMenu();
   drawerOpener = document.activeElement;
   activeOverlay = 'shortcuts-modal';
   document.body?.classList?.add?.('has-overlay');
@@ -1243,8 +1322,8 @@ function syncOnboardingUi() {
     coach.classList.toggle('hidden', ob.dismissedCoach || Boolean(atEnd));
     const stepMap = {
       tap: [tapDone, '1. Kelimeye dokun'],
-      save: [saveDone, '2. + Kaydet'],
-      next: [nextDone, '3. İlerle / Tekrar']
+      save: [saveDone, '2. Kaydet'],
+      next: [nextDone, '3. Sonraki cümleye geç']
     };
     const stepsEl = $('coach-steps');
     if (stepsEl && typeof stepsEl.querySelectorAll === 'function') {
@@ -1253,14 +1332,14 @@ function syncOnboardingUi() {
         if (!key || !stepMap[key]) return;
         const [done, label] = stepMap[key];
         node.classList.toggle('is-done', done);
-        node.textContent = done ? `✓ ${label}` : label;
+        node.textContent = done ? `${label} (tamam)` : label;
       });
     }
     const hintSpan = $('study-hint')?.querySelector?.('span');
     if (hintSpan) {
       hintSpan.textContent = allDone
-        ? 'Harika! Temel akışı tamamladın; istediğin zaman × ile gizleyebilirsin.'
-        : 'Bir kelimeye dokun, kaydet ve tekrar et.';
+        ? 'Üç adımı da tamamladın. Bu ipucunu × ile gizleyebilirsin.'
+        : 'Bir kelimeye dokun, kaydet, sonraki cümleye geç.';
     }
   }
 }
@@ -1297,7 +1376,7 @@ function reopenOnboarding() {
   ob.dismissedCoach = false;
   writeOnboardingState(ob);
   syncOnboardingUi();
-  if ($('study-menu')) $('study-menu').open = false;
+  closeStudyMenu();
 }
 
 function recordDailyReviewProgress(count = 1) {
@@ -1314,12 +1393,12 @@ function updateDailyReviewUi() {
   const total = vocabulary.length;
   const dueCount = vocabulary.filter(e => StudyTools.isDue(e)).length;
   const pct = Math.min(100, Math.round((stats.reviewedToday / Math.max(1, stats.goal)) * 100));
-  const streakLabel = stats.streak > 0 ? ` · 🔥 ${stats.streak} gün seri` : '';
+  const streakLabel = stats.streak > 0 ? `, ${stats.streak} günlük seri` : '';
   const metaText = `Bugün ${stats.reviewedToday} / ${stats.goal} tekrar${streakLabel}`;
   const titleText = dueCount > 0
     ? `Bugün ${dueCount} kelime tekrar bekliyor`
     : (stats.reviewedToday >= stats.goal
-      ? 'Bugünkü tekrar hedefin tamam! 🎉'
+      ? 'Bugünkü tekrar hedefin tamam!'
       : `${total} kayıtlı kelimen pekiştirmeye hazır`);
 
   document.body?.classList?.toggle?.('has-daily', total > 0);
@@ -1338,7 +1417,7 @@ function updateDailyReviewUi() {
   const banner = $('drawer-daily-banner');
   if (banner) {
     banner.classList.toggle('hidden', total === 0);
-    if ($('drawer-daily-title')) $('drawer-daily-title').textContent = dueCount > 0 ? `⚡ Günlük Karma Tekrar (${dueCount} bekliyor)` : '⚡ Günlük Karma Tekrar';
+    if ($('drawer-daily-title')) $('drawer-daily-title').textContent = dueCount > 0 ? `Günlük karma tekrar (${dueCount} bekliyor)` : 'Günlük karma tekrar';
     if ($('drawer-daily-meta')) $('drawer-daily-meta').textContent = metaText;
   }
 
@@ -1361,21 +1440,21 @@ function renderLearningSummary(stats) {
   const dots = el('div', 'week-dots');
   for (const day of sum.last7Days) {
     const dot = el('span', `day-dot${day.active ? ' is-active' : ''}${day.isToday ? ' is-today' : ''}`, day.label);
-    dot.title = `${day.date}${day.active ? ' · Çalışıldı' : ''}`;
+    dot.title = `${day.date}${day.active ? ', çalışıldı' : ''}`;
     dots.append(dot);
   }
   weekRow.append(dots);
 
   const masteryRow = el('div', 'mastery-pills');
   masteryRow.append(
-    el('span', 'mastery-pill', `🌱 Yeni: ${sum.newCount}`),
-    el('span', 'mastery-pill is-learning', `📖 Öğreniliyor: ${sum.learning}`),
-    el('span', 'mastery-pill is-learned', `🏆 Kalıcı: ${sum.learned}`)
+    el('span', 'mastery-pill', `Yeni: ${sum.newCount}`),
+    el('span', 'mastery-pill is-learning', `Öğreniliyor: ${sum.learning}`),
+    el('span', 'mastery-pill is-learned', `Kalıcı: ${sum.learned}`)
   );
 
   const nodes = [weekRow, masteryRow];
   if (sum.weakCount > 0) {
-    const weakBtn = el('button', 'tool-chip weak-drill-btn', `🎯 Zorlandıklarımı Çalış (${sum.weakCount})`);
+    const weakBtn = el('button', 'tool-chip weak-drill-btn', `Zorlandıklarımı çalış (${sum.weakCount})`);
     weakBtn.id = 'start-weak-workout';
     weakBtn.type = 'button';
     weakBtn.addEventListener('click', () => startDailyWorkout('weak'));
@@ -1391,16 +1470,15 @@ function applyReadingSettings() {
   document.documentElement.style.setProperty('--reading-size', `${readingSettings.fontSize}px`);
   document.documentElement.style.setProperty('--reading-leading', String(readingSettings.lineHeight));
 
-  const themeColors = { light: '#f7f3e9', sepia: '#eee5d2', dark: '#142329' };
-  const themeLabels = { light: '☀ Açık', sepia: '📜 Sepya', dark: '☾ Koyu' };
+  const themeColors = { light: '#f2f6f1', sepia: '#efe5d0', dark: '#0b1a14' };
   const themeNames = { light: 'Açık', sepia: 'Sepya', dark: 'Koyu' };
   const metaTheme = document.querySelector?.('meta[name="theme-color"]');
-  if (metaTheme) metaTheme.setAttribute('content', themeColors[resolvedTheme] || '#f7f3e9');
+  if (metaTheme) metaTheme.setAttribute('content', themeColors[resolvedTheme]);
   for (const btnId of ['quick-theme-toggle', 'study-theme-toggle']) {
     const btn = $(btnId);
     if (btn) {
-      btn.textContent = themeLabels[resolvedTheme] || '☀ Açık';
-      btn.setAttribute('aria-label', `Temayı değiştir (şu an: ${themeNames[resolvedTheme] || 'Açık'})`);
+      btn.textContent = themeNames[resolvedTheme];
+      btn.setAttribute('aria-label', `Temayı değiştir (şu an: ${themeNames[resolvedTheme]})`);
     }
   }
 

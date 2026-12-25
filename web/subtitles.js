@@ -80,6 +80,7 @@ function findIdiomMatches(text) {
   return matches;
 }
 
+const fmtOffset = seconds => `${seconds > 0 ? '+' : ''}${seconds.toFixed(1).replace('.', ',')} sn`;
 const fmt = seconds => {
   const n = Math.max(0, Math.floor(seconds));
   const h = Math.floor(n / 3600);
@@ -264,22 +265,22 @@ function updateTrSyncBar() {
   const active = Boolean(state.turkishRaw?.length);
   $('tr-sync-bar').classList.toggle('hidden', !active);
   if (active) {
-    $('tr-sync-filename').textContent = state.turkishFileName || 'Türkçe altyazı';
-    const sign = state.turkishOffset > 0 ? '+' : '';
-    $('tr-offset-value').textContent = `${sign}${state.turkishOffset.toFixed(1)} sn`;
+    $('tr-sync-filename').textContent = sceneTitle(state.turkishFileName) || 'Türkçe altyazı';
+    $('tr-offset-value').textContent = fmtOffset(state.turkishOffset);
   }
 }
 
 function updateInsightsBadge() {
   const count = episodeAnalysis?.expressions?.length || 0;
   $('insights-count').textContent = count;
+  $('insights-count').classList.toggle('hidden', !count);
   const wordCount = episodeAnalysis?.wordCount || 0;
   const minCount = episodeAnalysis?.durationSeconds ? Math.max(1, Math.round(episodeAnalysis.durationSeconds / 60)) : 0;
   const parts = [`${state.english?.length || 0} cümle`];
   if (wordCount) parts.push(`${wordCount} kelime`);
   if (minCount && !state.syntheticTime) parts.push(`${minCount} dk`);
-  if (state.turkishRaw?.length) parts.push('TR ✓');
-  $('study-meta').textContent = parts.join(' · ');
+  if (state.turkishRaw?.length) parts.push('Türkçe altyazılı');
+  $('study-meta').textContent = parts.join(', ');
 }
 
 function findMatchingSavedScene(name, enCues) {
@@ -362,7 +363,7 @@ function finishStudyDataset({ name, enCues, trCues, trName, syntheticTime, expli
   state.inFlight.clear();
   fileName = name;
   document.body.classList.remove('studying');
-  $('study-filename').textContent = name;
+  showStudyScene();
   state.current = 0;
   state.visited.clear();
   state.expandedIndex = null;
@@ -386,7 +387,7 @@ function finishStudyDataset({ name, enCues, trCues, trName, syntheticTime, expli
   syncLandingUploadCards();
   $('upload-message').textContent = 'Hazır! İlk cümlene geçebilirsin.';
   $('start-button').disabled = false;
-  $('start-button').textContent = 'Çalışmaya dön →';
+  $('start-button').textContent = 'Çalışmaya dön';
   updateResumeCard();
   scheduleSave();
   hideLoading();
@@ -395,20 +396,20 @@ function finishStudyDataset({ name, enCues, trCues, trName, syntheticTime, expli
 
 function syncLandingUploadCards() {
   if (state.english?.length) {
-    $('english-name').textContent = `✓ ${fileName} · ${state.english.length} satır (değiştirmek için tıkla)`;
+    $('english-name').textContent = `${sceneTitle(fileName)}, ${state.english.length} satır. Değiştirmek için tıkla.`;
     $('english-drop').classList.add('ready');
   } else {
-    $('english-name').textContent = 'Tıkla veya sürükle · EN + TR altyazıyı ve videoyu tek seferde buraya birlikte de bırakabilirsin';
+    $('english-name').textContent = 'Türkçe altyazıyı ve videoyu da aynı anda bırakabilirsin.';
     $('english-drop').classList.remove('ready');
   }
 
   if (pendingTurkishRaw?.length) {
-    $('turkish-name').textContent = `✓ Hazır: ${pendingTurkishName} · ${pendingTurkishRaw.length} satır`;
+    $('turkish-name').textContent = `Hazır: ${pendingTurkishName}, ${pendingTurkishRaw.length} satır`;
     $('turkish-drop').classList.add('ready');
     $('clear-turkish').classList.remove('hidden');
     if ($('landing-tr-details')) $('landing-tr-details').open = true;
   } else if (state.turkishRaw?.length) {
-    $('turkish-name').textContent = `✓ Eşleşti: ${state.turkishFileName || 'Türkçe altyazı'} · ${state.turkishRaw.length} satır`;
+    $('turkish-name').textContent = `Eşleşti: ${sceneTitle(state.turkishFileName) || 'Türkçe altyazı'}, ${state.turkishRaw.length} satır`;
     $('turkish-drop').classList.add('ready');
     $('clear-turkish').classList.remove('hidden');
     if ($('landing-tr-details')) $('landing-tr-details').open = true;
@@ -419,12 +420,12 @@ function syncLandingUploadCards() {
   }
 
   if (state.mediaUrl) {
-    $('landing-media-name').textContent = `✓ Bağlı: ${state.mediaName}`;
+    $('landing-media-name').textContent = `Bağlı: ${state.mediaName}`;
     $('media-drop').classList.add('ready');
     $('clear-landing-media').classList.remove('hidden');
     if ($('landing-media-details')) $('landing-media-details').open = true;
   } else if (state.youtubeVideoId) {
-    $('landing-media-name').textContent = `✓ YouTube bağlı (${state.youtubeVideoId})`;
+    $('landing-media-name').textContent = `YouTube bağlı (${state.youtubeVideoId})`;
     $('media-drop').classList.add('ready');
     $('clear-landing-media').classList.remove('hidden');
     if ($('landing-media-details')) $('landing-media-details').open = true;
@@ -475,8 +476,7 @@ function autoAlignTurkishIfNeeded() {
         syncTurkishMatches();
         renderInlineTranslation(state.current);
         scheduleSave();
-        const sign = est.offset > 0 ? '+' : '';
-        $('tr-sync-status').textContent = `Zaman kayması otomatik hizalandı: ${sign}${est.offset.toFixed(1)} sn (${est.matchedCount}/${est.totalCount} eşleşme)`;
+        $('tr-sync-status').textContent = `Zaman kayması otomatik hizalandı: ${fmtOffset(est.offset)} (${est.matchedCount}/${est.totalCount} eşleşme)`;
       }
     }
   }
@@ -657,7 +657,7 @@ function detachMediaFile(options = {}) {
 function applyAudioCodecWarning(codec) {
   state.mediaAudioWarning = codec || '';
   if (!codec) return;
-  const msg = `Not: Bu videonun ses biçimi (${codec}) tarayıcıda desteklenmiyor olabilir. Ses çıkmıyorsa MP4/AAC sürümünü kullanabilir veya "▶ Dinle" ile çalışabilirsin.`;
+  const msg = `Not: Bu videonun ses biçimi (${codec}) tarayıcıda desteklenmiyor olabilir. Ses çıkmıyorsa MP4/AAC sürümünü kullanabilir veya "Dinle" ile çalışabilirsin.`;
   $('media-status').textContent = msg;
   $('media-status').classList.remove('hidden');
 }
@@ -989,7 +989,7 @@ async function handleFile(file) {
     showUploadCharacter('thinking');
     const cues = parseSubtitles(await SubtitleCodec.read(file));
     if (loading !== loadVersion) return;
-    if (!cues.length) throw new Error('Dosyada okunabilir altyazı satırı bulunamadı.');
+    if (!cues.length) throw new Error('Dosyada okunabilir altyazı satırı bulunamadı. Başka bir .srt, .vtt, .ass ya da .zip dosyası seç.');
     if (StudyTools.detectSubtitleLanguage(cues, file.name) === 'tr') {
       stagePendingTurkish(cues, file.name, true);
       hideLoading();
@@ -1012,20 +1012,14 @@ async function handleFile(file) {
     }
   } catch (error) {
     if (loading !== loadVersion) return;
-    invalidateSession();
-    clearTimeout(prefetchTimer);
-    state.inFlight.clear();
-    state.english = null;
-    state.studying = false;
-    document.body.classList.remove('studying');
-    $('study').classList.add('hidden');
-    $('english-drop').classList.remove('ready');
-    $('english-name').textContent = 'Dosya seç ya da buraya sürükle';
-    $('upload-message').textContent = error.message || 'Dosya okunamadı.';
+    // Yeni dosya okunamadıysa önceki çalışma olduğu gibi kalır.
+    const message = error.message || 'Dosya okunamadı.';
+    $('upload-message').textContent = message;
+    if (state.studying) showNotice(message);
     hideLoading();
     showUploadCharacter('error');
-    $('start-button').disabled = true;
-    updateResumeCard();
+    syncLandingUploadCards();
+    $('start-button').disabled = !state.english?.length;
   } finally {
     $('english-file').value = '';
   }
@@ -1295,7 +1289,7 @@ async function translateOnline(text) {
     if (data?.quotaFinished || /^MYMEMORY WARNING:/i.test(data.responseData.translatedText.trim())) {
       throw new Error(quotaEmail
         ? 'Çeviri servisi şu anda yanıt veremiyor (günlük kota doldu).'
-        : 'Çeviri servisi şu anda yanıt veremiyor (günlük kota doldu — Ayarlar’dan e-posta ekleyerek kotayı 10× artırabilirsin).');
+        : 'Çeviri servisi şu anda yanıt veremiyor (günlük kota doldu). Ayarlar’dan e-posta ekleyerek kotayı 10 katına çıkarabilirsin.');
     }
     results.push(StudyTools.decodeEntities(data.responseData.translatedText).trim());
   }

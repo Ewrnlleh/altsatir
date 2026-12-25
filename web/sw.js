@@ -1,4 +1,4 @@
-const CACHE_NAME = 'altsatir-shell-v21';
+const CACHE_NAME = 'altsatir-shell-v22';
 const PENDING_SHARE_KEY = 'altsatir-pending-share-v1';
 const MAX_SHARE_FILES = 20;
 const MAX_SHARE_FILE_BYTES = 12 * 1024 * 1024;
@@ -34,8 +34,24 @@ const ASSETS = [
   './packs/startup-sprint.json',
   './packs/sitcom-party.json',
   './packs/scifi-signal.json',
-  './fonts/balsamiq-sans-bold-latin.woff2',
-  './fonts/balsamiq-sans-bold-latin-ext.woff2'
+  './stills/airport.svg',
+  './stills/bogaz.svg',
+  './stills/classic-noir.svg',
+  './stills/coffee.svg',
+  './stills/courtroom-cross.svg',
+  './stills/detective.svg',
+  './stills/er-shift.svg',
+  './stills/flatmate-morning.svg',
+  './stills/job-interview.svg',
+  './stills/restaurant-crisis.svg',
+  './stills/scifi-signal.svg',
+  './stills/scifi.svg',
+  './stills/sitcom-party.svg',
+  './stills/startup-sprint.svg',
+  './stills/travel-hotel.svg',
+  './fonts/atkinson-next-400.woff2',
+  './fonts/atkinson-next-600.woff2',
+  './fonts/atkinson-next-700.woff2'
 ];
 
 function storePendingShareInIdb(payload) {
@@ -105,12 +121,9 @@ async function handleShareTargetPost(request) {
   return Response.redirect(new URL('/index.html', self.location.origin).href, 303);
 }
 
+// Yeni sürüm bilerek beklemede kalır: sayfadaki "Yenile" düğmesi SKIP_WAITING gönderince devreye girer.
 self.addEventListener('install', event => {
-  event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then(cache => cache.addAll(ASSETS))
-      .then(() => self.skipWaiting())
-  );
+  event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(ASSETS)));
 });
 
 self.addEventListener('activate', event => {

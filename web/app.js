@@ -158,8 +158,7 @@ $('tr-auto-sync').addEventListener('click', () => {
   syncTurkishMatches();
   renderInlineTranslation(state.current);
   scheduleSave();
-  const sign = result.offset > 0 ? '+' : '';
-  $('tr-sync-status').textContent = `Otomatik hizalandı: ${sign}${result.offset.toFixed(1)} sn (${result.matchedCount}/${result.totalCount} eşleşme)`;
+  $('tr-sync-status').textContent = `Otomatik hizalandı: ${fmtOffset(result.offset)} (${result.matchedCount}/${result.totalCount} eşleşme)`;
 });
 $('tr-remove-button').addEventListener('click', () => {
   state.turkishRaw = null;
@@ -173,14 +172,24 @@ $('tr-remove-button').addEventListener('click', () => {
   scheduleSave();
 });
 
+const showJumpError = message => {
+  $('jump-error').textContent = message;
+  $('jump-error').classList.toggle('hidden', !message);
+  $('jump-time').setAttribute('aria-invalid', String(Boolean(message)));
+};
+$('jump-time').addEventListener('input', () => showJumpError(''));
 $('jump-form').addEventListener('submit', event => {
   event.preventDefault();
   if (!state.english?.length) return;
   const raw = $('jump-time').value;
   const lineNumber = parseJumpLine(raw);
-  if (lineNumber !== null) { jumpToLineNumber(lineNumber); return; }
   const seconds = parseJumpTime(raw);
-  if (seconds === null) { $('browse-status').textContent = 'Dakikayı 12:30, 01:12:30 veya satırı #15 biçiminde yaz.'; return; }
+  if (lineNumber === null && seconds === null) {
+    showJumpError('Dakikayı 12:30, 01:12:30 veya satırı #15 biçiminde yaz.');
+    return;
+  }
+  showJumpError('');
+  if (lineNumber !== null) { jumpToLineNumber(lineNumber); return; }
   jumpToTime(seconds);
 });
 
@@ -195,7 +204,7 @@ $('new-files').addEventListener('click', () => {
   $('study').classList.add('hidden');
   document.querySelector?.('.workspace')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
   $('english-file').focus?.({ preventScroll: true });
-  $('start-button').textContent = 'Çalışmaya dön →';
+  $('start-button').textContent = 'Çalışmaya dön';
 });
 
 $('dock-prev').addEventListener('click', () => moveLine(-1));
@@ -216,14 +225,17 @@ window.addEventListener('resize', positionWordMeaning);
 
 $('toggle-settings').addEventListener('click', () => {
   const panel = $('settings-panel');
-  const open = panel.classList.toggle('hidden');
-  $('toggle-settings').setAttribute('aria-expanded', String(!open));
-  $('study-menu').open = false;
+  const closed = panel.classList.toggle('hidden');
+  $('toggle-settings').setAttribute('aria-expanded', String(!closed));
+  closeStudyMenu();
+  if (!closed) $('close-settings').focus?.();
 });
-$('close-settings')?.addEventListener('click', () => {
+function closeSettingsPanel() {
   $('settings-panel').classList.add('hidden');
   $('toggle-settings').setAttribute('aria-expanded', 'false');
-});
+  $('study-menu').querySelector('summary')?.focus();
+}
+$('close-settings')?.addEventListener('click', closeSettingsPanel);
 
 function setLineListVisible(visible) {
   $('study').classList.toggle('show-lines', visible);
@@ -235,22 +247,27 @@ $('quick-line-list').addEventListener('click', () => {
   setLineListVisible(!$('study').classList.contains('show-lines'));
 });
 $('open-media-picker').addEventListener('click', () => {
-  $('study-menu').open = false;
+  closeStudyMenu();
   $('study-media-file').click?.();
 });
 $('open-tr-picker')?.addEventListener('click', () => {
-  $('study-menu').open = false;
+  closeStudyMenu();
   $('study-tr-file').click?.();
 });
 $('open-shadow-recorder')?.addEventListener('click', () => {
-  $('study-menu').open = false;
+  closeStudyMenu();
   toggleShadowBar(true);
+  $('shadow-record-btn').focus?.({ preventScroll: true });
+  $('shadow-bar').scrollIntoView?.({ block: 'nearest' });
 });
 $('shadow-record-btn')?.addEventListener('click', toggleShadowRecording);
 $('shadow-play-btn')?.addEventListener('click', playShadowRecording);
 $('shadow-compare-btn')?.addEventListener('click', compareShadowRecording);
 $('shadow-recognize-btn')?.addEventListener('click', toggleShadowSpeechCheck);
-$('shadow-close-btn')?.addEventListener('click', () => toggleShadowBar(false));
+$('shadow-close-btn')?.addEventListener('click', () => {
+  toggleShadowBar(false);
+  $('study-menu').querySelector('summary')?.focus();
+});
 $('quick-media').addEventListener('click', () => {
   if (hasActiveMedia()) {
     state.mediaCollapsed = !state.mediaCollapsed;
@@ -319,7 +336,7 @@ $('toggle-study-tools').addEventListener('click', () => {
   controls.open = !open;
   $('toggle-study-tools').setAttribute('aria-expanded', String(!open));
   if (!open) setLineListVisible(true);
-  $('study-menu').open = false;
+  closeStudyMenu();
 });
 
 const cycleTheme = () => {
@@ -375,12 +392,17 @@ const exportActiveSubtitle = format => {
   const ext = format === 'vtt' ? 'vtt' : 'srt';
   const mime = format === 'vtt' ? 'text/vtt;charset=utf-8' : 'application/x-subrip;charset=utf-8';
   downloadTextFile(`${baseName}.${ext}`, content, mime);
-  $('study-menu').open = false;
+  closeStudyMenu();
 };
 $('export-srt-btn')?.addEventListener('click', () => exportActiveSubtitle('srt'));
 $('export-vtt-btn')?.addEventListener('click', () => exportActiveSubtitle('vtt'));
 $('undo-action')?.addEventListener('click', runUndoToast);
 $('undo-close')?.addEventListener('click', hideUndoToast);
+$('undo-banner')?.addEventListener('keydown', event => {
+  if (event.key !== 'Escape') return;
+  event.stopPropagation();
+  hideUndoToast();
+});
 $('clear-all-data')?.addEventListener('click', () => { clearAllLocalData().catch(() => {}); });
 $('vocab-add-form')?.addEventListener('submit', event => {
   event.preventDefault();
@@ -569,9 +591,10 @@ $('import-json-input').addEventListener('change', async event => {
       persistKnownWords();
     }
 
-    if (backup.dailyStats && StudyTools.dailyStatsKey) {
+    if (backup.dailyStats) {
+      const merged = StudyTools.mergeDailyStats(StudyTools.readDailyStats(localStorage), backup.dailyStats);
       try {
-        localStorage.setItem(StudyTools.dailyStatsKey, JSON.stringify(backup.dailyStats));
+        localStorage.setItem(StudyTools.dailyStatsKey, JSON.stringify(merged));
       } catch { /* Ignore quota errors */ }
       updateDailyReviewUi();
     }
@@ -618,52 +641,18 @@ $('import-json-input').addEventListener('change', async event => {
 });
 
 $('forget-session').addEventListener('click', () => {
-  loadVersion++;
-  storageClearVersion++;
-  clearTimeout(saveTimer);
-  clearTimeout(prefetchTimer);
-  clearTimeout(wordTranslationTimer);
-  invalidateSession();
   const activeId = state.english?.length ? StudyTools.sceneId(fileName, state.rawCues || state.english) : '';
   if (activeId) {
     sceneShelf = sceneShelf.filter(item => item.id !== activeId);
     persistShelf();
   }
-  state.english = null;
-  state.rawCues = null;
-  state.turkishRaw = null;
-  state.turkishMatches = null;
-  state.turkishFileName = '';
-  state.turkishOffset = 0;
-  state.selectedWord = null;
-  state.expandedIndex = null;
-  state.bookmarks.clear();
-  state.visited.clear();
-  state.revealedIndices.clear();
-  episodeAnalysis = null;
-  $('transcript').replaceChildren();
-  stopSpeech();
-  if (typeof clearShadowRecording === 'function') clearShadowRecording(false);
-  state.studying = false;
-  if (state.mediaUrl || state.youtubeVideoId) detachMediaFile({ silent: true, skipSave: true });
-  clearPendingTurkish();
-  state.translations.clear();
-  state.inFlight.clear();
-  translationCache.clear();
+  resetActiveStudy();
   try { localStorage.removeItem(StudyTools.sessionKey); localStorage.removeItem(translationCacheKey); } catch { /* Storage may be disabled. */ }
   if (AltSatirDB.isAvailable()) {
     AltSatirDB.del(StudyTools.sessionKey).catch(() => {});
     AltSatirDB.del(translationCacheKey).catch(() => {});
   }
-  document.body.classList.remove('studying');
-  $('study').classList.add('hidden');
-  $('forget-session').classList.add('hidden');
-  $('english-file').value = '';
-  syncLandingUploadCards();
-  $('start-button').disabled = true;
   $('upload-message').textContent = 'Kayıt silindi. Yeni bir altyazı yükleyebilirsin.';
-  $('word-popover').classList.add('hidden');
-  updateResumeCard();
 });
 
 document.addEventListener('click', event => {
@@ -687,7 +676,8 @@ document.addEventListener('keydown', event => {
   if (dialog) {
     if (event.key === 'Tab') {
       const focusable = [...(dialog.querySelectorAll?.('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])') || [])]
-        .filter(node => node.getClientRects?.().length);
+        // Sekme sırası dışındaki ve kapalı <details> içindeki öğeler sayılırsa son durak yanlış bulunur, odak panelden çıkar.
+        .filter(node => node.tabIndex >= 0 && (node.checkVisibility?.() ?? node.getClientRects().length > 0));
       if (focusable.length) {
         const first = focusable[0];
         const last = focusable[focusable.length - 1];
@@ -837,8 +827,7 @@ document.addEventListener('keydown', event => {
     }
     const settingsPanel = $('settings-panel');
     if (settingsPanel && !settingsPanel.classList.contains('hidden')) {
-      settingsPanel.classList.add('hidden');
-      $('toggle-settings')?.setAttribute('aria-expanded', 'false');
+      closeSettingsPanel();
       return;
     }
     closeDrawers();
@@ -919,7 +908,7 @@ document.addEventListener('keydown', event => {
     if (!btn.disabled && btn.dataset.meaning) addVocabulary(state.selectedWord, btn.dataset.meaning, btn.dataset.category || '');
     return;
   }
-  if (event.code === 'Space' && activeTag !== 'BUTTON' && activeTag !== 'VIDEO') {
+  if (event.code === 'Space' && !['BUTTON', 'SUMMARY', 'VIDEO'].includes(activeTag)) {
     event.preventDefault();
     if (isMediaEnlarged()) {
       if (isYouTubeMediaActive()) {
@@ -1045,7 +1034,7 @@ async function consumePendingPwaShare() {
   const textIsOnlyUrl = Boolean(sharedText && ytFromText && !sharedText.includes('\n') && sharedText.trim().split(/\s+/).length === 1);
 
   if (sharedText && !textIsOnlyUrl) {
-    await handlePastedText(sharedText, sharedTitle || 'Paylaşılan Sahne', '', sharedUrl);
+    await handlePastedText(sharedText, sharedTitle || 'Paylaşılan sahne', '', sharedUrl);
     return;
   }
   if (ytFromUrl || ytFromText) {
@@ -1081,11 +1070,11 @@ function initPwaLaunchAndShareHandlers() {
 
 async function shareActiveSceneLink() {
   if (!state.english?.length || typeof StudyTools.encodeSharedScene !== 'function') return;
-  const btn = $('share-scene-btn');
+  closeStudyMenu();
   try {
     const trList = state.english.map((cue, idx) => state.turkishMatches?.[idx] || state.translations.get(cue.text)?.text || '');
     const encoded = await StudyTools.encodeSharedScene({
-      title: fileName || 'Paylaşılan Sahne',
+      title: fileName || 'Paylaşılan sahne',
       enCues: state.english,
       trMatches: trList,
       currentIndex: state.current,
@@ -1104,19 +1093,14 @@ async function shareActiveSceneLink() {
         copied = true;
       } catch { copied = false; }
     }
-    const label = encoded.clipped
-      ? `✓ Kesit linki kopyalandı (${encoded.cueCount} cümle)`
-      : `✓ Sahne linki kopyalandı (${encoded.cueCount} cümle)`;
-    $('browse-status').textContent = copied ? `${label} — sunucusuz link panonda.` : shareUrl;
-    if (btn) {
-      const prev = btn.textContent;
-      btn.textContent = copied ? '✓ Link kopyalandı!' : '🔗 Link hazır';
-      setTimeout(() => { btn.textContent = prev; }, 2400);
-    }
-    $('study-menu').open = false;
+    const scope = encoded.clipped
+      ? `Bulunduğun yerin çevresindeki ${encoded.cueCount} cümlenin bağlantısı`
+      : `${encoded.cueCount} cümlelik sahnenin bağlantısı`;
+    if (copied) showNotice(`${scope} kopyalandı.`);
+    else showNotice(`${scope} hazır. Buradan kopyalayabilirsin:`, { link: shareUrl });
     return shareUrl;
   } catch {
-    $('browse-status').textContent = 'Paylaşım bağlantısı oluşturulamadı.';
+    showNotice('Paylaşım bağlantısı oluşturulamadı.');
     return '';
   }
 }
@@ -1249,11 +1233,9 @@ if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && typeof l
   });
   $('sw-reload-button')?.addEventListener('click', () => {
     userRequestedSwReload = true;
-    if (waitingWorker && typeof waitingWorker.postMessage === 'function') {
-      waitingWorker.postMessage({ type: 'SKIP_WAITING' });
-    } else if (typeof location.reload === 'function') {
-      location.reload();
-    }
+    // Sürüm başka bir sekmede devreye girdiyse beklenecek worker kalmaz; sayfayı yenilemek yeterlidir.
+    if (waitingWorker?.state === 'installed') waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+    else location.reload();
   });
   navigator.serviceWorker.addEventListener?.('controllerchange', () => {
     if (userRequestedSwReload && typeof location.reload === 'function') {
