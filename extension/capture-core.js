@@ -136,9 +136,10 @@
     parsed.sort((a, b) => a.start - b.start);
     const cues = parsed.map((entry, idx) => {
       const next = parsed[idx + 1];
+      // YouTube satırları 15 saniyeyi bulabiliyor. Kısa bir satırdan sonra gelen uzun sessizlik ise satıra katılmaz.
       const end = next && next.start > entry.start
-        ? Math.min(next.start, entry.start + 6)
-        : entry.start + 3;
+        ? Math.min(next.start, entry.start + Math.max(6, entry.text.length * 0.12))
+        : entry.start + Math.max(3, entry.text.length * 0.08);
       return {
         start: Number(entry.start.toFixed(3)),
         end: Number(Math.max(entry.start + 0.5, end).toFixed(3)),
@@ -146,6 +147,85 @@
       };
     });
     return finalizeCues(cues);
+  }
+
+  /** Türkçe harflerden Türkçeyi, Latin olmayan yazıdan başka dilleri ayırır; kalanı İngilizce sayar. */
+  function textLanguage(text) {
+    const count = pattern => (String(text).match(pattern) || []).length;
+    const letters = count(/\p{L}/gu);
+    if (count(/[ğĞşŞıİ]/g) > letters * 0.02) return 'tr';
+    return count(/\p{Script=Latin}/gu) * 2 >= letters ? 'en' : 'other';
+  }
+
+  function cuesLanguage(cues) {
+    return textLanguage(cues.slice(0, 200).map(cue => cue.text).join(' '));
+  }
+
+  /** Türkçe altyazı "İngilizce" diye aktarılmasın: Türkçeyse boş liste. */
+  function englishOnly(cues) {
+    return Array.isArray(cues) && cuesLanguage(cues) !== 'tr' ? cues : [];
+  }
+
+  /** "Transkripti göster" panelini dolduran cevaptaki satırlar. Kesin saniye, satıra dokununca gidilen yerden okunur. */
+  function parseTranscriptPanelResponse(data) {
+    const items = [];
+    const visit = node => {
+      if (!node || typeof node !== 'object') return;
+      const row = node.macroMarkersPanelItemViewModel;
+      const segment = row?.item?.timelineItemViewModel?.contentItems?.map(item => item?.transcriptSegmentViewModel).find(Boolean);
+      if (segment) {
+        items.push({
+          start: row.onTap?.innertubeCommand?.watchEndpoint?.startTimeSeconds,
+          timeText: segment.timestamp,
+          text: segment.simpleText
+        });
+        return;
+      }
+      for (const child of Object.values(node)) visit(child);
+    };
+    visit(data);
+    return parseTranscriptSegments(items);
+  }
+
+  /** YouTube, istenen dilde altyazı yoksa videonun kendi dilindekini verir. */
+  async function requestYouTubeTranscript(videoId, language) {
+    try {
+      const response = await fetch('/youtubei/v1/get_panel?prettyPrint=false', {
+        method: 'POST',
+        credentials: 'omit',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          context: { client: { clientName: 'WEB', clientVersion: '2.20261222.00.00', hl: language } },
+          panelId: 'PAmodern_transcript_view',
+          params: btoa(`\xaa\x09\x0f\x0a\x0b${videoId}\x18\x01`)
+        })
+      });
+      return response.ok ? parseTranscriptPanelResponse(await response.json()) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Videonun İngilizce ve Türkçe altyazısı. Panelin açık, altyazının (CC) görünür olması gerekmez.
+   * noEnglish: video altyazılı ama İngilizcesi yok. Cevap alınamadıysa false kalır, çünkü o zaman bilinmiyor.
+   */
+  async function readYouTubeTranscripts(videoId) {
+    if (!videoId) return { enCues: [], trCues: null, noEnglish: false };
+    const answers = await Promise.all(['en', 'tr'].map(language => requestYouTubeTranscript(videoId, language)));
+    const inLanguage = language => answers.find(cues => cues.length && cuesLanguage(cues) === language);
+    const enCues = inLanguage('en') || [];
+    return { enCues, trCues: inLanguage('tr') || null, noEnglish: answers[0].length > 0 && !enCues.length };
+  }
+
+  /** Sayfada açık duran transkript paneli; YouTube'un hem yeni hem eski düzeni. */
+  function readTranscriptPanel(root) {
+    const rows = [...root.querySelectorAll('transcript-segment-view-model, ytd-transcript-segment-renderer')];
+    const textOf = (row, selector) => (row.querySelector(selector)?.textContent || '').trim();
+    return parseTranscriptSegments(rows.map(row => ({
+      timeText: textOf(row, '.ytwTranscriptSegmentViewModelTimestamp, .segment-timestamp'),
+      text: textOf(row, '[role="text"], .segment-text')
+    })));
   }
 
   function sliceAroundTime(cues, currentTime, radiusCount = 3) {
@@ -285,6 +365,10 @@
     parseYouTubeJson3,
     parseYouTubeXml,
     parseTranscriptSegments,
+    textLanguage,
+    englishOnly,
+    readYouTubeTranscripts,
+    readTranscriptPanel,
     sliceAroundTime,
     formatSrtTime,
     cuesToSrt,

@@ -28,18 +28,6 @@
     return text;
   }
 
-  function extractYouTubeTranscriptPanel() {
-    const nodes = [...document.querySelectorAll('ytd-transcript-segment-renderer')];
-    if (!nodes.length) return [];
-    const items = [];
-    for (const node of nodes) {
-      const timeText = (node.querySelector('.segment-timestamp')?.textContent || '').trim();
-      const text = (node.querySelector('.segment-text, yt-formatted-string.segment-text')?.textContent || '').trim();
-      if (timeText && text) items.push({ timeText, text });
-    }
-    return core ? core.parseTranscriptSegments(items) : [];
-  }
-
   function extractJsonArrayAfterMarker(source, marker) {
     const idx = source.indexOf(marker);
     if (idx < 0) return null;
@@ -226,13 +214,25 @@
   globalThis.__altsatirExtractSubtitles = async function extractSubtitlesFromPage() {
     const title = cleanPageTitle();
     const currentTime = getActiveVideoTime();
-    const activeText = extractLiveCaptionText();
+    const liveText = extractLiveCaptionText();
+    const activeText = core.textLanguage(liveText) === 'tr' ? '' : liveText;
     const youtubeVideoId = core && typeof core.extractYouTubeVideoId === 'function'
       ? core.extractYouTubeVideoId(location.href)
       : '';
 
+    const onYouTube = /(^|\.)youtube\.com$/i.test(location.hostname);
+    if (onYouTube) {
+      const { enCues, trCues, noEnglish } = await core.readYouTubeTranscripts(youtubeVideoId);
+      if (enCues.length) {
+        return { ok: true, title, currentTime, enCues, trCues, activeText, youtubeVideoId, source: 'youtube-track' };
+      }
+      if (noEnglish) {
+        return { ok: false, reason: 'no-english', title, currentTime, enCues: [], trCues: null, activeText: '', youtubeVideoId: '', source: 'none' };
+      }
+    }
+
     const ytTracks = await extractYouTubeCaptionTracks();
-    if (ytTracks?.enCues?.length) {
+    if (core.englishOnly(ytTracks?.enCues).length) {
       return {
         ok: true,
         title,
@@ -245,7 +245,7 @@
       };
     }
 
-    const panelCues = extractYouTubeTranscriptPanel();
+    const panelCues = core.englishOnly(core.readTranscriptPanel(document));
     if (panelCues.length) {
       return {
         ok: true,
@@ -260,7 +260,7 @@
     }
 
     const html5 = extractHtml5TextTracks();
-    if (html5?.enCues?.length) {
+    if (core.englishOnly(html5?.enCues).length) {
       return {
         ok: true,
         title,

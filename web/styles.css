@@ -683,8 +683,9 @@ details[open] > summary::before, details[open] > summary::after { transform: rot
 .media-caption-tr-wrap { position: relative; display: grid; place-items: center; min-height: 44px; }
 .media-caption-tr { color: var(--tr-ink); font-size: clamp(17px, 2vw, 23px); font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
 .media-stage.is-expanded { padding: 12px; border-radius: 18px; }
+/* Kelime kartı (70), paneller (80–90) ve bildirimler (110) tam ekran videonun üstünde açılır. */
 .media-stage.is-pseudo-fullscreen, .media-stage:fullscreen {
-  position: fixed; z-index: 95; inset: 0; display: flex; flex-direction: column; justify-content: center; width: 100vw; height: 100dvh; max-width: none;
+  position: fixed; z-index: 65; inset: 0; display: flex; flex-direction: column; justify-content: center; width: 100vw; height: 100dvh; max-width: none;
   margin: 0; padding: 14px 18px calc(14px + env(safe-area-inset-bottom, 0px)); border-radius: 0;
 }
 :is(.media-stage.is-pseudo-fullscreen, .media-stage:fullscreen) .media-viewport { flex: 1 1 auto; width: 100%; min-height: 0; }

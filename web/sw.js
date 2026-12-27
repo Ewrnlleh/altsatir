@@ -1,4 +1,4 @@
-const CACHE_NAME = 'altsatir-shell-v23';
+const CACHE_NAME = 'altsatir-shell-v24';
 const PENDING_SHARE_KEY = 'altsatir-pending-share-v1';
 const MAX_SHARE_FILES = 20;
 const MAX_SHARE_FILE_BYTES = 12 * 1024 * 1024;
@@ -12,6 +12,7 @@ const ASSETS = [
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
   './manifest.webmanifest',
+  './theme.js',
   './dictionary.js',
   './idioms.js',
   './study-tools.js',

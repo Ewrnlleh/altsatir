@@ -265,8 +265,97 @@ const AltSatirDB = (() => {
     });
   }
 
-  return { isAvailable, get, set, del };
+  /** Okuyup değiştirip yazar. Tek işlemde olduğu için arada başka sekmenin yazdığı kaybolmaz. */
+  async function update(key, change) {
+    const db = await open();
+    if (!db) return null;
+    return new Promise(resolve => {
+      try {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        const store = tx.objectStore(STORE_NAME);
+        const req = store.get(key);
+        let value = null;
+        req.onsuccess = () => {
+          value = change(req.result);
+          store.put(value, key);
+        };
+        tx.oncomplete = () => resolve(value);
+        tx.onerror = () => resolve(null);
+        tx.onabort = () => resolve(null);
+      } catch { resolve(null); }
+    });
+  }
+
+  return { isAvailable, get, set, del, update };
 })();
+
+/*
+ * Açık sekmeler: her sekme kayıtların tamamını bellekte tutar ve tamamını yazar. Bir kaydı değiştiren sekme damgasını
+ * yeniler. Damgası başka sekmede değişmiş bir kaydı yazacak sekme önce orada yazılanı alır; yoksa kendi eski kopyasını
+ * üstüne yazar ve öbür sekmede kaydedilen kelime, ilerleme ya da sahne kaybolur.
+ */
+const tabStampKey = 'altsatir-tabs-v1';
+const tabId = Math.random().toString(36).slice(2, 10);
+let tabWrites = 0;
+let seenStamps = null;
+seenStamps = readTabStamps();
+// Bu sekmenin son okuduğu ya da yazdığı hâller. Bellektekiyle farkı, bu sekmede yapılan değişikliktir.
+const synced = { vocabulary: '[]', knownWords: [], settings: { ...readingSettings } };
+const storeKeys = { vocabulary: StudyTools.vocabularyKey, knownWords: StudyTools.knownWordsKey, settings: StudyTools.settingsKey };
+
+function readTabStamps() {
+  try { return JSON.parse(localStorage.getItem(tabStampKey)); }
+  catch { return seenStamps; }
+}
+
+function changedElsewhere(store) {
+  return readTabStamps()?.[store] !== seenStamps?.[store];
+}
+
+function announceChange(store, extra) {
+  const upToDate = !changedElsewhere(store);
+  const stamp = `${tabId}${++tabWrites}`;
+  try {
+    localStorage.setItem(tabStampKey, JSON.stringify({ ...readTabStamps(), ...extra, [store]: stamp }));
+    if (upToDate) seenStamps = { ...seenStamps, [store]: stamp };
+  } catch { /* Yer kalmadıysa öbür sekmeler değişikliği yenilenince görür. */ }
+}
+
+/** Yerel kopya; yoksa null (yer kalmadığında kayıt yalnız veritabanında durur). */
+function readLocalCopy(key) {
+  try { return JSON.parse(localStorage.getItem(key)); }
+  catch { return null; }
+}
+
+const adoptStored = {
+  vocabulary(stored) {
+    const theirs = StudyTools.sanitizeVocabulary(stored);
+    vocabulary = StudyTools.mergeVocabulary(JSON.parse(synced.vocabulary), vocabulary, theirs);
+    synced.vocabulary = JSON.stringify(theirs);
+  },
+  knownWords(stored) {
+    const theirs = StudyTools.sanitizeKnownWords(stored);
+    knownWords = new Set(StudyTools.mergeLists(synced.knownWords, [...knownWords], theirs));
+    synced.knownWords = theirs;
+  },
+  settings(stored) {
+    // Çalışma kipleri (Kendini dene, Önce dinle…) sekmeye özeldir; buradaki açık sahne kendiliğinden kip değiştirmez.
+    const { theme, fontSize, lineHeight, speechRate, voiceUri, translationEmail } = StudyTools.sanitizeSettingsObject(stored);
+    readingSettings = { ...readingSettings, theme, fontSize, lineHeight, speechRate, voiceUri, translationEmail };
+    synced.settings = { ...readingSettings };
+  }
+};
+
+/** Yazmadan önce başka sekmenin yazdığını belleğe alır. Kayıt yalnız veritabanındaysa burada okunamaz, false döner. */
+function takeStored(store) {
+  if (!changedElsewhere(store)) return true;
+  const stamps = readTabStamps();
+  const stored = stamps ? readLocalCopy(storeKeys[store]) : [];
+  if (!stored) return false;
+  adoptStored[store](stored);
+  seenStamps = { ...seenStamps, [store]: stamps?.[store] };
+  return true;
+}
 
 const translationCacheKey = 'altsatir-translations-v1';
 const translationCache = new Map();
@@ -286,14 +375,27 @@ function restoreTranslationCache() {
   } catch { /* A malformed cache never blocks studying. */ }
 }
 
+let translationCacheChanged = false;
+
 function cacheTranslation(text, result) {
   translationCache.delete(text);
   translationCache.set(text, result);
   while (translationCache.size > 2000) translationCache.delete(translationCache.keys().next().value);
+  translationCacheChanged = true;
+}
+
+/** Başka sekmenin hazırladığı çevirileri belleğe katar. */
+function takeStoredTranslations() {
+  if (!changedElsewhere('translations')) return;
+  const stamp = readTabStamps()?.translations;
+  restoreTranslationCache();
+  seenStamps = { ...seenStamps, translations: stamp };
 }
 
 function persistTranslationCache() {
-  const allEntries = [...translationCache];
+  if (!translationCacheChanged) return;
+  takeStoredTranslations();
+  const allEntries = [...translationCache].slice(-2000);
   if (AltSatirDB.isAvailable()) {
     AltSatirDB.set(translationCacheKey, allEntries).catch(() => {});
   }
@@ -304,6 +406,8 @@ function persistTranslationCache() {
     raw = JSON.stringify(entries);
   }
   localStorage.setItem(translationCacheKey, raw);
+  translationCacheChanged = false;
+  announceChange('translations');
 }
 
 const networkControllers = new Set();
@@ -359,50 +463,114 @@ function buildCurrentSessionPayload() {
   };
 }
 
-function persistShelf() {
+/** Kaldırılan sahneler. Yazılmazsa eski kopyayı belleğinde tutan öbür sekme onları kitaplığa geri koyar. */
+function removedScenes() {
+  return readTabStamps()?.removed || [];
+}
+
+/** Kitaplığın saklanan kopyalarını belleğe katar. Yerel kopya, yer kalmadığında eksik olabilir. */
+function takeStoredShelf(full = [], removed = removedScenes()) {
+  const stamp = readTabStamps()?.shelf;
+  let local = [];
+  try { local = StudyTools.readShelf(localStorage); } catch { /* Kayıt alanı kapalı olabilir. */ }
+  sceneShelf = StudyTools.mergeShelves(sceneShelf, [...local, ...full], removed);
+  seenStamps = { ...seenStamps, shelf: stamp };
+}
+
+function validScenes(list) {
+  return (Array.isArray(list) ? list : []).map(item => StudyTools.validateShelfEntry(item)).filter(Boolean);
+}
+
+let shelfMerges = 0;
+let forgetCount = 0;
+
+function persistShelf({ removed = [], restored = [] } = {}) {
+  const gone = [...removedScenes().filter(id => !removed.includes(id) && !restored.includes(id)), ...removed].slice(-100);
+  // Son yazan bu sekme değilse ya da veritabanındaki kopya daha okunmadıysa bellekteki liste eksiktir.
+  const complete = !shelfMerges && Boolean(readTabStamps()?.shelf?.startsWith(tabId));
+  if (!complete) takeStoredShelf([], gone);
   const fullCopy = sceneShelf.slice(0, StudyTools.maxShelfItems).map((item, idx) => ({
     ...item,
     translations: Array.isArray(item.translations) ? item.translations.slice(idx === 0 ? -200 : -120) : []
   }));
   const hasIdb = AltSatirDB.isAvailable();
+  const forgets = forgetCount;
+  let written = null;
   if (hasIdb) {
     sceneShelf = fullCopy;
-    if (!fullCopy.length) AltSatirDB.del(StudyTools.shelfKey).catch(() => {});
-    else AltSatirDB.set(StudyTools.shelfKey, fullCopy).catch(() => {});
+    if (complete) {
+      written = fullCopy.length ? AltSatirDB.set(StudyTools.shelfKey, fullCopy) : AltSatirDB.del(StudyTools.shelfKey);
+    } else {
+      shelfMerges++;
+      written = AltSatirDB.update(StudyTools.shelfKey, stored => StudyTools.mergeShelves(fullCopy, validScenes(stored), gone)).then(full => {
+        shelfMerges--;
+        if (!full || forgets !== forgetCount) return;
+        sceneShelf = StudyTools.mergeShelves(sceneShelf, full, removedScenes());
+        renderSceneShelf();
+      });
+    }
   }
   const localCopy = fullCopy.map((item, idx) => ({
     ...item,
     translations: Array.isArray(item.translations) ? item.translations.slice(idx === 0 ? -150 : -80) : []
   }));
-  while (localCopy.length >= 0) {
+  let saved = false;
+  while (!saved) {
     try {
       if (!localCopy.length) localStorage.removeItem(StudyTools.shelfKey);
       else localStorage.setItem(StudyTools.shelfKey, JSON.stringify(localCopy));
       if (!hasIdb) sceneShelf = localCopy;
-      return true;
+      saved = true;
     } catch {
-      if (localCopy.length <= 1) return hasIdb;
+      if (localCopy.length <= 1) break;
       localCopy.pop();
     }
   }
-  return hasIdb;
+  announceChange('shelf', { removed: gone });
+  if (localCopy.length < fullCopy.length) written?.then(() => announceChange('shelf'));
+  return saved || hasIdb;
 }
 
 function upsertShelfSession(payload) {
   if (!payload?.id) return;
   sceneShelf = [payload, ...sceneShelf.filter(item => item.id !== payload.id)].slice(0, StudyTools.maxShelfItems);
-  persistShelf();
+  persistShelf({ restored: [payload.id] });
   if (typeof renderSceneShelf === 'function') renderSceneShelf();
 }
 
-function saveSession() {
+/*
+ * Bu sekmenin son kaydettiği ya da açtığı çalışma. Burada değişmemiş bir çalışma yeniden yazılmaz: arkada açık kalan
+ * eski sekme kapanırken öbür sekmedeki ilerlemeyi geri alırdı.
+ */
+let savedStudy = null;
+
+function studyBody(payload) {
+  return JSON.stringify({ ...payload, updatedAt: 0 });
+}
+
+function rememberStudy(updatedAt) {
+  const payload = buildCurrentSessionPayload();
+  savedStudy = { id: payload.id, body: studyBody(payload), updatedAt, shared: false };
+}
+
+function saveSession({ force = false } = {}) {
+  forgetIfCleared();
   if (!state.english) return;
   try { persistTranslationCache(); }
   catch {
     if (!AltSatirDB.isAvailable()) $('save-status').textContent = 'Çeviri önbelleği saklanamadı. Çeviriler bu oturumda kullanılabilir.';
   }
-  const payload = buildCurrentSessionPayload();
+  const mine = buildCurrentSessionPayload();
+  const body = studyBody(mine);
+  const before = savedStudy?.id === mine.id ? savedStudy : null;
+  if (!force && before?.body === body) return;
+
+  if (changedElsewhere('shelf')) takeStoredShelf();
+  const theirs = before && sceneShelf.find(item => item.id === mine.id);
+  const shared = Boolean(theirs) && (before.shared || theirs.updatedAt !== before.updatedAt);
+  const payload = shared ? StudyTools.mergeStudies(JSON.parse(before.body), mine, theirs) : mine;
   const hasIdb = AltSatirDB.isAvailable();
+  let saved = hasIdb;
   if (hasIdb) {
     AltSatirDB.set(StudyTools.sessionKey, payload).catch(() => {});
     $('forget-session').classList.remove('hidden');
@@ -410,9 +578,11 @@ function saveSession() {
   try {
     localStorage.setItem(StudyTools.sessionKey, JSON.stringify(payload));
     $('forget-session').classList.remove('hidden');
+    saved = true;
   } catch {
     if (!hasIdb) $('save-status').textContent = 'Tarayıcı kaydı kullanılamıyor. Bu oturumdaki ilerlemen sayfa kapandığında kaybolabilir.';
   }
+  if (saved) savedStudy = { id: mine.id, body, updatedAt: mine.updatedAt, shared };
   upsertShelfSession(payload);
 }
 
@@ -443,23 +613,10 @@ async function hydrateFromIndexedDb() {
       }
     }
 
-    if (Array.isArray(idbShelf) && idbShelf.length) {
-      const byId = new Map();
-      for (const item of sceneShelf) byId.set(item.id, item);
-      let mergedNew = false;
-      for (const raw of idbShelf) {
-        const valid = StudyTools.validateShelfEntry(raw);
-        if (!valid) continue;
-        const existing = byId.get(valid.id);
-        if (!existing || valid.updatedAt > existing.updatedAt) {
-          byId.set(valid.id, valid);
-          mergedNew = true;
-        }
-      }
-      if (mergedNew) {
-        sceneShelf = [...byId.values()].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, StudyTools.maxShelfItems);
-        if (typeof renderSceneShelf === 'function') renderSceneShelf();
-      }
+    const storedScenes = validScenes(idbShelf);
+    if (storedScenes.length) {
+      sceneShelf = StudyTools.mergeShelves(sceneShelf, storedScenes, removedScenes());
+      renderSceneShelf();
     }
 
     if (!state.english?.length && idbSession && typeof finishRestoreSession === 'function') {
@@ -473,17 +630,10 @@ async function hydrateFromIndexedDb() {
   let hadLocalVocab = false;
   try { hadLocalVocab = localStorage.getItem(StudyTools.vocabularyKey) !== null; } catch { /* Ignore */ }
   if (!vocabularyStorageProblem && startVocab === vocabMutationVersion && !hadLocalVocab && Array.isArray(idbVocabulary) && idbVocabulary.length) {
-    const clean = [];
-    for (const raw of idbVocabulary) {
-      if (clean.length >= 2000) break;
-      const valid = StudyTools.validateVocabularyEntry(raw);
-      if (!valid) continue;
-      if (!clean.some(e => e.term.toLowerCase() === valid.term.toLowerCase() && e.sentence === valid.sentence)) {
-        clean.push(valid);
-      }
-    }
+    const clean = StudyTools.sanitizeVocabulary(idbVocabulary);
     if (clean.length) {
       vocabulary = clean;
+      synced.vocabulary = JSON.stringify(clean);
       if (typeof renderVocabulary === 'function') renderVocabulary();
       if (state.english && typeof renderWordSelection === 'function') renderWordSelection();
     }
@@ -493,6 +643,7 @@ async function hydrateFromIndexedDb() {
   try { hadLocalSettings = localStorage.getItem(StudyTools.settingsKey) !== null; } catch { /* Ignore */ }
   if (startSettings === settingsMutationVersion && !hadLocalSettings && idbSettings && typeof idbSettings === 'object') {
     readingSettings = StudyTools.sanitizeSettingsObject(idbSettings);
+    synced.settings = { ...readingSettings };
     if (typeof applyReadingSettings === 'function') applyReadingSettings();
   }
 
@@ -502,9 +653,53 @@ async function hydrateFromIndexedDb() {
     const cleanKnown = StudyTools.sanitizeKnownWords(idbKnown);
     if (cleanKnown.length) {
       knownWords = new Set(cleanKnown);
+      synced.knownWords = cleanKnown;
       if (activeOverlay === 'insights-drawer' && typeof renderInsightsDrawer === 'function') renderInsightsDrawer();
     }
   }
+}
+
+/** Başka sekmede değişen kayıtları bu sekmenin belleğine ve ekranına alır. */
+async function refreshFromOtherTabs() {
+  forgetIfCleared();
+  const stamps = readTabStamps();
+  const startClear = storageClearVersion;
+  const changed = [];
+  for (const store of Object.keys(storeKeys)) {
+    if (stamps?.[store] === seenStamps?.[store] || (store === 'vocabulary' && vocabularyStorageProblem)) continue;
+    const stored = readLocalCopy(storeKeys[store]) ?? await AltSatirDB.get(storeKeys[store]);
+    if (startClear !== storageClearVersion) return;
+    if (stored) adoptStored[store](stored);
+    seenStamps = { ...seenStamps, [store]: stamps?.[store] };
+    changed.push(store);
+  }
+  if (changed.includes('settings')) {
+    applyReadingSettings();
+    populateVoices();
+  }
+  if (changed.includes('vocabulary')) {
+    if (editingVocabEntry) updateVocabBadges();
+    else renderVocabulary();
+    if (state.english) renderWordSelection();
+  }
+  if (changed.includes('knownWords') && activeOverlay === 'insights-drawer') renderInsightsDrawer();
+  takeStoredTranslations();
+  if (changedElsewhere('shelf')) {
+    const full = validScenes(await AltSatirDB.get(StudyTools.shelfKey));
+    if (startClear !== storageClearVersion) return;
+    takeStoredShelf(full);
+    showLatestStudy();
+    renderSceneShelf();
+  }
+}
+
+/** Giriş sayfasında bekleyen sekme, başka sekmede kalınan yeri gösterir. Açık ya da burada değişmiş çalışmaya dokunmaz. */
+function showLatestStudy() {
+  if (state.studying || state.mediaUrl || pendingTurkishRaw) return;
+  if (state.english && studyBody(buildCurrentSessionPayload()) !== savedStudy?.body) return;
+  let saved = null;
+  try { saved = StudyTools.readSession(localStorage); } catch { /* Kayıt alanı kapalı olabilir. */ }
+  if (saved?.updatedAt > (savedStudy?.updatedAt ?? 0)) finishRestoreSession(saved, null);
 }
 
 function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(saveSession, 300); }

@@ -4,6 +4,20 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 const zlib = require('node:zlib');
+/** Tarayıcının kayıt alanı: değerler metindir, yer kalmadığında yazma hata verir. */
+function fakeStorage(data, { fits = () => true, onChange = () => {} } = {}) {
+  return {
+    get length() { return data.size; },
+    key: index => [...data.keys()][index] ?? null,
+    getItem: key => data.get(key) ?? null,
+    setItem(key, value) {
+      if (!fits(key, String(value))) throw new Error('QuotaExceededError');
+      data.set(key, String(value));
+      onChange(key, String(value));
+    },
+    removeItem(key) { if (data.delete(key)) onChange(key, null); }
+  };
+}
 function app(initialStorage = {}, extraGlobals = {}) {
   const items = new Map();
   const storage = new Map(Object.entries(initialStorage));
@@ -14,10 +28,8 @@ function app(initialStorage = {}, extraGlobals = {}) {
   const context = vm.createContext({ console, setTimeout, clearTimeout, TextEncoder, TextDecoder, AbortController, URL, URLSearchParams,
     Blob: globalThis.Blob, Response: globalThis.Response, DecompressionStream: globalThis.DecompressionStream, CompressionStream: globalThis.CompressionStream,
     document: { body: element(), documentElement: element(), listeners: {}, createElement: element, createElementNS: element, createTextNode: text => ({ textContent: String(text ?? '') }), createDocumentFragment: element, addEventListener(event, callback) { this.listeners[event] = callback; }, getElementById(id) { if (!items.has(id)) items.set(id, element()); return items.get(id); } },
-    window: { addEventListener() {} }, localStorage: {
-      getItem(key) { return storage.get(key) || null; }, setItem(key, value) { storage.set(key, value); }, removeItem(key) { storage.delete(key); }
-    }, ...extraGlobals });
-  for (const file of ['dictionary.js', 'idioms.js', 'study-tools.js', 'subtitle-codec.js', 'media-subtitles.js', 'session.js', 'subtitles.js', 'media-player.js', 'reader.js', 'library.js', 'practice.js', 'app.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'web', file), 'utf8'), context);
+    window: { addEventListener() {} }, localStorage: fakeStorage(storage), ...extraGlobals });
+  for (const file of ['theme.js', 'dictionary.js', 'idioms.js', 'study-tools.js', 'subtitle-codec.js', 'media-subtitles.js', 'session.js', 'subtitles.js', 'media-player.js', 'reader.js', 'library.js', 'practice.js', 'app.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'web', file), 'utf8'), context);
   return context;
 }
 test('panel yüksekliği değişince cümle konumu korunur; bilinçli ilerleme engellenmez', () => {
@@ -480,7 +492,7 @@ test('boş satırsız SRT, ASS satır sonu, tipografik HTML entity ve tanımsız
     '00:00:03,500 --> 00:00:05,000',
     'Okay, fine.'
   ].join('\n');
-  const cues = vm.runInContext(`parseSubtitles(${JSON.stringify(compactSrt)})`, c);
+  const { cues } = vm.runInContext(`parseSubtitles(${JSON.stringify(compactSrt)})`, c);
   assert.equal(cues.length, 2);
   assert.equal(cues[0].text, 'Wait… don’t go right now — please.');
   assert.equal(cues[1].text, 'Okay, fine.');
@@ -663,7 +675,7 @@ test('WebVTT NOTE ve STYLE blokları altyazı satırı olarak ayrıştırılmaz'
     '00:00:04.000 --> 00:00:06.000',
     'Actual line.'
   ].join('\n');
-  const cues = vm.runInContext(`parseSubtitles(${JSON.stringify(vtt)})`, c);
+  const { cues } = vm.runInContext(`parseSubtitles(${JSON.stringify(vtt)})`, c);
   assert.equal(cues.length, 1);
   assert.equal(cues[0].text, 'Actual line.');
 });
@@ -890,7 +902,7 @@ test('Paket 4a: çift dosya EN+TR sıradan bağımsız algılanır ve ASS/SSA al
     'Dialogue: 0,0:00:04.00,0:00:05.00,Default,,0,0,0,,{\\p1}m 0 0 l 100 0{\\p0}',
     'Dialogue: 0,0:00:05.00,0:00:07.25,Default,,0,0,0,,Second, with comma.'
   ].join('\n');
-  const assCues = vm.runInContext(`parseSubtitles(${JSON.stringify(assContent)})`, c);
+  const { cues: assCues } = vm.runInContext(`parseSubtitles(${JSON.stringify(assContent)})`, c);
   assert.equal(assCues.length, 2);
   assert.equal(assCues[0].start, 1.5);
   assert.equal(assCues[0].end, 3.75);
@@ -1737,6 +1749,8 @@ function buildTestZip(entries) {
   return Buffer.concat([...localParts, cdBuf, eocd]);
 }
 
+/** Tarayıcıdaki gibi işlemler sırayla yürür: bir işlemin bütün istekleri bitmeden sonraki başlamaz. */
+const mockIdbQueues = new WeakMap();
 function makeMockIndexedDb(backingMap = new Map()) {
   return {
     open() {
@@ -1745,28 +1759,28 @@ function makeMockIndexedDb(backingMap = new Map()) {
           objectStoreNames: { contains: () => true },
           createObjectStore() {},
           transaction() {
-            const tx = {
-              oncomplete: null,
-              onerror: null,
-              onabort: null,
-              objectStore() {
-                return {
-                  get(key) {
-                    const r = { result: backingMap.has(key) ? structuredClone(backingMap.get(key)) : undefined, onsuccess: null, onerror: null };
-                    queueMicrotask(() => r.onsuccess?.());
-                    return r;
-                  },
-                  put(val, key) {
-                    backingMap.set(key, structuredClone(val));
-                    queueMicrotask(() => tx.oncomplete?.());
-                  },
-                  delete(key) {
-                    backingMap.delete(key);
-                    queueMicrotask(() => tx.oncomplete?.());
-                  }
-                };
-              }
+            const requests = [];
+            const tx = { oncomplete: null, onerror: null, onabort: null };
+            const request = work => {
+              const r = { result: undefined, onsuccess: null, onerror: null };
+              requests.push(() => { r.result = work(); r.onsuccess?.(); });
+              return r;
             };
+            tx.objectStore = () => ({
+              get: key => request(() => structuredClone(backingMap.get(key))),
+              put(val, key) {
+                const copy = structuredClone(val);
+                return request(() => { backingMap.set(key, copy); });
+              },
+              delete: key => request(() => { backingMap.delete(key); })
+            });
+            mockIdbQueues.set(backingMap, Promise.resolve(mockIdbQueues.get(backingMap)).then(async () => {
+              while (requests.length) {
+                requests.shift()();
+                await null;
+              }
+              tx.oncomplete?.();
+            }));
             return tx;
           }
         },
@@ -2297,7 +2311,7 @@ test('Service Worker çevrimdışı navigate isteğinde index.html yedeğini ve 
     },
     caches: {
       async open() { return { async addAll() {}, async put() {} }; },
-      async keys() { return ['altsatir-shell-v22', 'altsatir-shell-v23', 'other-cache']; },
+      async keys() { return ['altsatir-shell-v23', 'altsatir-shell-v24', 'other-cache']; },
       async delete(key) { deletedCaches.push(key); return true; },
       async match(req) {
         const key = typeof req === 'string' ? req : req.url;
@@ -2313,7 +2327,7 @@ test('Service Worker çevrimdışı navigate isteğinde index.html yedeğini ve 
   let waitPromise = null;
   listeners.activate({ waitUntil(p) { waitPromise = p; } });
   await waitPromise;
-  assert.deepEqual(deletedCaches, ['altsatir-shell-v22']);
+  assert.deepEqual(deletedCaches, ['altsatir-shell-v23']);
   assert.match(swSource, /\.\/media-player\.js/);
   assert.match(swSource, /\.\/practice\.js/);
   assert.match(swSource, /\.\/packs\/travel-hotel\.json/);
@@ -2656,6 +2670,121 @@ test('YouTube zamanlı transkript ve çift dilli (EN + TR) metin yapıştırma �
   assert.equal(vm.runInContext('state.english[0].text', c), 'We need a backup plan.');
   assert.equal(vm.runInContext('state.turkishMatches[0]', c), 'Bir yedek plana ihtiyacımız var.');
   assert.equal(vm.runInContext('state.turkishMatches[1]', c), 'Sakin kal.');
+});
+
+test('YouTube panelinden kopyalanan transkript gerçek zamanlarla açılır ve videoya bağlanır', async () => {
+  const c = withDom(app());
+  const rows = lines => Array.from(c.StudyTools.parseYouTubeTranscript(lines.join('\n')) || [], cue => [cue.start, cue.text]);
+  const sentences = [
+    ['0:01', 1, 'so here we are.'],
+    ['0:07', 7, 'Really long trunks.'],
+    ['1:00', 60, 'One minute already?'],
+    ['1:22', 82, 'seconds matter.'],
+    ['1:00:00', 3600, 'An hour later.'],
+    ['1:01:01', 3661, 'So that is all.']
+  ];
+  const expected = sentences.map(([, start, text]) => [start, text]);
+
+  // Panel; saati, ekran okuyucu için yazıyla süreyi ve cümleyi bitişik verir, araya bölüm başlıkları koyar.
+  const english = ['1 second', '7 seconds', '1 minute', '1 minute, 22 seconds', '1 hour', '1 hour, 1 minute, 1 second'];
+  const turkish = ['1 saniye', '7 saniye', '1 dakika', '1 dakika 22 saniye', '1 saat', '1 saat 1 dakika 1 saniye'];
+  for (const [spoken, chapter] of [[english, 'Chapter 2: The cool thing'], [turkish, '2. bölüm: The cool thing']]) {
+    const joined = sentences.map(([clock, , text], index) => `${clock}${spoken[index]}${text}`);
+    assert.deepEqual(rows(joined.toSpliced(1, 0, chapter)), expected, 'bitişik yazılmış satırlar');
+    const separate = sentences.map(([clock, , text], index) => [clock, spoken[index], text]);
+    assert.deepEqual(rows(separate.toSpliced(1, 0, [chapter]).flat()), expected, 'ayrı satırlara düşen süre ve başlık');
+  }
+
+  c._copied = '0:011 saniyeAll right, here we are.\n0:077 saniyeThat is pretty cool.\n0:1616 saniyeThere is nothing else to say.';
+  await vm.runInContext(`handlePastedText(_copied, '', '', 'https://www.youtube.com/watch?v=jNQXAC9IVRw')`, c);
+  assert.equal(vm.runInContext('state.syntheticTime', c), false);
+  assert.equal(vm.runInContext('state.youtubeVideoId', c), 'jNQXAC9IVRw');
+  assert.deepEqual(Array.from(vm.runInContext('state.english', c), cue => [cue.start, cue.text]), [
+    [1, 'All right, here we are.'], [7, 'That is pretty cool.'], [16, 'There is nothing else to say.']
+  ]);
+});
+
+test('YouTube’un uzun satırları cümle bitmeden kesilmez, kısa satır arkasındaki sessizliği içine almaz', () => {
+  const c = app();
+  const core = require(path.join(__dirname, '..', 'extension', 'capture-core.js'));
+  const long = 'And this week I am really excited to talk to you about all the different ways of customizing the player, so let us get started with the basics right away.';
+  const [spoken, pause] = c.StudyTools.parseYouTubeTranscript(`0:00 ${long}\n0:11 Hmm.\n0:50 Yes.`);
+  assert.equal(spoken.end, 11);
+  assert.ok(pause.end < 20);
+
+  const cues = core.parseTranscriptSegments([{ timeText: '0:00', text: long }, { timeText: '0:11', text: 'Hmm.' }, { timeText: '0:50', text: long }]);
+  assert.equal(cues[0].end, 11);
+  assert.ok(cues[1].end < 20);
+  assert.ok(cues[2].end >= 60, 'son satır da okunacak kadar sürmeli');
+});
+
+/** YouTube'un transkript panelini dolduran cevap: [saniye, saat yazısı, metin] satırları. */
+function transcriptPanel(rows) {
+  return { content: { engagementPanelSectionListRenderer: { content: { sectionListRenderer: { contents: [{ itemSectionRenderer: {
+    header: { macroMarkersPanelItemViewModel: { item: { timelineChapterViewModel: { title: 'Chapter 1: Intro' } } } },
+    contents: rows.map(([startTimeSeconds, timestamp, simpleText]) => ({ macroMarkersPanelItemViewModel: {
+      item: { timelineItemViewModel: { timestamp, contentItems: [{ transcriptSegmentViewModel: { simpleText, timestamp } }] } },
+      onTap: { innertubeCommand: { watchEndpoint: { startTimeSeconds } } }
+    } }))
+  } }] } } } } };
+}
+
+/** YouTube'un dile göre verdiği cevapları taklit eder; satır verilmeyen dil hatayla döner. */
+async function withYouTube(answers, run) {
+  const original = globalThis.fetch;
+  const requests = [];
+  globalThis.fetch = async (url, init) => {
+    const body = JSON.parse(init.body);
+    const rows = answers[body.context.client.hl];
+    requests.push({ url, method: init.method, credentials: init.credentials, body });
+    return { ok: Boolean(rows), status: rows ? 200 : 400, json: async () => (rows ? transcriptPanel(rows) : { error: { code: 400 } }) };
+  };
+  try { return await run(requests); } finally { globalThis.fetch = original; }
+}
+
+test('eklenti YouTube altyazısını panel açılmadan, iki dilde ve kesin zamanlarla alır', async () => {
+  const core = require(path.join(__dirname, '..', 'extension', 'capture-core.js'));
+  const english = [[1.2, '0:01', 'All right, so here we are.'], [7.974, '0:07', 'That is pretty cool.']];
+  const turkish = [[1.2, '0:01', 'Evet, işte buradayız.'], [7.974, '0:07', 'Bu epey hoş, değil mi?']];
+
+  await withYouTube({ en: english, tr: turkish }, async requests => {
+    const { enCues, trCues } = await core.readYouTubeTranscripts('jNQXAC9IVRw');
+    assert.deepEqual(enCues.map(cue => [cue.start, cue.text]), [[1.2, 'All right, so here we are.'], [7.974, 'That is pretty cool.']]);
+    assert.deepEqual(trCues.map(cue => cue.text), ['Evet, işte buradayız.', 'Bu epey hoş, değil mi?']);
+    assert.ok(requests.every(request => request.credentials === 'omit'), 'kullanıcının YouTube oturumu isteğe eklenmemeli');
+    assert.ok(requests.every(request => atob(request.body.params).includes('jNQXAC9IVRw')));
+  });
+
+  // Türkçesi olmayan videoda YouTube iki dilde de İngilizceyi verir; İngilizcesi olmayanda ikisinde de Türkçeyi.
+  await withYouTube({ en: english, tr: english }, async () => {
+    const { enCues, trCues } = await core.readYouTubeTranscripts('jNQXAC9IVRw');
+    assert.equal(enCues.length, 2);
+    assert.equal(trCues, null);
+  });
+  await withYouTube({ en: turkish, tr: turkish }, async () => {
+    const { noEnglish, enCues } = await core.readYouTubeTranscripts('jNQXAC9IVRw');
+    assert.equal(noEnglish, true);
+    assert.deepEqual(enCues, []);
+  });
+
+  // İsteklerden biri düşerse diğeri yine kullanılır; altyazısız video hata vermeden boş döner.
+  await withYouTube({ en: english }, async () => {
+    const { enCues, trCues } = await core.readYouTubeTranscripts('jNQXAC9IVRw');
+    assert.equal(enCues.length, 2);
+    assert.equal(trCues, null);
+  });
+  // İngilizce isteği düştüyse "İngilizcesi yok" denemez; o bilinmiyor.
+  await withYouTube({ tr: turkish }, async () => {
+    const { noEnglish, enCues } = await core.readYouTubeTranscripts('jNQXAC9IVRw');
+    assert.equal(noEnglish, false);
+    assert.deepEqual(enCues, []);
+  });
+  const nothing = { enCues: [], trCues: null, noEnglish: false };
+  await withYouTube({ en: [], tr: [] }, async () => assert.deepEqual(await core.readYouTubeTranscripts('jNQXAC9IVRw'), nothing));
+  await withYouTube({}, async requests => {
+    assert.deepEqual(await core.readYouTubeTranscripts(''), nothing);
+    assert.equal(requests.length, 0, 'video kimliği yoksa istek atılmamalı');
+  });
 });
 
 test('otomatik dilbilgisi kalıbı yakalayıcı cümleleri, popover etiketini ve bölüm özetini besler', async () => {
@@ -3651,9 +3780,9 @@ test('SRS Zor (hard) puanlaması ve SRT/VTT altyazı dışa aktarımı çalış�
   assert.match(vtt, /^WEBVTT\n\n00:00:01\.250 --> 00:00:03\.500\nHello world\.\nMerhaba dünya\.\n\n01:01:01\.005 --> 01:01:03\.200\nSee you later\.\n$/);
 });
 
-test('SW v23 güncelleme bildirimi, çevrimdışı şerit, geri al ve manuel kelime ekleme bağlantıları hazırdır', () => {
+test('SW v24 güncelleme bildirimi, çevrimdışı şerit, geri al ve manuel kelime ekleme bağlantıları hazırdır', () => {
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'web', 'sw.js'), 'utf8');
-  assert.match(swSrc, /const CACHE_NAME = 'altsatir-shell-v23'/);
+  assert.match(swSrc, /const CACHE_NAME = 'altsatir-shell-v24'/);
   assert.match(swSrc, /SKIP_WAITING/);
   const html = fs.readFileSync(path.join(__dirname, '..', 'web', 'index.html'), 'utf8');
   for (const id of ['sw-update-banner', 'offline-notice', 'undo-banner', 'clear-all-data', 'export-srt-btn', 'export-vtt-btn', 'vocab-add-form']) {
@@ -3841,8 +3970,8 @@ test('her sürüm yalnız kendi önbelleğinden açılır; dosyalar arka planda 
   assert.equal(await open('https://altsatir.vercel.app/?ext=import', 'navigate'), cached);
   assert.deepEqual(network, [], 'kurulu dosya ağdan yenilenirse sonraki açılışta sürümler karışır');
   assert.deepEqual(lookups, [
-    { cacheName: 'altsatir-shell-v23', ignoreSearch: false },
-    { cacheName: 'altsatir-shell-v23', ignoreSearch: true }
+    { cacheName: 'altsatir-shell-v24', ignoreSearch: false },
+    { cacheName: 'altsatir-shell-v24', ignoreSearch: true }
   ], 'eklentiden ve paylaşımdan gelen adresler de kurulu sayfayı açmalı');
 });
 
@@ -4201,4 +4330,561 @@ test('arayüz metinlerinde emoji yoktur', () => {
   const found = files.flatMap(file => webFile(file).split('\n').flatMap((line, i) =>
     [...line.matchAll(/\p{Extended_Pictographic}/gu)].filter(([sign]) => !'♪♫♬'.includes(sign)).map(([sign]) => `${file}:${i + 1} ${sign}`)));
   assert.deepEqual(found, []);
+});
+
+/** Aynı tarayıcıda açık sekmeler: kayıt alanı ortaktır, bir sekmenin yazdığı ötekilere sonradan `storage` olayıyla bildirilir. */
+function openTabs(count, { initial = {}, idb = null, fits = () => true } = {}) {
+  const data = new Map(Object.entries(initial));
+  const tabs = [];
+  const announce = (from, key, newValue) => setTimeout(() => {
+    for (const tab of tabs) if (tab !== from && !tab.frozen) tab.fire('storage', { key, newValue });
+  }, 0);
+  tabs.open = () => {
+    const listeners = {};
+    const tab = { fire: (type, event) => listeners[type]?.(event) };
+    const c = withDom(app({}, {
+      window: { addEventListener(type, fn) { listeners[type] = fn; } },
+      localStorage: fakeStorage(data, { fits, onChange: (key, value) => announce(tab, key, value) }),
+      ...(idb ? { indexedDB: makeMockIndexedDb(idb) } : {})
+    }));
+    tab.c = c;
+    tab.run = code => vm.runInContext(code, c);
+    tab.get = code => { const value = tab.run(code); return value === undefined ? undefined : JSON.parse(JSON.stringify(value)); };
+    const setVisibility = value => { c.document.visibilityState = value; c.document.listeners.visibilitychange?.(); };
+    tab.hide = () => setVisibility('hidden');
+    tab.show = () => setVisibility('visible');
+    tab.close = () => tab.fire('pagehide', {});
+    tabs.push(tab);
+    return tab;
+  };
+  while (tabs.length < count) tabs.open();
+  tabs.stored = key => JSON.parse(data.get(key) ?? 'null');
+  tabs.keys = () => [...data.keys()];
+  return tabs;
+}
+const settleTabs = () => new Promise(resolve => setTimeout(resolve, 260));
+const addWord = (term, meaning = `${term} anlamı`) => `insertVocabularyEntry({ term: '${term}', meaning: '${meaning}', sentence: 'The ${term} one.' })`;
+
+test('iki sekmede kaydedilen kelimeler birbirini silmez; silinen kelime öbür sekmeden geri gelmez', async () => {
+  const tabs = openTabs(2);
+  const [a, b] = tabs;
+  const stored = () => tabs.stored('altsatir-vocabulary-v1').map(entry => entry.term).sort();
+  a.run(addWord('first'));
+  b.run(addWord('second'));
+  assert.deepEqual(stored(), ['first', 'second'], 'ikinci sekme ilkinin kelimesini ezmemeli');
+
+  await settleTabs();
+  assert.deepEqual(a.get('vocabulary.map(entry => entry.term).sort()'), ['first', 'second'], 'açık sekme öbürünün kelimesini kendiliğinden göstermeli');
+
+  a.run(`vocabulary = vocabulary.filter(entry => entry.term !== 'first'); persistVocabulary();`);
+  b.run(addWord('third'));
+  assert.deepEqual(stored(), ['second', 'third']);
+  await settleTabs();
+  assert.deepEqual(a.get('vocabulary.map(entry => entry.term).sort()'), ['second', 'third']);
+  assert.deepEqual(b.get('vocabulary.map(entry => entry.term).sort()'), ['second', 'third']);
+});
+
+test('bir sekmedeki kart ilerlemesi öbür sekmedeki anlam düzeltmesini silmez, açık kart destesi de kopmaz', async () => {
+  const tabs = openTabs(2, { initial: { 'altsatir-vocabulary-v1': JSON.stringify([
+    { term: 'tight', meaning: 'dar', sentence: 'Hold on tight.', start: 1, fileName: 'a.srt', reps: 0, interval: 0, ease: 2.5, nextReview: 0 },
+    { term: 'bank', meaning: 'banka', sentence: 'Go to the bank.', start: 5, fileName: 'a.srt', reps: 0, interval: 0, ease: 2.5, nextReview: 0 }
+  ]) } });
+  const [a, b] = tabs;
+  const stored = term => tabs.stored('altsatir-vocabulary-v1').find(entry => entry.term === term);
+  a.run('buildFlashcardDeck()');
+
+  b.run(`vocabulary[0].meaning = 'sıkı'; vocabulary[0].note = 'sıkı tutun'; persistVocabulary();`);
+  a.run(`rateCurrentFlashcard('good')`);
+  assert.equal(stored('tight').reps, 1, 'kart ilerlemesi kaydedilmeli');
+  assert.equal(stored('tight').meaning, 'sıkı', 'öbür sekmede düzeltilen anlam geri dönmemeli');
+  assert.equal(stored('tight').note, 'sıkı tutun');
+
+  await settleTabs();
+  b.run(`vocabulary[1].meaning = 'kıyı'; persistVocabulary();`);
+  await settleTabs();
+  a.run(`rateCurrentFlashcard('good')`);
+  assert.equal(stored('bank').reps, 1, 'liste öbür sekmeden yenilenince de açık destedeki kart kaydedilmeli');
+  assert.equal(stored('bank').meaning, 'kıyı');
+});
+
+test('bilinen kelimeler ve ayarlar iki sekmede birbirini geri almaz', async () => {
+  const tabs = openTabs(2);
+  const [a, b] = tabs;
+  a.run(`markWordKnown('alibi')`);
+  b.run(`markWordKnown('absurd')`);
+  assert.deepEqual(tabs.stored('altsatir-known-words-v1').sort(), ['absurd', 'alibi']);
+  await settleTabs();
+  a.run('resetKnownWords()');
+  b.run(`markWordKnown('tight')`);
+  assert.deepEqual(tabs.stored('altsatir-known-words-v1'), ['tight'], 'sıfırlanan liste öbür sekmeden geri gelmemeli');
+
+  const change = (id, value) => `$('${id}').value = '${value}'; saveReadingSettings();`;
+  a.run(change('reading-theme', 'dark'));
+  b.run(change('reading-size', '20'));
+  assert.equal(tabs.stored('altsatir-reading-v1').theme, 'dark', 'yazı boyu değişince öbür sekmenin teması geri alınmamalı');
+  assert.equal(tabs.stored('altsatir-reading-v1').fontSize, 20);
+  await settleTabs();
+  assert.equal(b.c.document.documentElement.dataset.theme, 'dark', 'tema açık olan öbür sekmede de değişmeli');
+  assert.equal(a.get(`$('reading-size').value`), 20);
+
+  a.run('state.recallMode = true; saveReadingSettings();');
+  await settleTabs();
+  assert.equal(b.get('state.recallMode'), false, 'çalışma kipi öbür sekmede kendiliğinden açılmamalı');
+  b.run(change('reading-size', '18'));
+  assert.equal(tabs.stored('altsatir-reading-v1').recallMode, true);
+  assert.equal(tabs.stored('altsatir-reading-v1').fontSize, 18);
+});
+
+test('yerel kayıt dolu olduğunda da iki sekmenin kelimeleri birleşir', async () => {
+  const idb = new Map();
+  const [a, b] = openTabs(2, { idb, fits: key => key !== 'altsatir-vocabulary-v1' });
+  const stored = () => idb.get('altsatir-vocabulary-v1').map(entry => entry.term).sort();
+  b.hide();
+  a.run(addWord('first'));
+  await settleTabs();
+  b.show();
+  b.run(addWord('second')); // veritabanındaki liste daha okunmadan
+  await settleTabs();
+  assert.deepEqual(stored(), ['first', 'second']);
+
+  a.run(`vocabulary = vocabulary.filter(entry => entry.term !== 'first'); persistVocabulary();`);
+  await settleTabs();
+  b.run(addWord('third'));
+  await settleTabs();
+  assert.deepEqual(stored(), ['second', 'third']);
+  assert.deepEqual(a.get('vocabulary.map(entry => entry.term).sort()'), ['second', 'third']);
+});
+
+const openScene = (name, lines = 8) => `loadStudyDataset({ name: '${name}', explicitTr: true, enCues: Array.from({ length: ${lines} }, (_, i) => ({ start: i * 4, end: i * 4 + 3, text: '${name} line ' + i + '.' })) }); saveSession();`;
+const sceneNames = 'sceneShelf.map(item => item.fileName).sort()';
+
+test('iki sekmede açılan sahneler kitaplıkta birlikte durur; kaldırılan sahne geri gelmez', async () => {
+  for (const idb of [null, new Map()]) {
+    const tabs = openTabs(2, { idb });
+    const [a, b] = tabs;
+    const shelf = () => (idb ? idb.get('altsatir-shelf-v1') : tabs.stored('altsatir-shelf-v1')).map(item => item.fileName).sort();
+    a.run(openScene('one.srt'));
+    b.run(openScene('two.srt'));
+    await settleTabs();
+    assert.deepEqual(shelf(), ['one.srt', 'two.srt'], 'ikinci sekme ilkinin sahnesini silmemeli');
+    assert.deepEqual(a.get(sceneNames), ['one.srt', 'two.srt']);
+
+    a.run(openScene('three.srt'));
+    await settleTabs();
+    b.hide();
+    a.run("removeShelfScene(sceneShelf.find(item => item.fileName === 'one.srt').id)");
+    b.run('selectLine(2, false); saveSession();'); // arka planda video ilerliyor
+    await settleTabs();
+    assert.deepEqual(shelf(), ['three.srt', 'two.srt'], 'kaldırılan sahne öbür sekmeden geri gelmemeli');
+    b.show();
+    await settleTabs();
+    assert.deepEqual(b.get(sceneNames), ['three.srt', 'two.srt']);
+  }
+});
+
+test('yerelde yer kalmadığı için yalnız veritabanında duran sahne silinmiş sayılmaz', async () => {
+  const idb = new Map();
+  const tabs = openTabs(2, { idb, fits: (key, value) => key !== 'altsatir-shelf-v1' || value.length < 2500 });
+  const [a, b] = tabs;
+  a.run(openScene('one.srt'));
+  a.run(openScene('two.srt'));
+  a.run(openScene('three.srt'));
+  await settleTabs();
+  assert.ok(tabs.stored('altsatir-shelf-v1').length < 3, 'yerel kopya sığmadığı için kısalmalı');
+  assert.deepEqual(b.get(sceneNames), ['one.srt', 'three.srt', 'two.srt']);
+  b.run(openScene('four.srt'));
+  await settleTabs();
+  assert.deepEqual(idb.get('altsatir-shelf-v1').map(item => item.fileName).sort(), ['four.srt', 'one.srt', 'three.srt', 'two.srt']);
+});
+
+test('açık kalan eski sekme, kapanırken öbür sekmedeki ilerlemeyi ve işaretleri geri almaz', async () => {
+  const tabs = openTabs(1);
+  const [a] = tabs;
+  const session = () => { const { current, visited, bookmarks } = tabs.stored('altsatir-session-v1'); return { current, visited: visited.sort(), bookmarks: bookmarks.sort() }; };
+  a.run(openScene('one.srt'));
+  const b = tabs.open(); // yeni sekme aynı çalışmayla açılır
+  a.hide();
+  b.run('startStudy(); for (const line of [1, 2, 3, 4, 5]) selectLine(line, false); toggleBookmark(2); saveSession();');
+  b.close();
+  a.close();
+  assert.deepEqual(session(), { current: 5, visited: [0, 1, 2, 3, 4, 5], bookmarks: [2] });
+
+  // Eski sekmede devam edilirse konum oraya geçer, öbür sekmenin gezdikleri ve işaretleri kalır.
+  a.show();
+  a.run('selectLine(1, false); toggleBookmark(1); saveSession();');
+  assert.deepEqual(session(), { current: 1, visited: [0, 1, 2, 3, 4, 5], bookmarks: [1, 2] });
+  a.run('selectLine(6, false); toggleBookmark(1); saveSession();');
+  assert.deepEqual(session(), { current: 6, visited: [0, 1, 2, 3, 4, 5, 6], bookmarks: [2] });
+  assert.deepEqual(tabs.stored('altsatir-shelf-v1')[0].bookmarks, [2]);
+});
+
+test('giriş sayfası açık kalan sekmeye dönünce öbür sekmede kalınan yer görünür; açık çalışma yerinden oynamaz', async () => {
+  const tabs = openTabs(1);
+  const [a] = tabs;
+  a.run(openScene('one.srt'));
+  a.run("$('new-files').listeners.click()");
+  const b = tabs.open();
+  a.hide();
+  b.run('startStudy(); selectLine(5, false); saveSession();');
+  a.show();
+  await settleTabs();
+  assert.equal(a.get('state.current'), 5);
+  assert.match(a.get("$('resume-position').textContent"), /^6 \/ 8/);
+
+  a.run('startStudy(); selectLine(3, false); saveSession();');
+  await settleTabs();
+  assert.equal(b.get('state.current'), 5, 'çalışılan sekme başka sekme yüzünden satır değiştirmemeli');
+});
+
+test('öbür sekmede eklenen Türkçe altyazı ve hazırlanan çeviriler, eski sekmede devam edilince kaybolmaz', async () => {
+  const tabs = openTabs(1);
+  const [a] = tabs;
+  a.run(openScene('one.srt'));
+  const b = tabs.open();
+  a.hide();
+  b.run(`
+    startStudy();
+    state.turkishRaw = state.rawCues.map(cue => ({ ...cue, text: 'Türkçe satır.' }));
+    state.turkishFileName = 'one.tr.srt';
+    cacheTranslation('Prepared elsewhere.', { text: 'Öbür sekmede hazırlandı.', source: 'online' });
+    saveSession();
+  `);
+  a.close();
+  const cached = () => tabs.stored('altsatir-translations-v1').map(([text]) => text).sort();
+  assert.deepEqual(cached(), ['Prepared elsewhere.']);
+  a.show();
+  a.run(`cacheTranslation('Prepared here.', { text: 'Burada hazırlandı.', source: 'online' }); selectLine(3, false); saveSession();`);
+  assert.deepEqual(cached(), ['Prepared elsewhere.', 'Prepared here.']);
+  assert.equal(tabs.stored('altsatir-session-v1').current, 3);
+  assert.equal(tabs.stored('altsatir-session-v1').turkishFileName, 'one.tr.srt');
+  assert.equal(tabs.stored('altsatir-session-v1').turkishRaw.length, 8);
+});
+
+test('boşaltılan kitaplık geri alınınca arada kaydedilen sahne de kalır', async () => {
+  const idb = new Map();
+  const [a] = openTabs(1, { idb });
+  a.run(openScene('one.srt'));
+  a.run(openScene('two.srt'));
+  a.run('clearSceneShelf()');
+  await settleTabs();
+  assert.deepEqual(idb.get('altsatir-shelf-v1').map(item => item.fileName), ['two.srt']);
+  a.run(openScene('three.srt'));
+  a.run('runUndoToast()');
+  await settleTabs();
+  assert.deepEqual(a.get(sceneNames), ['one.srt', 'three.srt', 'two.srt']);
+  assert.deepEqual(idb.get('altsatir-shelf-v1').map(item => item.fileName).sort(), ['one.srt', 'three.srt', 'two.srt']);
+});
+
+test('açılışta ilk kayıt, veritabanından daha okunmamış sahneleri silmez', async () => {
+  const idb = new Map();
+  const [first] = openTabs(1, { idb });
+  for (const name of ['one.srt', 'two.srt', 'three.srt']) first.run(openScene(name));
+  await settleTabs();
+  // Yerel kopyada yalnız son çalışma kalmış: tarayıcı kaydı doluydu.
+  const [next] = openTabs(1, { idb, initial: { 'altsatir-session-v1': JSON.stringify(idb.get('altsatir-session-v1')) } });
+  next.run(openScene('four.srt'));
+  await settleTabs();
+  assert.deepEqual(idb.get('altsatir-shelf-v1').map(item => item.fileName).sort(), ['four.srt', 'one.srt', 'three.srt', 'two.srt']);
+  assert.deepEqual(next.get(sceneNames), ['four.srt', 'one.srt', 'three.srt', 'two.srt']);
+});
+
+test('bölümler topluca yeniden seçilince öbür bölümlerdeki ilerleme sıfırlanmaz', async () => {
+  const c = withDom(app());
+  const srt = name => Array.from({ length: 6 }, (_, i) => `${i + 1}\n00:00:${String(i * 5 + 1).padStart(2, '0')},000 --> 00:00:${String(i * 5 + 4).padStart(2, '0')},000\nThis is line number ${i} of ${name}.\n`).join('\n');
+  c.season = ['show.S01E01.srt', 'show.S01E02.srt'].map(name => ({ name, size: 900, arrayBuffer: async () => new TextEncoder().encode(srt(name)).buffer }));
+  await vm.runInContext('handleSubtitleFiles(season)', c);
+  vm.runInContext(`
+    openShelfScene(sceneShelf.find(item => item.fileName === 'show.S01E02.srt').id);
+    selectLine(4, false);
+    toggleBookmark(2);
+    saveSession();
+  `, c);
+  await vm.runInContext('handleSubtitleFiles(season)', c);
+  assert.equal(vm.runInContext('fileName', c), 'show.S01E01.srt');
+  const second = vm.runInContext(`sceneShelf.find(item => item.fileName === 'show.S01E02.srt')`, c);
+  assert.equal(second.current, 4);
+  assert.deepEqual([...second.bookmarks], [2]);
+  assert.ok(second.visited.includes(4));
+});
+
+test('sekme değiştirilince bekleyen ilerleme hemen kaydedilir', () => {
+  const tabs = openTabs(1);
+  const [a] = tabs;
+  a.run(openScene('one.srt'));
+  a.run('selectLine(4, false);');
+  assert.equal(tabs.stored('altsatir-session-v1').current, 0);
+  a.hide();
+  assert.equal(tabs.stored('altsatir-session-v1').current, 4);
+});
+
+const clearEverything = `$('clear-all-data').listeners.click(); $('clear-all-data').listeners.click();`;
+const storedNames = (tabs, idb) => ({
+  local: tabs.keys().filter(key => key !== 'altsatir-tabs-v1').sort(),
+  database: [...idb.entries()].filter(([, value]) => !Array.isArray(value) || value.length).map(([key]) => key).sort()
+});
+
+test('tüm verileri silmek sitenin çevrimdışı kopyasına dokunmaz', async () => {
+  const deleted = [];
+  const c = withDom(app({}, { caches: { async keys() { return ['altsatir-shell-v24']; }, async delete(key) { deleted.push(key); return true; } } }));
+  vm.runInContext(clearEverything, c);
+  await settleTabs();
+  assert.deepEqual(deleted, [], 'önbellek silinirse site internetsiz açılmaz');
+  assert.match(c.document.getElementById('clear-data-status').textContent, /silindi/);
+});
+
+test('tüm veriler silinince açık olan öbür sekme de unutur ve hiçbir şeyi geri yazmaz', async () => {
+  for (const frozen of [false, true]) {
+    const idb = new Map();
+    const tabs = openTabs(2, { idb });
+    const [a, b] = tabs;
+    a.run(addWord('first'));
+    a.run(`markWordKnown('alibi'); $('reading-theme').value = 'dark'; saveReadingSettings();`);
+    a.run(openScene('one.srt'));
+    await settleTabs();
+    b.run(openScene('two.srt'));
+    b.run('selectLine(3, false);'); // kaydı daha bekliyor
+    await settleTabs();
+    a.show();
+    await settleTabs();
+
+    b.frozen = frozen; // tarayıcı uzun süre arkada kalan sekmeyi dondurur, haber sonradan alınır
+    a.run(clearEverything);
+    await settleTabs();
+    assert.deepEqual(storedNames(tabs, idb), { local: [], database: [] });
+    if (frozen) {
+      a.run(openScene('fresh.srt'));
+      await settleTabs();
+      b.frozen = false;
+      b.show();
+      await settleTabs();
+    }
+    const kept = frozen ? ['fresh.srt'] : [];
+    assert.equal(b.get('vocabulary.length + knownWords.size'), 0);
+    assert.deepEqual(b.get(sceneNames), kept);
+    assert.equal(b.c.document.documentElement.dataset.theme, 'light');
+    if (!frozen) {
+      assert.equal(b.get('state.english'), null);
+      assert.match(b.get("$('upload-message').textContent"), /başka bir sekmeden silindi/);
+    }
+
+    b.run(addWord('second'));
+    b.close();
+    await settleTabs();
+    assert.deepEqual(tabs.stored('altsatir-vocabulary-v1').map(entry => entry.term), ['second']);
+    assert.deepEqual((idb.get('altsatir-shelf-v1') || []).map(item => item.fileName), kept);
+    assert.equal(tabs.stored('altsatir-session-v1')?.fileName ?? null, kept[0] ?? null);
+  }
+});
+
+test('sahne açılır açılmaz tüm veriler silinirse süren kayıt sahneyi geri getirmez', async () => {
+  const idb = new Map([['altsatir-pending-share-v1', { text: 'yarım kalan paylaşım' }]]);
+  const tabs = openTabs(1, { idb });
+  const [a] = tabs;
+  a.run(openScene('one.srt') + clearEverything);
+  await settleTabs();
+  assert.deepEqual(a.get(sceneNames), []);
+  assert.deepEqual(storedNames(tabs, idb), { local: [], database: [] });
+});
+
+test('okunamayan kelime kaydı silindikten sonra yeni kelimeler yeniden saklanır', async () => {
+  const tabs = openTabs(1, { initial: { 'altsatir-vocabulary-v1': '{bozuk' } });
+  const [a] = tabs;
+  a.run(clearEverything);
+  await settleTabs();
+  a.run(addWord('first'));
+  assert.deepEqual(tabs.stored('altsatir-vocabulary-v1').map(entry => entry.term), ['first']);
+});
+
+/** Altyazı metnini sitenin okuduğu gibi okur; satırlar [başlangıç, bitiş, metin] olarak döner. */
+function readSubtitle(c, content) {
+  c.subtitleContent = content;
+  const { cues, trCues } = vm.runInContext('parseSubtitles(subtitleContent)', c);
+  const milliseconds = seconds => Math.round(seconds * 1000) / 1000;
+  const rows = list => list && Array.from(list, cue => [milliseconds(cue.start), milliseconds(cue.end), cue.text]);
+  return { cues: rows(cues), trCues: rows(trCues) };
+}
+
+/** Her öğesi bir kaydın satırları olan listeyi .srt metnine çevirir; kayıtlar dört saniyede bir başlar. */
+const toSrt = (records, startOf = index => index * 4) => records.map((lines, index) => {
+  const time = seconds => new Date(seconds * 1000).toISOString().slice(11, 23).replace('.', ',');
+  return `${index + 1}\n${time(startOf(index))} --> ${time(startOf(index) + 3)}\n${lines.join('\n')}\n`;
+}).join('\n');
+
+const subtitleFile = (name, text) => ({ name, size: text.length, arrayBuffer: async () => new TextEncoder().encode(text).buffer });
+
+test('satır sonları, boş satırları ya da zaman yazımı bozuk altyazı eksiksiz okunur', () => {
+  const c = app();
+  const srt = [
+    '1', '00:00:01,000 --> 00:00:04,000', "I didn't expect to see", 'you here tonight.', '',
+    '2', '00:00:05,000 --> 00:00:08,000', '1984', '',
+    '3', '00:00:09,000 --> 00:00:12,000', 'Are you going to tell me?', ''
+  ].join('\n');
+  const expected = [[1, 4, "I didn't expect to see you here tonight."], [5, 8, '1984'], [9, 12, 'Are you going to tell me?']];
+  const files = {
+    'sağlam dosya': srt,
+    'satır sonu CR CR LF': srt.replace(/\n/g, '\r\r\n'),
+    'her satırın arası boş': srt.replace(/\n/g, '\n\n'),
+    'zamandan sonra boş satır': srt.replace(/(-->.*\n)/g, '$1\n'),
+    'cümlenin içinde boş satır': srt.replace('to see\n', 'to see\n\n'),
+    'saniyenin kesri yok': srt.replace(/,000/g, ''),
+    'virgülden sonra boşluk': srt.replace(/,000/g, ', 000'),
+    'kesir iki noktayla ayrılmış': srt.replace(/,000/g, ':000'),
+    'ok işareti kısalmış': srt.replace(/-->/g, '–>')
+  };
+  for (const [damage, content] of Object.entries(files)) assert.deepEqual(readSubtitle(c, content).cues, expected, damage);
+
+  assert.deepEqual(readSubtitle(c, '1\n00:00:05 --> 00:00:05\nRun!\n').cues, [[5, 6, 'Run!']], 'kesirsiz dosyada kısa replik kaybolmamalı');
+});
+
+test('bozuk altyazı kaydı ve satır adları komşu repliğin metnine karışmaz', () => {
+  const c = app();
+  const srt = [
+    '1', '00:00:01,000 --> 00:00:04,000', 'First line.', '',
+    '2', '00:00:05,000 --> 00:00:08,000', '',
+    '3', '00:00:09,000 to 00:00:12,000', 'Unreadable time.', '',
+    '00:00:13,000 to 00:00:16,000', 'Unreadable time without a number.', '',
+    '5', '00:00:17,000 --> 00:00:20,000', 'Last line.'
+  ].join('\n');
+  assert.deepEqual(readSubtitle(c, srt).cues, [[1, 4, 'First line.'], [17, 20, 'Last line.']]);
+
+  const vtt = [
+    'WEBVTT', '',
+    'intro', '00:01.000 --> 00:04.000 align:start position:0%', 'First line.', '',
+    'second part', '00:05.000 --> 00:08.000', 'Second line.', '',
+    'NOTE yorum', '',
+    '00:09.000 --> 00:12.000', 'Last line.', '',
+    'NOTE', 'Dosyanın sonundaki yorum.'
+  ].join('\n');
+  assert.deepEqual(readSubtitle(c, vtt).cues, [[1, 4, 'First line.'], [5, 8, 'Second line.'], [9, 12, 'Last line.']]);
+});
+
+test('YouTube otomatik altyazısında kayan satırlar bir kez okunur, gerçek tekrarlar silinmez', () => {
+  const c = app();
+  const vtt = [
+    'WEBVTT', 'Kind: captions', 'Language: en', '',
+    '00:00:00.160 --> 00:00:02.470 align:start position:0%', ' ', 'hello<00:00:00.480><c> everyone</c><00:00:01.120><c> welcome</c>', '',
+    '00:00:02.470 --> 00:00:02.480 align:start position:0%', 'hello everyone welcome', ' ', '',
+    '00:00:02.480 --> 00:00:04.950 align:start position:0%', 'hello everyone welcome', 'to<00:00:02.639><c> my</c><00:00:02.800><c> channel</c>', '',
+    '00:00:04.950 --> 00:00:04.960 align:start position:0%', 'to my channel', ' ', '',
+    '00:00:04.960 --> 00:00:07.510 align:start position:0%', 'to my channel', 'today<00:00:05.120><c> we</c><00:00:05.440><c> will</c><00:00:05.600><c> cook</c>', ''
+  ].join('\n');
+  assert.deepEqual(readSubtitle(c, vtt).cues, [[0.16, 2.47, 'hello everyone welcome'], [2.48, 4.95, 'to my channel'], [4.96, 7.51, 'today we will cook']]);
+
+  const shouted = [['No!'], ['No!'], ['No!', 'Stop it!'], ['Stop it!'], ['Where are they?'], ['They are gone.']];
+  assert.deepEqual(readSubtitle(c, toSrt(shouted)).cues.map(cue => cue[2]), shouted.map(lines => lines.join(' ')));
+});
+
+test('İngilizcesi ve Türkçesi aynı dosyada olan altyazı iki dile ayrılır', () => {
+  const c = app();
+  const english = [
+    ["I didn't expect to see you here tonight."],
+    ['We are going to Kadıköy', 'with my brother.'],
+    ['Walter!'],
+    ['Are you going to tell me what happened?'],
+    ['Okay.'],
+    ['It is a long story and I am tired.'],
+    ['They are all going back to', 'Paris.']
+  ];
+  const turkish = [
+    ['Seni bu gece burada görmeyi beklemiyordum.'],
+    ['Kardeşimle Kadıköy’e', 'gidiyoruz.'],
+    ['Walter!'],
+    ['Bana ne olduğunu anlatacak mısın?'],
+    ['Tamam.'],
+    ['Uzun hikâye,', 'çok yorgunum.'],
+    ['Paris’e dönüyorlar.']
+  ];
+  const ass = pairs => ['[Script Info]', '[Events]', 'Format: Layer, Start, End, Style, Text',
+    ...pairs.map((lines, index) => `Dialogue: 0,0:00:${String(index * 4).padStart(2, '0')}.00,0:00:${String(index * 4 + 3).padStart(2, '0')}.00,Default,${lines.join('\\N{\\fs14}')}`)].join('\n');
+  const together = english.map((lines, index) => [...lines, ...turkish[index]]);
+  const files = {
+    'İngilizce üstte': toSrt(together),
+    'Türkçe üstte': toSrt(turkish.map((lines, index) => [...lines, ...english[index]])),
+    'aynı anda başlayan iki kayıt': toSrt(english.flatMap((lines, index) => [lines, turkish[index]]), index => Math.floor(index / 2) * 4),
+    '.ass dosyası': ass(together)
+  };
+  const texts = list => list.map((lines, index) => [index * 4, index * 4 + 3, lines.join(' ')]);
+  for (const [layout, content] of Object.entries(files)) {
+    assert.deepEqual(readSubtitle(c, content), { cues: texts(english), trCues: texts(turkish) }, layout);
+  }
+
+  // İki ayrı altyazıdan birleştirilen dosyada kayıtlar aynı anda başlamaz; her kaydın dili kendi sözcüklerinden anlaşılır.
+  const [apartEnglish, apartTurkish] = [english, turkish].map(list => list.filter(lines => lines[0] !== 'Walter!'));
+  const apart = readSubtitle(c, toSrt(apartEnglish.flatMap((lines, index) => [lines, apartTurkish[index]]), index => Math.floor(index / 2) * 4 + index % 2));
+  assert.deepEqual(apart, { cues: texts(apartEnglish), trCues: texts(apartTurkish).map(([start, end, text]) => [start + 1, end + 1, text]) });
+
+  // Bir dilde karşılığı olmayan iki satırlık replik ortadan bölünmez.
+  const uneven = [...together, ["I don't know what", "you're talking about."], ['Kimse ne istediğini', 'bilmiyor artık.'], ['I want you to repair the old', 'computer.']];
+  const { cues, trCues } = readSubtitle(c, toSrt(uneven));
+  assert.deepEqual(cues.slice(7), [[28, 31, "I don't know what you're talking about."], [36, 39, 'I want you to repair the old computer.']]);
+  assert.deepEqual(trCues.slice(7), [[32, 35, 'Kimse ne istediğini bilmiyor artık.']]);
+
+  // Dili belirsiz satır, küçük harfle başlıyorsa önceki satırın devamıdır.
+  const { cues: [first], trCues: [last] } = readSubtitle(c, toSrt([['We should leave this place in a', 'minute.', 'Hemen buradan ayrılıp eve doğru', 'gitmemiz gerek.'], ...together]));
+  assert.deepEqual([first[2], last[2]], ['We should leave this place in a minute.', 'Hemen buradan ayrılıp eve doğru gitmemiz gerek.']);
+});
+
+test('tek dilli altyazı iki dile bölünmez', () => {
+  const c = app();
+  const files = {
+    'arada Türkçe konuşulan İngilizce': [["I didn't expect to see you", 'here tonight, my friend.'], ['Şahin and Işık are waiting', 'for you with the others.'], ['What do you want', 'from them?'],
+      ['They told me about it.'], ['Şimdi değil, daha sonra görüşürüz.']],
+    'Türkçe': [['Seni bu gece burada', 'görmeyi beklemiyordum.'], ['Walter ve Wendy', 'seni bekliyorlar.'], ['Onlardan ne', 'istiyorsun?'], ['Oh my God!']],
+    'Almanca': [['Ich weiß nicht, was du', 'für uns tun möchtest.'], ['Wir müssen jetzt', 'nach Hause gehen.'], ['Schöne Grüße an', 'deine Mutter.'], ['Das ist nicht', 'für mich.']]
+  };
+  for (const [language, records] of Object.entries(files)) {
+    const { cues, trCues } = readSubtitle(c, toSrt(records));
+    assert.equal(trCues, null, language);
+    assert.deepEqual(cues.map(cue => cue[2]), records.map(lines => lines.join(' ')), language);
+  }
+});
+
+test('iki dilli dosya İngilizcesiyle açılır ve Türkçesi çeviri olarak eşleşir', async () => {
+  const record = (en, tr) => [[en, tr], ['Are you going to tell me what happened?', 'Bana ne olduğunu anlatacak mısın?'], ['We should probably sit down first.', 'Muhtemelen önce oturmalıyız.']];
+  const one = toSrt(record("I didn't expect to see you here.", 'Seni burada görmeyi beklemiyordum.'));
+  const two = toSrt(record('That is not what they told me.', 'Bana böyle söylemediler.'));
+  const study = c => vm.runInContext('({ fileName, english: state.english?.map(cue => cue.text)[0], turkish: state.turkishMatches?.[0] })', c);
+  const opened = (fileName, english, turkish) => ({ fileName, english, turkish });
+  const same = (actual, expected, message) => assert.deepEqual(JSON.parse(JSON.stringify(actual)), expected, message);
+
+  const single = withDom(app());
+  single.file = subtitleFile('one.tr.srt', one);
+  await vm.runInContext('handleFile(file)', single);
+  same(study(single), opened('one.tr.srt', "I didn't expect to see you here.", 'Seni burada görmeyi beklemiyordum.'), 'tek dosya');
+
+  // Kişinin ayrıca seçtiği Türkçe dosya, dosyanın içindekinin önüne geçer.
+  const chosen = withDom(app());
+  chosen.file = subtitleFile('one.srt', one);
+  chosen.turkish = subtitleFile('tr.srt', toSrt([['Burada olman büyük sürpriz.'], ['Ne oldu, anlatsana.'], ['Önce şöyle oturalım.']]));
+  await vm.runInContext('handleTurkishFile(turkish).then(() => handleFile(file))', chosen);
+  same(study(chosen), opened('one.srt', "I didn't expect to see you here.", 'Burada olman büyük sürpriz.'), 'ayrıca seçilen Türkçe');
+
+  const several = withDom(app());
+  several.files = [subtitleFile('one.srt', one), subtitleFile('two.srt', two)];
+  await vm.runInContext('handleSubtitleFiles(files)', several);
+  same(study(several), opened('one.srt', "I didn't expect to see you here.", 'Seni burada görmeyi beklemiyordum.'), 'birlikte seçilen dosyalar');
+  same(vm.runInContext("(({ rawCues, turkishRaw }) => [rawCues[0].text, turkishRaw?.[0].text])(sceneShelf.find(item => item.fileName === 'two.srt'))", several),
+    ['That is not what they told me.', 'Bana böyle söylemediler.'], 'kitaplığa eklenen dosya');
+
+  const pasted = withDom(app());
+  pasted.text = one;
+  await vm.runInContext("handlePastedText(text, 'Sahne')", pasted);
+  same(study(pasted), opened('Sahne', "I didn't expect to see you here.", 'Seni burada görmeyi beklemiyordum.'), 'yapıştırılan metin');
+
+  const added = withDom(app());
+  added.file = subtitleFile('en.srt', toSrt([["I didn't expect to see you here."], ['Are you going to tell me what happened?'], ['We should probably sit down first.']]));
+  added.turkish = subtitleFile('one.srt', one);
+  await vm.runInContext('handleFile(file).then(() => handleTurkishFile(turkish, true))', added);
+  same(study(added), opened('en.srt', "I didn't expect to see you here.", 'Seni burada görmeyi beklemiyordum.'), 'Türkçe altyazı olarak seçilen iki dilli dosya');
+});
+
+test('UTF-8 altyazıdaki tek bozuk bayt bütün dosyanın harflerini bozmaz', () => {
+  const c = app();
+  const text = 'I didn’t expect that… She’s “fine”.';
+  const damaged = Buffer.concat([Buffer.from(text, 'utf8'), Buffer.from([0xe2, 0x80]), Buffer.from(' The end.', 'utf8')]);
+  assert.equal(c.SubtitleCodec.decode(damaged), `${text}\ufffd The end.`);
+
+  // Windows-1254 metninde yan yana gelen iki bayt yanlışlıkla geçerli UTF-8 gibi görünebilir.
+  const windows1254 = Buffer.from([0x47, 0xdc, 0x94, 0x20, 0xfe, 0x65, 0x79, 0x20, 0xfe, 0x75]);
+  assert.equal(c.SubtitleCodec.decode(windows1254), 'GÜ” şey şu');
 });

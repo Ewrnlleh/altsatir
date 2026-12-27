@@ -114,6 +114,21 @@ const CONTEXT_RULES = {
   track: [[/\b(on|off|lose|keep|fast) track\b/i, 'yol / iz / takip'], [/\b(train|rail|race|sound) track\b/i, 'ray / pist / parça']]
 };
 
+/** Yalnız bir dilde geçen sık sözcükler. "her", "on", "can", "son" gibi iki dilde de olanlar bilerek yoktur. */
+const turkishWords = new Set(`
+  abi ama baba bak bana bekle belki beni benim bir biraz biz bize bizi bizim bu bunu bunun burada buraya da daha de dedi dikkat dinle dur efendim
+  elbette en evet gel gibi git hadi harika haydi hemen hep hepsi ile iyi kadar kendi kesinlikle ki merhaba mi misin mu musun ne neden nerede nereye niye
+  olan olarak oldu oldum olsun olur ona onlar onu onun orada oraya pardon peki sadece sakin sana selam sen seni senin siz sizi sizin sonra tabii tamam
+  var ve yani yap yapma yok zaman zaten
+`.trim().split(/\s+/));
+const englishWords = new Set(`
+  a all and any are as back because but by call come could did do does done find first for from get give go god gone good got had has have he hello help
+  here hi him his home how i if in into is it its just know let life like listen little look love make man many maybe me more must my name need never
+  nice no not nothing now of off ok okay old one only or our over please put really right run said say see she should sir so some sorry stay still stop
+  sure take tell than thank thanks that the their them then there these they this those time to told try up us very wait want was we well were what when
+  where which who why will with would yeah yes you your
+`.trim().split(/\s+/));
+
 globalThis.StudyTools = {
   sessionKey: 'altsatir-session-v1',
   shelfKey: 'altsatir-shelf-v1',
@@ -197,6 +212,16 @@ globalThis.StudyTools = {
     if (!this.validCues(cues)) throw new Error('Metin sınırı aşıldı veya içerik geçersiz.');
     return cues;
   },
+  /** YouTube'un transkript panelinde saatin yanına ekran okuyucular için yazdığı süre, örneğin "1 minute, 2 seconds". */
+  spokenTimes(seconds) {
+    const parts = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60];
+    const say = (names, separator) => parts.flatMap((amount, unit) => (amount ? [names(amount, unit)] : [])).join(separator) || names(0, 2);
+    return [
+      say((amount, unit) => `${amount} ${['hour', 'minute', 'second'][unit]}${amount === 1 ? '' : 's'}`, ', '),
+      say((amount, unit) => `${amount} ${['saat', 'dakika', 'saniye'][unit]}`, ' ')
+    ];
+  },
+
   parseYouTubeTranscript(content) {
     if (typeof content !== 'string') return null;
     if (content.length > this.limits.fileBytes) throw new Error('Metin çok büyük. En fazla 2 MB destekleniyor.');
@@ -211,13 +236,21 @@ globalThis.StudyTools = {
     };
     const soloTimeRe = /^\[?(?:(\d{1,2}):)?(\d{1,2}):(\d{2})\]?$/;
     const inlineTimeRe = /^\[?(?:(\d{1,2}):)?(\d{1,2}):(\d{2})\]?(?:\s*[-–—|:]\s*|\s+)(.+)$/;
+    // Panelden kopyalanınca saat, yazıyla süre ve cümle bitişik gelir: "0:1212 secondsSo in college".
+    const joinedTimeRe = /^(?:(\d{1,2}):)?(\d{1,2}):(\d{2})(\d.*)$/;
+    const chapterRe = /^(?:Chapter \d+:|\d+\. bölüm:)/i;
+    const withoutSpokenTime = (text, seconds) => {
+      const spoken = this.spokenTimes(seconds).find(label => text.startsWith(label));
+      return spoken ? text.slice(spoken.length).trim() : text;
+    };
 
     const entries = [];
     let pendingTime = null;
     let pendingLines = [];
+    const pendingText = () => withoutSpokenTime(pendingLines.join(' ').replace(/\s+/g, ' ').trim(), pendingTime);
     const flushPending = () => {
       if (pendingTime === null) return;
-      const text = pendingLines.join(' ').replace(/\s+/g, ' ').trim();
+      const text = pendingText();
       if (text) entries.push({ start: pendingTime, text });
       pendingTime = null;
       pendingLines = [];
@@ -238,18 +271,23 @@ globalThis.StudyTools = {
           continue;
         }
       }
-      const inline = line.match(inlineTimeRe);
+      const joined = line.match(joinedTimeRe);
+      const joinedSec = joined ? parseSec(joined[1], joined[2], joined[3]) : null;
+      const inline = joinedSec !== null && withoutSpokenTime(joined[4], joinedSec) !== joined[4] ? joined : line.match(inlineTimeRe);
       if (inline) {
         const sec = parseSec(inline[1], inline[2], inline[3]);
         if (sec !== null) {
           flushPending();
-          const text = inline[4].replace(/\s+/g, ' ').trim();
+          const text = withoutSpokenTime(inline[4].replace(/\s+/g, ' ').trim(), sec);
           if (text) entries.push({ start: sec, text });
           timestampLines++;
           continue;
         }
       }
-      if (pendingTime !== null) pendingLines.push(line);
+      if (pendingTime === null) continue;
+      // Bölüm başlığı söylenen bir cümle değildir; önceki satırın sonuna eklenmez.
+      if (chapterRe.test(line) && pendingText()) continue;
+      pendingLines.push(line);
     }
     flushPending();
 
@@ -271,7 +309,8 @@ globalThis.StudyTools = {
 
     const cues = merged.map((item, idx) => {
       const nextStart = merged[idx + 1]?.start;
-      const est = Math.max(2.0, Math.min(7.5, item.text.length * 0.075 + 1.1));
+      // YouTube satırları 15 saniyeyi bulabiliyor; süre, metnin okunma süresinden tahmin edilir.
+      const est = Math.max(2.0, Math.min(20, item.text.length * 0.075 + 1.1));
       let end = item.start + est;
       if (Number.isFinite(nextStart) && nextStart > item.start + 0.25) {
         end = Math.min(end, nextStart);
@@ -423,6 +462,82 @@ globalThis.StudyTools = {
     if (typeof e.note === 'string' && e.note.trim()) clean.note = e.note.trim().slice(0, 500);
     if (typeof e.category === 'string' && e.category.trim()) clean.category = e.category.trim().slice(0, 32);
     return clean;
+  },
+  vocabularyEntryKey(entry) {
+    return `${entry.term.toLowerCase()}\n${entry.sentence}`;
+  },
+  sanitizeVocabulary(list) {
+    const seen = new Set();
+    const clean = [];
+    for (const raw of Array.isArray(list) ? list : []) {
+      const valid = this.validateVocabularyEntry(raw);
+      if (!valid || seen.has(this.vocabularyEntryKey(valid))) continue;
+      seen.add(this.vocabularyEntryKey(valid));
+      clean.push(valid);
+      if (clean.length >= 2000) break;
+    }
+    return clean;
+  },
+  /**
+   * İki sekmede değişen listeyi birleştirir. `base` bu sekmenin son bildiği kayıt, `mine` şimdiki hâli, `theirs` öbür
+   * sekmenin yazdığı. Bu sekmede değişmeyen her şey öbüründen gelir. Kart desteleri kayıt nesnelerini tuttuğu için
+   * `mine` nesneleri yerinde güncellenir.
+   */
+  mergeVocabulary(base, mine, theirs) {
+    const byKey = list => new Map(list.map(entry => [this.vocabularyEntryKey(entry), entry]));
+    const differing = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(field => a[field] !== b[field]);
+    const before = byKey(base);
+    const stored = byKey(theirs);
+    const merged = mine.filter(entry => {
+      const key = this.vocabularyEntryKey(entry);
+      const old = before.get(key);
+      const other = stored.get(key);
+      stored.delete(key);
+      const changedHere = old ? differing(entry, old) : [];
+      if (!other) return !old || changedHere.length > 0;
+      for (const field of differing(entry, other)) {
+        if (changedHere.includes(field)) continue;
+        if (field in other) entry[field] = other[field];
+        else delete entry[field];
+      }
+      return true;
+    });
+    for (const [key, entry] of stored) if (!before.has(key)) merged.push(entry);
+    return merged;
+  },
+  /** Aynısı düz listeler için: iki tarafta eklenenler kalır, iki tarafta çıkarılanlar geri gelmez. */
+  mergeLists(base, mine, theirs) {
+    const before = new Set(base);
+    const here = new Set(mine);
+    return [...new Set([
+      ...theirs.filter(item => here.has(item) || !before.has(item)),
+      ...mine.filter(item => !before.has(item))
+    ])];
+  },
+  /** İki kitaplık kopyası: her sahnenin en yeni kaydı kalır, kaldırılmış sahneler geri gelmez. */
+  mergeShelves(mine, theirs, removed = []) {
+    const byId = new Map();
+    for (const item of [...mine, ...theirs]) {
+      if (removed.includes(item.id) || byId.get(item.id)?.updatedAt >= item.updatedAt) continue;
+      byId.set(item.id, item);
+    }
+    return [...byId.values()].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, this.maxShelfItems);
+  },
+  /**
+   * Aynı sahne iki sekmede ilerlediğinde. `base` bu sekmenin önceki kaydı, `mine` şimdiki hâli, `theirs` öbür sekmenin
+   * yazdığı. Burada değişmeyen alanlar öbüründen gelir; gezilen satırlar, işaretler ve çeviriler birleşir.
+   */
+  mergeStudies(base, mine, theirs) {
+    const merged = { ...mine };
+    const together = [['current', 'currentSource', 'cues', 'combined', 'visited'], ['turkishRaw', 'turkishFileName', 'turkishOffset'], ['mediaOffset'], ['youtubeVideoId']];
+    for (const fields of together) {
+      if (fields.some(field => JSON.stringify(mine[field]) !== JSON.stringify(base[field]))) continue;
+      for (const field of fields) merged[field] = theirs[field];
+    }
+    if (mine.cues.length === theirs.cues.length) merged.visited = [...new Set([...theirs.visited, ...mine.visited])];
+    merged.bookmarks = this.mergeLists(base.bookmarks, mine.bookmarks, theirs.bookmarks || []);
+    merged.translations = [...new Map([...(theirs.translations || []), ...mine.translations])].slice(-300);
+    return merged;
   },
   readVocabulary(storage) {
     try {
@@ -1522,6 +1637,79 @@ globalThis.StudyTools = {
       exact: n > 0 && matchedCount === n && m === n,
       tokens: expectedDisplay.map((word, idx) => ({ word, ok: matchedIndices.has(idx) }))
     };
+  },
+  /**
+   * Kayan altyazıda (YouTube'un otomatik altyazısı) her kayıt, bir öncekinin son satırıyla başlar.
+   * Satırları yalnız ilk göründükleri kayıtta bırakır. Kayıtlar: [{ start, end, lines }]
+   */
+  unrollLines(records) {
+    const repeated = records.map(({ lines }, index) => {
+      const previous = index ? records[index - 1].lines : [];
+      for (let count = Math.min(previous.length, lines.length); count > 0; count--) {
+        if (previous.slice(-count).join('\n') === lines.slice(0, count).join('\n')) return count;
+      }
+      return 0;
+    });
+    const rolling = records.filter(({ lines }, index) => repeated[index] && repeated[index] < lines.length).length;
+    if (rolling < records.length * 0.3) return records;
+    return records.map((record, index) => ({ ...record, lines: record.lines.slice(repeated[index]) })).filter(record => record.lines.length);
+  },
+  /** Satırdaki İngilizce sözcük sayısından Türkçe sözcük sayısını çıkarır. Özel adlar ve iki dilde de geçen sözcükler sayılmaz. */
+  englishLeaning(line) {
+    const text = line.normalize('NFC').replace(/’/g, "'");
+    let leaning = 0;
+    for (const { 0: word, index } of text.matchAll(/[A-Za-zÇĞİÖŞÜçğıöşüâîû]+(?:'[A-Za-zÇĞİÖŞÜçğıöşüâîû]+)?/g)) {
+      const lower = word.toLowerCase().replace(/\u0307/g, '');
+      const capitalized = /^[A-ZÇĞİÖŞÜ][a-zçğıöşüâîû]/.test(word);
+      const insideSentence = /[\p{L}\d,]\s$/u.test(text.slice(0, index));
+      if (turkishWords.has(lower) || /'(?:y?[aeıiuü]|[dt][ae]n?|n?[ıiuü]n|y?l[ae])$|[iu]yor/.test(lower)) leaning--;
+      else if (englishWords.has(lower) || /'(?:s|t|m|re|ve|ll|d)$/.test(lower)) leaning++;
+      else if (/[çğıöşü]|(?:ecek|[ae]r[ae]k|m[ae][kz]|[iu][mn][iu]z|[dt]i[mnk]|d[iu]r|l[iu]k|nin|y[iu])$/.test(lower)) leaning -= capitalized && insideSentence ? 0 : 1;
+      else if (/[wqx]|th|sh|ch|ck|gh|ou|oo|ee|ea|ing$/.test(lower)) leaning += capitalized ? 0 : 1;
+    }
+    return leaning;
+  },
+  /**
+   * İngilizcesi ve Türkçesi aynı dosyada olan altyazıyı ayırır: { english, turkish }. Tek dilli altyazıda null döner.
+   * İki dil aynı kaydın satırları ya da ayrı kayıtlar olabilir. Kayıtlar: [{ start, end, lines }]
+   */
+  splitLanguages(records) {
+    const moments = [];
+    for (const { start, end, lines } of records) {
+      const rows = lines.map(text => ({ text, leaning: this.englishLeaning(text) }));
+      const previous = moments[moments.length - 1];
+      if (previous && previous.start === start && previous.end === end) previous.rows.push(...rows);
+      else moments.push({ start, end, rows });
+    }
+    const several = moments.filter(({ rows }) => rows.length > 1);
+    const opposite = sign => several.filter(({ rows }) => rows[0].leaning * sign > 0 && rows[rows.length - 1].leaning * sign < 0).length;
+    const englishFirst = opposite(1) >= opposite(-1);
+    const paired = several.length > 0 && Math.max(opposite(1), opposite(-1)) >= several.length * 0.4;
+
+    const leaning = rows => rows.reduce((sum, row) => sum + row.leaning, 0);
+    const length = rows => rows.reduce((sum, row) => sum + row.text.length, 0);
+    const result = { english: [], turkish: [] };
+    for (const { start, end, rows } of moments) {
+      let best = null;
+      for (let cut = 0; cut <= rows.length; cut++) {
+        const parts = [rows.slice(0, cut), rows.slice(cut)];
+        const [english, turkish] = englishFirst ? parts : parts.reverse();
+        const both = english.length > 0 && turkish.length > 0;
+        if (both && !paired) continue;
+        // Dili belirsiz satırın yerini sözcükler değil, yazılış belirler: ikinci dil genellikle biten cümlenin
+        // ardından büyük harfle başlar ve iki dilin uzunlukları birbirine yakındır.
+        const seam = both && (/[.!?…]["'”’)\]]*$/.test(rows[cut - 1].text) ? 1 : 0) + (/^\P{L}*\p{Ll}/u.test(rows[cut].text) ? 0 : 1);
+        const layout = both ? 0.5 + seam - Math.abs(length(english) - length(turkish)) / length(rows) : english.length ? 0.5 : 0;
+        const score = leaning(english) - leaning(turkish) + layout;
+        if (!best || score > best.score) best = { score, english, turkish };
+      }
+      for (const language of ['english', 'turkish']) {
+        if (best[language].length) result[language].push({ start, end, lines: best[language].map(row => row.text) });
+      }
+    }
+    const isLanguage = (part, code) => part.length >= moments.length * 0.25 &&
+      this.detectSubtitleLanguage(part.map(({ lines }) => ({ text: lines.join(' ') }))) === code;
+    return isLanguage(result.english, 'en') && isLanguage(result.turkish, 'tr') ? result : null;
   },
   detectSubtitleLanguage(cues, fileName = '') {
     let trScore = 0;

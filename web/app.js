@@ -1,5 +1,5 @@
 /**
- * v22 ve öncesinin Service Worker'ı dosyaları tek tek yenilediği için bu betikler eski tasarımın sayfasıyla açılabilir.
+ * v22 ve öncesinin Service Worker'ı dosyaları tek tek yenilediği için bu betikler eski bir sayfayla açılabilir.
  * O zaman karışık önbelleği siler ve sayfayı bir kez yeniler. Eski ziyaretçi kalmayınca silinebilir.
  */
 async function replaceOutdatedPage() {
@@ -12,7 +12,7 @@ async function replaceOutdatedPage() {
   await Promise.all(keys.filter(key => /^altsatir-shell-v(1?\d|2[0-2])$/.test(key)).map(key => caches.delete(key)));
   location.reload();
 }
-if (!$('study-still') && typeof navigator !== 'undefined' && navigator.serviceWorker?.controller) replaceOutdatedPage().catch(() => {});
+if (typeof applyTheme !== 'function' && typeof navigator !== 'undefined' && navigator.serviceWorker?.controller) replaceOutdatedPage().catch(() => {});
 
 // Event listeners
 $('english-file').addEventListener('change', event => handleSubtitleFiles(event.target.files));
@@ -633,7 +633,7 @@ $('import-json-input').addEventListener('change', async event => {
         }
       }
       sceneShelf = [...byId.values()].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, StudyTools.maxShelfItems);
-      persistShelf();
+      persistShelf({ restored: incomingScenes.map(scene => scene.id) });
       renderSceneShelf();
     }
 
@@ -660,7 +660,7 @@ $('forget-session').addEventListener('click', () => {
   const activeId = state.english?.length ? StudyTools.sceneId(fileName, state.rawCues || state.english) : '';
   if (activeId) {
     sceneShelf = sceneShelf.filter(item => item.id !== activeId);
-    persistShelf();
+    persistShelf({ removed: [activeId] });
   }
   resetActiveStudy();
   try { localStorage.removeItem(StudyTools.sessionKey); localStorage.removeItem(translationCacheKey); } catch { /* Storage may be disabled. */ }
@@ -672,6 +672,8 @@ $('forget-session').addEventListener('click', () => {
 });
 
 document.addEventListener('click', event => {
+  // Sayfa zaten değişiyor; pencereyi kapatıp geçmişte geri gitmek yeni sayfanın açılmasını kesebilir.
+  if (event.target?.closest?.('a[href]:not([target]), #sw-reload-button')) return;
   const menu = $('study-menu');
   if (menu.open && !menu.contains?.(event.target)) menu.open = false;
   const popover = $('word-popover');
@@ -682,6 +684,67 @@ document.addEventListener('click', event => {
     renderWordSelection();
   }
 });
+
+/** En üstte duran pencereyi kapatır; Escape ve geri tuşu aynı sırayı izler. Açık pencere yoksa false döner. */
+function closeTopWindow() {
+  const menu = $('study-menu');
+  if (activeOverlay) {
+    stopSpeech();
+    closeDrawers();
+  } else if (state.selectedWord) {
+    state.selectedWord = null;
+    state.phraseMode = false;
+    renderWordSelection();
+    stopSpeech();
+  } else if (state.mediaPseudoFullscreen) {
+    state.mediaPseudoFullscreen = false;
+    syncMediaStage();
+  } else if (menu?.open) {
+    menu.open = false;
+    menu.querySelector?.('summary')?.focus?.();
+  } else {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Açılan her pencere tarayıcı geçmişine bir adım ekler; böylece geri tuşu siteden çıkmak yerine pencereyi kapatır.
+ * Pencere başka bir yolla kapanınca adımı geri alınır, yoksa geri tuşuna bir kez boşuna basmak gerekirdi.
+ */
+function initBackButton() {
+  if (typeof MutationObserver === 'undefined' || typeof history === 'undefined') return;
+  const windows = ['vocabulary-panel', 'insights-drawer', 'shortcuts-modal', 'word-popover'].map($);
+  const menu = $('study-menu');
+  const stage = $('media-stage');
+  const openCount = () => windows.filter(node => !node.classList.contains('hidden')).length +
+    Number(menu.open) + Number(stage.classList.contains('is-pseudo-fullscreen'));
+  const stepCount = () => history.state?.openWindows || 0;
+  // Geri gitmek anlık değildir. Sonucu gelene kadar geçmişe dokunulmaz; hiç gelmezse bir saniye sonra vazgeçilir.
+  let returningUntil = 0;
+
+  const matchSteps = () => {
+    if (performance.now() < returningUntil) return;
+    const open = openCount();
+    // Tarayıcı geri giderken sayfayı pencerenin açıldığı yere kaydırmasın.
+    history.scrollRestoration = open ? 'manual' : 'auto';
+    for (let step = stepCount() + 1; step <= open; step++) history.pushState({ openWindows: step }, '');
+    const extra = stepCount() - open;
+    if (extra > 0) {
+      returningUntil = performance.now() + 1000;
+      history.go(-extra);
+    }
+  };
+
+  window.addEventListener('popstate', () => {
+    if (performance.now() < returningUntil) returningUntil = 0;
+    else while (openCount() > stepCount() && closeTopWindow());
+    matchSteps();
+  });
+  const observer = new MutationObserver(matchSteps);
+  for (const node of [...windows, menu, stage]) observer.observe(node, { attributes: true, attributeFilter: ['class', 'open'] });
+  matchSteps();
+}
 
 document.addEventListener('keydown', event => {
   const dialog = activeOverlay ? $(activeOverlay) : null;
@@ -709,8 +772,7 @@ document.addEventListener('keydown', event => {
     }
     if (event.key === 'Escape' || (!inEditable && !hasModifier && event.key === '?' && activeOverlay === 'shortcuts-modal')) {
       event.preventDefault();
-      stopSpeech();
-      closeDrawers();
+      closeTopWindow();
       return;
     }
     if (!inEditable && !hasModifier && activeOverlay === 'vocabulary-panel' && vocabTab === 'cards' && flashcardIndex < flashcardDeck.length) {
@@ -823,24 +885,7 @@ document.addEventListener('keydown', event => {
   if (inEditable || hasModifier) return;
 
   if (event.key === 'Escape') {
-    if (state.selectedWord) {
-      state.selectedWord = null;
-      state.phraseMode = false;
-      renderWordSelection();
-      stopSpeech();
-      return;
-    }
-    if (state.mediaPseudoFullscreen) {
-      state.mediaPseudoFullscreen = false;
-      syncMediaStage();
-      return;
-    }
-    const menu = $('study-menu');
-    if (menu?.open) {
-      menu.open = false;
-      menu.querySelector?.('summary')?.focus?.();
-      return;
-    }
+    if (closeTopWindow()) return;
     const settingsPanel = $('settings-panel');
     if (settingsPanel && !settingsPanel.classList.contains('hidden')) {
       closeSettingsPanel();
@@ -943,7 +988,24 @@ document.addEventListener('keydown', event => {
   }
 });
 
-window.addEventListener('pagehide', saveSession);
+window.addEventListener('pagehide', () => saveSession());
+
+let refreshTimer = null;
+window.addEventListener('storage', event => {
+  if (event.key !== tabStampKey) return;
+  forgetIfCleared();
+  if (document.visibilityState === 'hidden') return;
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(refreshFromOtherTabs, 150);
+});
+document.addEventListener('visibilitychange', () => {
+  // Telefon arka plandaki sekmeyi haber vermeden kapatabilir; bekleyen kayıt sekmeden çıkarken yazılır.
+  if (document.visibilityState === 'hidden') saveSession();
+  else refreshFromOtherTabs();
+});
+window.addEventListener('pageshow', event => {
+  if (event.persisted) refreshFromOtherTabs();
+});
 let vocabSearchTimer = null;
 $('vocabulary-search').addEventListener('input', () => {
   clearTimeout(vocabSearchTimer);
@@ -973,9 +1035,12 @@ try {
       throw new Error('Kayıtlı kelime listesi doğrulanamadı.');
     }
     vocabulary = entries.map(entry => StudyTools.validateVocabularyEntry(entry));
+    synced.vocabulary = JSON.stringify(vocabulary);
   }
   readingSettings = StudyTools.readSettings(localStorage);
-  knownWords = new Set(StudyTools.readKnownWords(localStorage));
+  synced.settings = { ...readingSettings };
+  synced.knownWords = StudyTools.readKnownWords(localStorage);
+  knownWords = new Set(synced.knownWords);
 } catch {
   vocabularyStorageProblem = true;
   $('vocabulary-status').textContent = 'Kayıtlı kelime listesi okunamadı. Mevcut kayıt korunuyor; değişiklikler yalnızca bu oturumda.';
@@ -990,6 +1055,7 @@ applyReadingSettings();
 restoreTranslationCache();
 restoreShelf();
 restoreSession();
+initBackButton();
 hydrateFromIndexedDb();
 if (typeof initSwipeNavigation === 'function') initSwipeNavigation();
 

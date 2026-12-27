@@ -42,28 +42,25 @@
     return chosen && Number.isFinite(chosen.currentTime) ? Number(chosen.currentTime.toFixed(3)) : 0;
   }
 
-  function readActiveYouTubeCaption() {
+  let lastTranscripts = { videoId: '', enCues: [], trCues: null, noEnglish: false };
+
+  async function readActiveYouTubeCaption() {
+    const currentTime = getActiveVideoTime();
     const live = [...document.querySelectorAll('.ytp-caption-segment')]
       .map(node => (node.textContent || '').trim())
       .filter(Boolean)
       .join(' ')
       .replace(/\s+/g, ' ')
       .trim();
-    if (live) return { activeText: live, enCues: [], currentTime: getActiveVideoTime() };
+    // Ekrandaki altyazı Türkçeyse İngilizcesi videonun altyazı metninden bulunur.
+    if (live && core.textLanguage(live) === 'en') return { activeText: live, enCues: [], trCues: null, currentTime };
 
-    const panelNodes = [...document.querySelectorAll('ytd-transcript-segment-renderer')];
-    if (panelNodes.length) {
-      const items = [];
-      for (const node of panelNodes) {
-        const timeText = (node.querySelector('.segment-timestamp')?.textContent || '').trim();
-        const text = (node.querySelector('.segment-text, yt-formatted-string.segment-text')?.textContent || '').trim();
-        if (timeText && text) items.push({ timeText, text });
-      }
-      const cues = core.parseTranscriptSegments(items);
-      if (cues.length) return { activeText: '', enCues: cues, currentTime: getActiveVideoTime() };
-    }
-
-    return { activeText: '', enCues: [], currentTime: getActiveVideoTime() };
+    const videoId = core.extractYouTubeVideoId(location.href);
+    const known = lastTranscripts.videoId === videoId && (lastTranscripts.enCues.length || lastTranscripts.noEnglish);
+    if (!known) lastTranscripts = { videoId, ...await core.readYouTubeTranscripts(videoId) };
+    const { enCues, trCues, noEnglish } = lastTranscripts;
+    if (enCues.length || noEnglish) return { activeText: '', enCues, trCues, currentTime, noEnglish };
+    return { activeText: '', enCues: core.englishOnly(core.readTranscriptPanel(document)), trCues: null, currentTime };
   }
 
   function setTempLabel(btn, label, bg) {
@@ -81,9 +78,9 @@
     event.stopPropagation();
     const btn = event.currentTarget;
     if (!chrome?.storage?.local) return;
-    const capture = readActiveYouTubeCaption();
+    const capture = await readActiveYouTubeCaption();
     if (!capture.activeText && !capture.enCues.length) {
-      setTempLabel(btn, 'Altyazı aç', 'rgba(254, 243, 199, 0.96)');
+      setTempLabel(btn, capture.noEnglish ? 'İngilizcesi yok' : 'Altyazı aç', 'rgba(254, 243, 199, 0.96)');
       return;
     }
     try {
@@ -93,7 +90,7 @@
         title: cleanTitle(),
         activeText: capture.activeText,
         enCues: capture.enCues,
-        trCues: null,
+        trCues: capture.trCues,
         currentTime: capture.currentTime
       });
       if (next.length > prev.length) {

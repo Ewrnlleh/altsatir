@@ -81,6 +81,7 @@ function startStaticServer() {
   const overrides = new Map();
 
   const server = http.createServer((req, res) => {
+    if (overrides.get('bağlantı yok')) { req.socket.destroy(); return; }
     const url = new URL(req.url || '/', 'http://127.0.0.1');
     let relPath = decodeURIComponent(url.pathname);
     if (relPath === '/') relPath = '/index.html';
@@ -96,7 +97,7 @@ function startStaticServer() {
       const ext = path.extname(resolved).toLowerCase();
       res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
       const rewrite = overrides.get(url.pathname);
-      if (rewrite) res.end(rewrite(fs.readFileSync(resolved, 'utf8')));
+      if (rewrite) Promise.resolve(rewrite(fs.readFileSync(resolved, 'utf8'))).then(body => res.end(body));
       else fs.createReadStream(resolved).pipe(res);
       return;
     }
@@ -147,8 +148,8 @@ class CdpClient {
         if (msg.error) reject(new Error(`${msg.error.message} (${msg.error.code})`));
         else resolve(msg.result);
       } else if (msg.method) {
-        const handlers = this.listeners.get(msg.method) || [];
-        for (const fn of handlers) fn(msg.params);
+        // Dinleyici kendini listeden çıkarabilir; kopya üzerinde dönülmezse sıradaki atlanır.
+        for (const fn of [...this.listeners.get(msg.method) || []]) fn(msg.params);
       }
     });
   }
@@ -226,8 +227,26 @@ const MIXING_WORKER = `
     }));
   });`;
 
+/** YouTube'un izleme sayfasından eklentinin okuduğu parçalar: oynatıcı düğmeleri ve açık transkript paneli. */
+const youTubePage = line => `<!doctype html><meta charset="utf-8"><title>(3) Kahve molası - YouTube</title><link rel="icon" href="data:,">
+  <video></video><div class="ytp-right-controls"></div>
+  <transcript-segment-view-model>
+    <div aria-hidden="true" class="ytwTranscriptSegmentViewModelTimestamp ytwTranscriptSegmentViewModelTimestampActive">0:05</div>
+    <div class="ytwTranscriptSegmentViewModelTimestampA11yLabel">5 seconds</div>
+    <span class="ytAttributedStringHost" role="text">${line}</span>
+  </transcript-segment-view-model>
+  <ytd-transcript-segment-renderer>
+    <div class="segment-timestamp"> 0:09 </div><yt-formatted-string class="segment-text"> Old layout: ${line} </yt-formatted-string>
+  </ytd-transcript-segment-renderer>`;
+
+/** YouTube'un transkript panelini dolduran cevap: [saniye, metin] satırları. */
+const youTubePanel = rows => ({ contents: rows.map(([startTimeSeconds, simpleText]) => ({ macroMarkersPanelItemViewModel: {
+  item: { timelineItemViewModel: { contentItems: [{ transcriptSegmentViewModel: { simpleText } }] } },
+  onTap: { innertubeCommand: { watchEndpoint: { startTimeSeconds } } }
+} })) });
+
 /** Gerçek klavye, fare ve ekran ölçümüyle, daha önce yaşanmış hataları arar. Tüm bulguları birlikte bildirir. */
-async function checkRegressions({ cdp, origin, overrides }) {
+async function checkRegressions({ cdp, origin, overrides, openTab }) {
   const failures = [];
   const check = async (name, fn) => {
     try { await fn(); } catch (err) {
@@ -236,11 +255,11 @@ async function checkRegressions({ cdp, origin, overrides }) {
     }
   };
   const pause = ms => new Promise(r => setTimeout(r, ms));
-  const waitFor = async (expression, what, timeoutMs = 4000) => {
+  const waitFor = async (expression, what, timeoutMs = 4000, tab = cdp) => {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
       // Sayfa yenilenirken değerlendirme düşebilir; bir sonraki turda yeniden denenir.
-      if (await cdp.eval(expression).catch(() => false)) return;
+      if (await tab.eval(expression).catch(() => false)) return;
       await pause(40);
     }
     throw new Error(`${what} beklendi ama olmadı`);
@@ -292,6 +311,20 @@ async function checkRegressions({ cdp, origin, overrides }) {
     await cdp.eval(`document.getElementById('quick-sample').click()`);
     await waitFor(`document.querySelector('#transcript .is-current .subtitle-word')?.checkVisibility()`, 'örnek sahne');
   };
+  /** Kısa bir videoyu tarayıcıda üretip çalışmaya bağlar; test dosyası gerekmez. */
+  const attachVideo = () => cdp.eval(`(async () => {
+    const canvas = Object.assign(document.createElement('canvas'), { width: 160, height: 90 });
+    const paint = canvas.getContext('2d');
+    const recorder = new MediaRecorder(canvas.captureStream(20), { mimeType: 'video/webm' });
+    const parts = [];
+    recorder.ondataavailable = event => parts.push(event.data);
+    const timer = setInterval(() => paint.fillRect(Math.random() * 120, 0, 40, 90), 40);
+    recorder.start();
+    await new Promise(resolve => setTimeout(resolve, 400));
+    await new Promise(resolve => { recorder.onstop = resolve; recorder.stop(); });
+    clearInterval(timer);
+    attachMediaFile(new File(parts, 'film.webm', { type: 'video/webm' }));
+  })()`);
   const openToolsMenu = async () => {
     await clickOn('#study-menu > summary');
     await waitFor(`document.getElementById('study-menu').open`, 'Araçlar menüsü');
@@ -497,6 +530,219 @@ async function checkRegressions({ cdp, origin, overrides }) {
     assert.equal(await cdp.eval(`[...document.querySelectorAll('#sample-scene-grid > *')].indexOf(document.activeElement)`), 1);
   });
 
+  await openSampleScene();
+  await check('Tam ekran özelliği olmayan telefonda (iPhone) kelime kutusu ve paneller videonun üstünde açılır', async () => {
+    await setWidth(390, 780);
+    await cdp.eval('delete Element.prototype.requestFullscreen; delete Element.prototype.webkitRequestFullscreen');
+    await attachVideo();
+    await clickOn('#media-fullscreen-corner');
+    await waitFor(`document.getElementById('media-stage').classList.contains('is-pseudo-fullscreen')`, 'tam ekran video');
+    await clickOn('#media-caption-en .subtitle-word');
+    await clickOn('#popover-listen');
+    await clickOn('#popover-close');
+    await cdp.eval('openShortcutsModal()');
+    await clickOn('#close-shortcuts-modal');
+  });
+  await setWidth(1280);
+
+  await check('Koyu temada sayfa, betiklerin inmesi sürerken de koyudur', async () => {
+    await freshVisit();
+    await cdp.send('Network.enable');
+    await cdp.send('Network.setBypassServiceWorker', { bypass: true });
+    await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
+    let deliver;
+    try {
+      const looks = {};
+      for (const theme of ['dark', 'system', 'light']) {
+        await cdp.eval(`localStorage.setItem('altsatir-reading-v1', JSON.stringify({ theme: '${theme}' }))`);
+        const requested = new Promise(resolve => {
+          overrides.set('/app.js', source => new Promise(done => { deliver = () => done(source); resolve(); }));
+        });
+        await cdp.waitForLoad(async () => {
+          await cdp.send('Page.navigate', { url: `${origin}/` });
+          await requested;
+          await waitFor(`document.readyState === 'interactive'`, 'sayfanın okunması');
+          looks[theme] = await cdp.eval(`getComputedStyle(document.body).backgroundColor + ' ' + document.querySelector('meta[name="theme-color"]').content`);
+          deliver();
+        });
+      }
+      const dark = 'rgb(11, 26, 20) #0b1a14';
+      assert.deepEqual(looks, { dark, system: dark, light: 'rgb(242, 246, 241) #f2f6f1' });
+    } finally {
+      deliver?.();
+      overrides.delete('/app.js');
+      await cdp.send('Emulation.setEmulatedMedia', { features: [] });
+      await cdp.send('Network.setBypassServiceWorker', { bypass: false });
+    }
+  });
+
+  const historySteps = () => cdp.send('Page.getNavigationHistory');
+  const pressBack = async (direction = -1) => {
+    const { currentIndex, entries } = await historySteps();
+    await cdp.send('Page.navigateToHistoryEntry', { entryId: entries[currentIndex + direction].id });
+    await pause(250);
+  };
+  /** Bulunulan adres ve ekranda açık duran pencereler. */
+  const openWindows = () => cdp.eval(`[location.pathname + location.hash, ...['shortcuts-modal', 'vocabulary-panel', 'word-popover', 'study-menu'].filter(id => {
+    const node = document.getElementById(id);
+    return node && (node.tagName === 'DETAILS' ? node.open : !node.classList.contains('hidden'));
+  }), document.querySelector('.is-pseudo-fullscreen') ? 'video' : ''].filter(Boolean).join(' ')`);
+  /** Siteye başka bir sayfadan gelir; geri tuşunun siteden çıkıp çıkmadığı böyle anlaşılır. */
+  const arriveFromAnotherPage = async () => {
+    await freshVisit();
+    await cdp.waitForLoad(() => cdp.send('Page.navigate', { url: `${origin}/404.html` }));
+    await cdp.waitForLoad(() => cdp.send('Page.navigate', { url: `${origin}/` }));
+  };
+  const openSceneHere = async () => {
+    await cdp.eval(`document.getElementById('quick-sample').click()`);
+    await waitFor(`document.querySelector('#transcript .is-current .subtitle-word')?.checkVisibility()`, 'örnek sahne');
+  };
+
+  await check('Geri tuşu açık pencereyi kapatır, siteden çıkmaz', async () => {
+    await arriveFromAnotherPage();
+    await clickOn('#topbar-vocab-button');
+    assert.equal(await openWindows(), '/ vocabulary-panel');
+    await pressBack();
+    assert.equal(await openWindows(), '/', 'kelime paneli');
+
+    await setWidth(390, 640);
+    await openSceneHere();
+    await openToolsMenu();
+    await pressBack();
+    assert.equal(await openWindows(), '/', 'Araçlar menüsü');
+    await clickOn('#transcript .is-current .subtitle-word');
+    await cdp.eval('openShortcutsModal()');
+    assert.equal(await openWindows(), '/ shortcuts-modal word-popover');
+    await pressBack();
+    assert.equal(await openWindows(), '/ word-popover', 'üst üste iki pencere birer birer kapanır');
+    await pressBack();
+    assert.equal(await openWindows(), '/', 'kelime kartı');
+    await pressBack();
+    assert.equal(await openWindows(), '/404.html');
+  });
+  await setWidth(1280);
+
+  await check('Pencere geri tuşu dışında bir yolla kapanınca geri tuşu yine tek basışta önceki sayfaya döner', async () => {
+    await arriveFromAnotherPage();
+    await clickOn('#topbar-vocab-button');
+    await clickOn('#close-vocab-drawer');
+    await pressBack();
+    assert.equal(await openWindows(), '/404.html');
+
+    // Pencereler arasında geçmek, ileri tuşu, sayfayı yenilemek ve sayfa içi bağlantı da fazladan adım bırakmaz.
+    await arriveFromAnotherPage();
+    await openSceneHere();
+    await clickOn('#transcript .is-current .subtitle-word');
+    await clickOn('#quick-review');
+    assert.equal(await openWindows(), '/ vocabulary-panel');
+    await pressKey('Escape');
+    await pause(150);
+    await pressBack(1);
+    assert.equal(await openWindows(), '/', 'ileri tuşu kapanmış pencerenin adımında durmaz');
+    await clickOn('#quick-review');
+    await cdp.waitForLoad(() => cdp.send('Page.reload'));
+    await waitFor('history.state === null', 'yenilenen sayfada kapanmış pencerenin adımının geri alınması');
+    await cdp.eval(`document.querySelector('.skip-link').click()`);
+    await pause(150);
+    assert.equal(await openWindows(), '/#main-content');
+    await pressBack();
+    assert.equal(await openWindows(), '/');
+    await pressBack();
+    assert.equal(await openWindows(), '/404.html');
+  });
+
+  await check('Pencere açıkken kaydırılan sayfa, pencere kapanınca yerinde kalır', async () => {
+    await setWidth(390, 640);
+    await openSampleScene();
+    for (const close of [() => pressKey('Escape'), pressBack]) {
+      await cdp.eval('scrollTo(0, 0)');
+      await clickOn('#transcript .is-current .subtitle-word');
+      const place = await cdp.eval('scrollTo(0, 260), scrollY');
+      assert.ok(place > 100, 'sayfa kaydırılabilmeli');
+      await close();
+      await pause(250);
+      assert.deepEqual([await openWindows(), await cdp.eval('scrollY')], ['/', place]);
+    }
+  });
+  await setWidth(1280);
+
+  await check('YouTube videosu değişince geçmişe adım eklenmez, geri tuşu eski videoya uğramaz', async () => {
+    await openSampleScene();
+    const videos = [];
+    // Gerçek YouTube'a gidilmez; çerçevenin istekleri burada yanıtlanır. Boş çerçeveye oynatıcı mesajı gönderilmez.
+    await cdp.eval('sendYouTubeListeningHandshake = () => {}');
+    cdp.on('Fetch.requestPaused', ({ requestId, request }) => {
+      const video = request.url.match(/youtube-nocookie\.com\/embed\/([^?]*)/)?.[1];
+      if (!video) return;
+      videos.push(video);
+      cdp.send('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'text/html' }], body: '' }).catch(() => {});
+    });
+    await cdp.send('Fetch.enable', { patterns: [{ urlPattern: 'https://www.youtube-nocookie.com/*' }] });
+    try {
+      await cdp.send('Page.resetNavigationHistory');
+      for (const id of ['aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc']) {
+        await cdp.eval(`attachYouTubeVideo('${id}')`);
+        await pause(250);
+      }
+      await cdp.eval('detachYouTubeVideo()');
+      await pause(250);
+      assert.deepEqual([videos, (await historySteps()).entries.length], [['aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc'], 1]);
+    } finally {
+      await cdp.send('Fetch.disable');
+    }
+  });
+
+  await check('İki sekmede kaydedilenler birbirini silmez, boşta duran sekme ilerlemeyi geri almaz', async () => {
+    await openSampleScene();
+    await waitFor(`localStorage.getItem('altsatir-session-v1')`, 'sahnenin kaydedilmesi');
+    const other = await openTab(`${origin}/`);
+    try {
+      await waitFor('state.english?.length', 'sahnenin öbür sekmede de yüklenmesi', 4000, other);
+      const save = (tab, term) => tab.eval(`insertVocabularyEntry({ term: '${term}', meaning: 'anlam', sentence: 'The ${term} one.' }).status`);
+      const stored = key => cdp.eval(`JSON.parse(localStorage.getItem('${key}'))`);
+      // Yazılan, öbür sekmeye birkaç milisaniye sonra ulaşır. İnsan sekme değiştirirken bu süre çoktan geçmiş olur.
+      const seesWords = (tab, words) => waitFor(
+        `JSON.parse(localStorage.getItem('altsatir-vocabulary-v1')).map(entry => entry.term).sort().join() === '${words}'`,
+        `kayıtlı kelimelerin "${words}" olması`, 4000, tab
+      );
+      await save(cdp, 'first');
+      await seesWords(other, 'first');
+      await save(other, 'second');
+      await seesWords(cdp, 'first,second');
+
+      const before = await stored('altsatir-session-v1');
+      await other.eval('startStudy(); selectLine(4, false); saveSession()');
+      await cdp.waitForLoad(() => cdp.send('Page.navigate', { url: 'about:blank' }));
+      await cdp.waitForLoad(() => cdp.send('Page.navigate', { url: `${origin}/` }));
+      const after = await stored('altsatir-session-v1');
+      assert.deepEqual([after.fileName, before.current, after.current], [before.fileName, 0, 4]);
+    } finally {
+      await other.closeTab();
+    }
+  });
+
+  await check('Tüm veriler silinince açık öbür sekme de unutur, site internetsiz açılmaya devam eder', async () => {
+    await freshWorker();
+    const other = await openTab(`${origin}/`);
+    await other.eval(`document.getElementById('quick-sample').click()`);
+    await other.eval('saveSession()');
+    await cdp.send('Page.bringToFront');
+    await cdp.eval(`document.querySelector('.privacy-note').open = true`);
+    await clickOn('#clear-all-data');
+    await clickOn('#clear-all-data');
+    await waitFor(`document.getElementById('clear-data-status').textContent !== ''`, 'silme sonucu');
+    await pause(200);
+    await other.closeTab();
+    assert.deepEqual(await cdp.eval(`Object.keys(localStorage).filter(key => key !== 'altsatir-tabs-v1')`), []);
+    overrides.set('bağlantı yok', true);
+    try {
+      await cdp.waitForLoad(() => cdp.send('Page.reload'), 6000);
+      assert.equal(await cdp.eval(`typeof startStudy + ' ' + (document.getElementById('study-still') !== null)`), 'function true');
+    } finally {
+      overrides.delete('bağlantı yok');
+    }
+  });
+
   await check('Yeni sürüm devreye girene kadar sayfa ve betikler aynı sürümden açılır', async () => {
     await freshWorker();
     overrides.set('/', source => source.replace('<title>', '<title>Yeni sürüm '));
@@ -510,24 +756,25 @@ async function checkRegressions({ cdp, origin, overrides }) {
     assert.deepEqual(opened, Array(3).fill('eski sayfa, eski betik'));
   });
 
-  await check('Eski tasarımın sayfası yeni betiklerle açılırsa bir kez yenilenip düzelir', async () => {
-    const reloads = [];
-    cdp.on('Page.loadEventFired', () => reloads.push(Date.now()));
-    const oldPage = source => source.replace('id="study-still"', '');
+  await check('Önceki sürümün sayfası yeni betiklerle açılırsa bir kez yenilenip düzelir', async () => {
+    // Yenilenen sayfa resimleri inmeden gittiyse "yüklendi" olayı hiç gelmez; bu yüzden sayfa geçişleri sayılır.
+    const visits = [];
+    cdp.on('Page.frameNavigated', ({ frame }) => { if (!frame.parentId) visits.push(frame.url); });
+    const oldPage = source => source.replace('<script src="./theme.js"></script>', '');
     await freshWorker({ '/': oldPage, '/sw.js': () => MIXING_WORKER });
 
     // Sunucu hâlâ eski sayfayı verse bile sayfa sürekli yenilenmez.
-    reloads.length = 0;
+    visits.length = 0;
     await cdp.send('Page.navigate', { url: `${origin}/` });
-    for (let i = 0; i < 100 && reloads.length < 2; i++) await pause(40);
+    for (let i = 0; i < 100 && visits.length < 2; i++) await pause(40);
     await pause(600);
-    assert.equal(reloads.length, 2, 'eski sayfa en çok bir kez yenilenmeli');
+    assert.equal(visits.length, 2, 'eski sayfa en çok bir kez yenilenmeli');
 
     await freshWorker({ '/': oldPage, '/sw.js': () => MIXING_WORKER });
     await cdp.eval('sessionStorage.clear()');
     overrides.delete('/');
     await cdp.waitForLoad(() => cdp.send('Page.navigate', { url: `${origin}/` }));
-    await waitFor(`document.readyState === 'complete' && document.getElementById('study-still') !== null`, 'yeni sayfa');
+    await waitFor(`document.readyState === 'complete' && typeof applyTheme === 'function'`, 'yeni sayfa');
   });
 
   await check('"Yenile" düğmesi yeni sürümü yükler', async () => {
@@ -540,7 +787,78 @@ async function checkRegressions({ cdp, origin, overrides }) {
     assert.deepEqual(await cdp.eval('caches.keys()'), ['altsatir-shell-yeni']);
   });
 
+  // Adres gerçek YouTube adresidir ama bütün cevaplar buradan verilir; ağa çıkılmaz.
+  let youTubeAnswers = {};
+  let youTubeLine = '';
+  cdp.on('Fetch.requestPaused', ({ requestId, request }) => {
+    const panel = request.url.includes('/youtubei/v1/get_panel');
+    const rows = panel ? youTubeAnswers[JSON.parse(request.postData).context.client.hl] || [] : [];
+    cdp.send('Fetch.fulfillRequest', {
+      requestId,
+      responseCode: 200,
+      responseHeaders: [{ name: 'Content-Type', value: panel ? 'application/json' : 'text/html; charset=utf-8' }],
+      body: Buffer.from(panel ? JSON.stringify(youTubePanel(rows)) : youTubePage(youTubeLine)).toString('base64')
+    });
+  });
+  const openYouTubePage = async (answers, line = 'A line from the open panel.') => {
+    youTubeAnswers = answers;
+    youTubeLine = line;
+    await cdp.waitForLoad(() => cdp.send('Page.navigate', { url: 'https://www.youtube.com/watch?v=jNQXAC9IVRw' }));
+  };
+  const runExtension = name => cdp.eval(`${fs.readFileSync(path.join(ROOT_DIR, 'extension', name), 'utf8')}\n;true`);
+  const readPage = async () => {
+    for (const name of ['capture-core.js', 'page-extractor.js']) await runExtension(name);
+    return cdp.eval('__altsatirExtractSubtitles()');
+  };
+  const texts = cues => (cues || []).map(cue => cue.text);
+  const english = [[1.2, 'Can I get a coffee?'], [4, 'Of course you can.']];
+  const turkish = [[1.2, 'Bir kahve alabilir miyim?'], [4, 'Tabii alırsın.']];
+
+  await cdp.send('Fetch.enable', { patterns: [{ urlPattern: 'https://www.youtube.com/*' }] });
+  await check('Eklenti YouTube sayfasından iki dilli altyazıyı panel ve altyazı kapalıyken alır', async () => {
+    await openYouTubePage({ en: english, tr: turkish });
+    const found = await readPage();
+    assert.deepEqual([found.ok, found.title, found.youtubeVideoId, texts(found.enCues), texts(found.trCues)], [
+      true, 'Kahve molası', 'jNQXAC9IVRw', english.map(row => row[1]), turkish.map(row => row[1])
+    ]);
+  });
+  await check('Eklenti YouTube cevap vermezse ekranda açık olan transkript panelini okur', async () => {
+    await openYouTubePage({});
+    const found = await readPage();
+    assert.deepEqual(found.enCues.map(cue => [cue.start, cue.text]), [[5, 'A line from the open panel.'], [9, 'Old layout: A line from the open panel.']]);
+  });
+  await check('Eklenti Türkçe altyazıyı İngilizce diye aktarmaz', async () => {
+    await openYouTubePage({ en: turkish, tr: turkish });
+    const found = await readPage();
+    assert.deepEqual([found.ok, found.reason], [false, 'no-english']);
+
+    await openYouTubePage({}, 'Açık olan panelde Türkçe bir satır.');
+    assert.equal((await readPage()).ok, false, 'açık paneldeki Türkçe satır İngilizce sayılmamalı');
+    await cdp.eval(`document.body.innerHTML = '<span class="ytp-caption-segment">Ekrandaki Türkçe altyazı.</span>'; true`);
+    assert.equal((await readPage()).ok, false, 'ekrandaki Türkçe altyazı İngilizce sayılmamalı');
+  });
+  await check('YouTube oynatıcısındaki "+ AltSatır" düğmesi altyazı kapalıyken de o anki repliği sepete ekler', async () => {
+    await openYouTubePage({ en: english, tr: turkish });
+    await cdp.eval(`chrome.storage = { local: { basket: [], get: async key => ({ [key]: chrome.storage.local.basket }), set: async data => { [chrome.storage.local.basket] = Object.values(data); } } }; true`);
+    for (const name of ['capture-core.js', 'quick-button.js']) await runExtension(name);
+    await clickOn('#altsatir-yt-quick-add');
+    await waitFor('chrome.storage.local.basket.length', 'sepete eklenen replik', 1500);
+    assert.deepEqual(await cdp.eval('chrome.storage.local.basket.map(item => [item.title, item.text, item.trText])'), [['Kahve molası', english[0][1], turkish[0][1]]]);
+  });
+  await cdp.send('Fetch.disable');
+
   assert.equal(failures.length, 0, `${failures.length} hata geri geldi:\n  - ${failures.join('\n  - ')}`);
+}
+
+async function connect(wsUrl) {
+  const ws = new WebSocket(wsUrl);
+  await new Promise((resolve, reject) => {
+    ws.addEventListener('open', resolve, { once: true });
+    ws.addEventListener('error', reject, { once: true });
+  });
+  const client = new CdpClient(ws);
+  for (const domain of ['Page', 'Runtime', 'Log']) await client.send(`${domain}.enable`);
+  return client;
 }
 
 async function run() {
@@ -567,22 +885,25 @@ async function run() {
       '--disable-background-networking',
       '--disable-sync',
       '--mute-audio',
+      // Testler YouTube'a hiç bağlanmaz; oynatıcı çerçevesinin adresi bulunamaz.
+      '--host-resolver-rules=MAP *.youtube-nocookie.com ~NOTFOUND',
       `--remote-debugging-port=${debugPort}`,
       `--user-data-dir=${userDataDir}`,
       'about:blank'
     ], { stdio: 'ignore' });
 
     const wsUrl = await waitForDebuggerUrl(debugPort);
-    const ws = new WebSocket(wsUrl);
-    await new Promise((resolve, reject) => {
-      ws.addEventListener('open', resolve, { once: true });
-      ws.addEventListener('error', reject, { once: true });
-    });
-
-    cdp = new CdpClient(ws);
-    await cdp.send('Page.enable');
-    await cdp.send('Runtime.enable');
-    await cdp.send('Log.enable');
+    cdp = await connect(wsUrl);
+    const openTab = async url => {
+      const target = await (await fetch(`http://127.0.0.1:${debugPort}/json/new?about:blank`, { method: 'PUT' })).json();
+      const tab = await connect(target.webSocketDebuggerUrl);
+      await tab.waitForLoad(() => tab.send('Page.navigate', { url }));
+      tab.closeTab = async () => {
+        await tab.send('Page.close').catch(() => {});
+        tab.close();
+      };
+      return tab;
+    };
 
     cdp.on('Runtime.exceptionThrown', params => {
       runtimeErrors.push(params.exceptionDetails?.exception?.description || params.exceptionDetails?.text || 'Uncaught exception');
@@ -886,7 +1207,7 @@ async function run() {
       assert.deepEqual(reloadCheck.domCspEvents, []);
 
     // 6) Yaşanmış hataların kontrolü
-    await checkRegressions({ cdp, origin, overrides });
+    await checkRegressions({ cdp, origin, overrides, openTab });
 
     assert.deepEqual(cspViolations, [], `CSP ihlali olmamalı: ${cspViolations.join('; ')}`);
     assert.deepEqual(runtimeErrors, [], `Çalışma zamanı hatası olmamalı: ${runtimeErrors.join('; ')}`);

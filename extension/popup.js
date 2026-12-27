@@ -75,7 +75,9 @@
 
     if (!result || !result.ok || !Array.isArray(result.enCues) || !result.enCues.length) {
       $('video-title').textContent = result?.title || 'Altyazı bulunamadı';
-      $('cue-summary').textContent = 'Bu sekmede okunabilir altyazı izi yok. YouTube videosunda altyazıları (CC) veya "Transkripti göster" panelini açıp Yenile tuşuna basabilirsin.';
+      $('cue-summary').textContent = result?.reason === 'no-english'
+        ? 'Bu videoda İngilizce altyazı yok. Başka bir video deneyebilirsin.'
+        : 'Bu sekmede okunabilir altyazı izi yok. YouTube videosunda altyazıları (CC) veya "Transkripti göster" panelini açıp Yenile tuşuna basabilirsin.';
       badge.classList.add('hidden');
       preview.classList.add('hidden');
       setButtonsEnabled(false);

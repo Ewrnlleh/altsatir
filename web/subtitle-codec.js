@@ -23,6 +23,10 @@ globalThis.SubtitleCodec = {
       return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
     } catch (error) {
       if (error.name !== 'TypeError') throw error;
+      // Birkaç baytı bozulmuş UTF-8 dosyası Windows-1254 sanılırsa sağlam harfler de bozulur ("donâ€™t").
+      const text = new TextDecoder('utf-8').decode(bytes);
+      const count = pattern => (text.match(pattern) || []).length;
+      if (count(/[^\x00-\x7f\ufffd]/g) > count(/\ufffd/g)) return text;
       try {
         return new TextDecoder('windows-1254', { fatal: true }).decode(bytes);
       } catch (winError) {

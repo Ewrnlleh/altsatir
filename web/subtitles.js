@@ -91,12 +91,27 @@ const fmt = seconds => {
     : `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 };
 
+/** Kesirsiz saniye ile "00:00:01, 000" ve "00:00:01:000" gibi yaygın yazım hataları da okunur. */
 function parseTimestamp(value) {
-  const match = value.trim().match(/^(?:(\d+):)?(\d{1,2}):(\d{2})[,.](\d{1,3})$/);
+  const match = value.trim().match(/^(?:(\d+)\s*:\s*)?(\d{1,2})\s*:\s*(\d{1,2})(?:\s*[,.:]\s*(\d{1,3}))?$/);
   if (!match) return null;
   if (Number(match[2]) > 59 || Number(match[3]) > 59) return null;
-  const seconds = Number(match[1] || 0) * 3600 + Number(match[2]) * 60 + Number(match[3]) + Number(match[4].padEnd(3, '0')) / 1000;
+  const seconds = Number(match[1] || 0) * 3600 + Number(match[2]) * 60 + Number(match[3]) + Number((match[4] || '').padEnd(3, '0')) / 1000;
   return Number.isFinite(seconds) && seconds <= StudyTools.limits.maxTime ? seconds : null;
+}
+
+const timeLinePattern = /^([\d:,.\s]{0,24}\d)\s*[-–—]+\s*>\s*((?:\d+\s*:\s*)?\d{1,2}\s*:\s*\d{1,2}(?:\s*[,.:]\s*\d{1,3})?)(?!\S)/;
+
+/** Zaman satırındaki { start, end }; okunamıyorsa null. */
+function parseTimeLine(line) {
+  const match = line.match(timeLinePattern);
+  if (!match) return null;
+  const start = parseTimestamp(match[1]);
+  let end = parseTimestamp(match[2]);
+  if (start === null || end === null) return null;
+  // Saniyenin kesri yazılmamışsa bir saniyeden kısa replik başladığı anda bitiyor görünür.
+  if (end === start && !/[,.]/.test(match[0])) end += 1;
+  return end > start ? { start, end } : null;
 }
 
 function parseAssTimestamp(value) {
@@ -108,9 +123,10 @@ function parseAssTimestamp(value) {
   return Number.isFinite(seconds) && seconds <= StudyTools.limits.maxTime ? seconds : null;
 }
 
-function parseAssSubtitles(content) {
+/** .ass ve .ssa kayıtları: [{ start, end, lines }] */
+function readAssRecords(content) {
   const lines = content.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n');
-  const cues = [];
+  const records = [];
   let inEvents = false;
   let fields = ['Layer', 'Start', 'End', 'Style', 'Name', 'MarginL', 'MarginR', 'MarginV', 'Effect', 'Text'];
   for (const rawLine of lines) {
@@ -146,63 +162,75 @@ function parseAssSubtitles(content) {
     const rawText = cols[textIdx] || '';
     if (rawText.length > StudyTools.limits.cueText * 4) throw new Error('Altyazı satırının ham metni çok uzun.');
     const withoutDrawings = rawText.replace(/\{[^}]*\\p[1-9][^}]*\}[^{]*(?:\{[^}]*\\p0[^}]*\})?/g, ' ');
-    const text = StudyTools.decodeEntities(withoutDrawings
-      .replace(/\{[^{}]*\}/g, '').replace(/<[^<>]*>/g, '').replace(/\\[NnHh]/g, ' ')
-    ).replace(/\s+/g, ' ').trim();
-    if (text) cues.push({ start, end, text });
-    if (text.length > StudyTools.limits.cueText || cues.length > StudyTools.limits.cues) {
-      throw new Error('Altyazı sınırı aşıldı: en fazla 6000 satır ve satır başına 1000 karakter.');
-    }
+    records.push({ start, end, lines: cleanCueLines(withoutDrawings.replace(/\{[^{}]*\}/g, '')) });
   }
-  cues.sort((a, b) => a.start - b.start);
+  return records;
+}
+
+/** Biçim etiketleri atılmış, boş olmayan satırlar. */
+function cleanCueLines(text) {
+  return StudyTools.decodeEntities(text.replace(/<[^<>]*>/g, '').replace(/\\[Nn]/g, '\n').replace(/\\[Hh]/g, ' '))
+    .split('\n').map(line => line.replace(/\s+/g, ' ').trim()).filter(Boolean);
+}
+
+/** .srt ve .vtt kayıtları: [{ start, end, lines }]. Fazladan boş satır repliği bölmez. */
+function readTimedRecords(content) {
+  const lines = content.replace(/^\uFEFF/, '').replace(/\r+\n|\r/g, '\n').split('\n').map(line => line.trim());
+  const isTimeLine = line => Boolean(line) && (line.includes('-->') || timeLinePattern.test(line));
+  const records = [];
+  let record = null;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line) continue;
+    const afterBlank = !lines[i - 1];
+    if ((afterBlank || !record) && /^(?:NOTE|STYLE|REGION)(?:\s|$)/.test(line)) {
+      while (lines[i + 1]) i++;
+      record = null;
+      continue;
+    }
+    if (isTimeLine(line)) {
+      const time = parseTimeLine(line);
+      record = time && { ...time, text: '' };
+      if (record) records.push(record);
+      continue;
+    }
+    if (!record) continue;
+    let next = i + 1;
+    while (next < lines.length && !lines[next]) next++;
+    const adjacent = next === i + 1;
+    const isName = isTimeLine(lines[next]) && (/^\d+$/.test(line) ? adjacent || afterBlank : adjacent && afterBlank);
+    if (isName) continue; // sıradaki kaydın numarası ya da adı
+    // Zamanı okunamayan kayıt atlanır, yazısı önceki repliğe eklenmez.
+    const unreadable = afterBlank && (record.text ? /^\d/.test(line) : [line, lines[i + 1]].some(other => /^\d+:\d{1,2}:\d/.test(other || '')));
+    if (unreadable) record = null;
+    else record.text += `${line}\n`;
+  }
+  return records.map(({ start, end, text }) => {
+    if (text.length > StudyTools.limits.cueText * 4) throw new Error('Altyazı satırının ham metni çok uzun.');
+    return { start, end, lines: cleanCueLines(text.replace(/\{\\[^{}]*\}/g, '')) };
+  });
+}
+
+function recordsToCues(records) {
+  const cues = records.map(({ start, end, lines }) => ({ start, end, text: lines.join(' ') }));
+  if (cues.length > StudyTools.limits.cues || cues.some(cue => cue.text.length > StudyTools.limits.cueText)) {
+    throw new Error('Altyazı sınırı aşıldı: en fazla 6000 satır ve satır başına 1000 karakter.');
+  }
   if (cues.length && !StudyTools.validCues(cues)) throw new Error('Altyazı geçersiz veya toplam metin sınırı aşıldı.');
   return cues;
 }
 
+/**
+ * Altyazı metnini okur: { cues, trCues }. İki dil aynı dosyadaysa cues İngilizce, trCues Türkçe satırlardır;
+ * tek dilli dosyada bütün satırlar cues içindedir ve trCues null olur.
+ */
 function parseSubtitles(content) {
   if (content.length > StudyTools.limits.fileBytes) throw new Error('Altyazı dosyası çok büyük. En fazla 2 MB destekleniyor.');
-  if (/^\s*\[Script Info\]/im.test(content) || /^\s*Dialogue:\s*\d+,/im.test(content)) {
-    return parseAssSubtitles(content);
-  }
-  const allLines = content.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim().split('\n');
-  const cues = [];
-  for (let i = 0; i < allLines.length;) {
-    const line = allLines[i].trim();
-    if (/^(?:NOTE|STYLE|REGION)(?:\s|$)/.test(line)) {
-      i++;
-      while (i < allLines.length && allLines[i].trim()) i++;
-      continue;
-    }
-    if (!line.includes('-->')) { i++; continue; }
-    const parts = line.split(/\s*-->\s*/);
-    let j = i + 1;
-    const textLines = [];
-    while (j < allLines.length) {
-      const next = allLines[j].trim();
-      if (!next) { j++; break; }
-      if (next.includes('-->')) break;
-      if (/^\d+$/.test(next) && j + 1 < allLines.length && allLines[j + 1].includes('-->')) break;
-      textLines.push(next);
-      j++;
-    }
-    i = j;
-    if (parts.length !== 2) continue;
-    const start = parseTimestamp(parts[0]);
-    const end = parseTimestamp(parts[1].split(/\s+/)[0]);
-    if (start === null || end === null || end <= start) continue;
-    const rawText = textLines.join(' ');
-    if (rawText.length > StudyTools.limits.cueText * 4) throw new Error('Altyazı satırının ham metni çok uzun.');
-    const text = StudyTools.decodeEntities(rawText
-      .replace(/<[^<>]*>/g, '').replace(/\{\\[^{}]*\}/g, '').replace(/\\[NnHh]/g, ' ')
-    ).replace(/\s+/g, ' ').trim();
-    if (text) cues.push({ start, end, text });
-    if (text.length > StudyTools.limits.cueText || cues.length > StudyTools.limits.cues) {
-      throw new Error('Altyazı sınırı aşıldı: en fazla 6000 satır ve satır başına 1000 karakter.');
-    }
-  }
-  cues.sort((a, b) => a.start - b.start);
-  if (cues.length && !StudyTools.validCues(cues)) throw new Error('Altyazı geçersiz veya toplam metin sınırı aşıldı.');
-  return cues;
+  const isAss = /^\s*\[Script Info\]/im.test(content) || /^\s*Dialogue:\s*\d+,/im.test(content);
+  const records = StudyTools.unrollLines((isAss ? readAssRecords(content) : readTimedRecords(content))
+    .filter(record => record.lines.length).sort((a, b) => a.start - b.start));
+  const languages = StudyTools.splitLanguages(records);
+  return { cues: recordsToCues(languages ? languages.english : records), trCues: languages && recordsToCues(languages.turkish) };
 }
 
 function rebuildEnglishCues(combine) {
@@ -581,9 +609,12 @@ function detachYouTubeVideo(options = {}) {
   loadedYtEmbedId = '';
   const iframe = $('youtube-embed');
   if (iframe) {
-    iframe.src = 'about:blank';
-    iframe.removeAttribute?.('src');
     iframe.classList.add('hidden');
+    iframe.removeAttribute?.('src');
+    // Dolu çerçevenin adresi değişirse geçmişe adım eklenir. Çıkarılıp yeniden takılan çerçeve boş başlar, geri tuşu eski videoya uğramaz.
+    const { parentNode, nextSibling } = iframe;
+    iframe.remove?.();
+    parentNode?.insertBefore?.(iframe, nextSibling);
   }
   $('study-media')?.classList.remove('hidden');
   if (!state.mediaUrl) {
@@ -899,10 +930,11 @@ async function handleSubtitleFiles(fileList) {
     showUploadCharacter('thinking');
     const parsed = [];
     for (const f of selectedFiles) {
-      const cues = parseSubtitles(await SubtitleCodec.read(f));
+      const { cues, trCues } = parseSubtitles(await SubtitleCodec.read(f));
       if (loading !== loadVersion) return;
       if (!cues.length) throw new Error(`${f.name} dosyasında okunabilir satır bulunamadı.`);
-      parsed.push({ name: f.name, cues, lang: StudyTools.detectSubtitleLanguage(cues, f.name) });
+      parsed.push({ name: f.name, cues, lang: trCues ? 'en' : StudyTools.detectSubtitleLanguage(cues, f.name) });
+      if (trCues) parsed.push({ name: f.name, cues: trCues, lang: 'tr' });
     }
     if (parsed.every(p => p.lang === 'tr')) {
       throw new Error('Seçilen dosyaların tümü Türkçe görünüyor. Lütfen en az bir İngilizce altyazı seç.');
@@ -935,18 +967,21 @@ async function handleSubtitleFiles(fileList) {
             if (Math.abs(est.offset) >= 0.5 && est.matchedCount > baseMatches + 1) trOffset = est.offset;
           }
         }
-        upsertShelfSession({
-          id: StudyTools.sceneId(extra.en.name, extra.en.cues),
+        const id = StudyTools.sceneId(extra.en.name, extra.en.cues);
+        const known = sceneShelf.find(item => item.id === id);
+        const turkish = { turkishRaw: extra.tr ? extra.tr.cues : null, turkishFileName: extra.tr ? extra.tr.name : '', turkishOffset: trOffset };
+        const updatedAt = now - (idx + 1) * 1000;
+        // Kitaplıkta olan bölüm yeniden seçilince kalınan yer ve işaretler korunur.
+        upsertShelfSession(known ? { ...known, ...(extra.tr ? turkish : {}), updatedAt: Math.max(known.updatedAt, updatedAt) } : {
+          id,
           fileName: extra.en.name,
-          updatedAt: now - (idx + 1) * 1000,
+          updatedAt,
           current: 0,
           currentSource: 0,
           visited: [],
           cues: extra.en.cues,
           rawCues: extra.en.cues,
-          turkishRaw: extra.tr ? extra.tr.cues : null,
-          turkishFileName: extra.tr ? extra.tr.name : '',
-          turkishOffset: trOffset,
+          ...turkish,
           syntheticTime: false,
           combined: state.combined,
           bookmarks: [],
@@ -987,10 +1022,10 @@ async function handleFile(file) {
     showLoading('Altyazı okunuyor…');
     $('upload-message').textContent = 'Altyazı okunuyor…';
     showUploadCharacter('thinking');
-    const cues = parseSubtitles(await SubtitleCodec.read(file));
+    const { cues, trCues } = parseSubtitles(await SubtitleCodec.read(file));
     if (loading !== loadVersion) return;
     if (!cues.length) throw new Error('Dosyada okunabilir altyazı satırı bulunamadı. Başka bir .srt, .vtt, .ass ya da .zip dosyası seç.');
-    if (StudyTools.detectSubtitleLanguage(cues, file.name) === 'tr') {
+    if (!trCues && StudyTools.detectSubtitleLanguage(cues, file.name) === 'tr') {
       stagePendingTurkish(cues, file.name, true);
       hideLoading();
       showUploadCharacter('error');
@@ -1001,10 +1036,10 @@ async function handleFile(file) {
     await loadStudyDataset({
       name: file.name,
       enCues: cues,
-      trCues: pendingTurkishRaw,
-      trName: pendingTurkishName,
+      trCues: hadPendingTr ? pendingTurkishRaw : trCues,
+      trName: hadPendingTr ? pendingTurkishName : (trCues ? file.name : ''),
       syntheticTime: false,
-      explicitTr: hadPendingTr
+      explicitTr: hadPendingTr || Boolean(trCues)
     }, loading);
     if (loading === loadVersion && hadPendingTr) {
       clearPendingTurkish();
@@ -1035,6 +1070,10 @@ async function handleTurkishFile(file, insideStudy = false) {
     if (insideStudy) $('study-tr-file').value = ''; else $('turkish-file').value = '';
     return;
   }
+  const readTurkish = async source => {
+    const { cues, trCues } = parseSubtitles(await SubtitleCodec.read(source));
+    return trCues || cues;
+  };
   try {
     let targetFile = file;
     let cues = null;
@@ -1044,7 +1083,7 @@ async function handleTurkishFile(file, insideStudy = false) {
       const unpacked = await ZipSubtitles.extractFiles(file);
       let firstValid = null;
       for (const candidate of unpacked) {
-        const parsedCues = parseSubtitles(await SubtitleCodec.read(candidate));
+        const parsedCues = await readTurkish(candidate);
         if (!parsedCues.length) continue;
         if (!firstValid) firstValid = { file: candidate, cues: parsedCues };
         if (StudyTools.detectSubtitleLanguage(parsedCues, candidate.name) === 'tr') {
@@ -1062,7 +1101,7 @@ async function handleTurkishFile(file, insideStudy = false) {
       if (file.size > StudyTools.limits.fileBytes) throw new Error('Türkçe altyazı çok büyük (en fazla 2 MB).');
       statusEl.textContent = 'Türkçe altyazı okunuyor…';
       if (!insideStudy) showUploadCharacter('thinking');
-      cues = parseSubtitles(await SubtitleCodec.read(file));
+      cues = await readTurkish(file);
       if (!cues.length) throw new Error('Türkçe altyazı dosyasında satır bulunamadı.');
     }
 
@@ -1131,7 +1170,7 @@ async function handlePastedText(rawText, rawTitle = '', rawTrText = '', rawYoutu
     let defaultTitle = 'Yapıştırılan Metin';
 
     if (isSubtitleLike(text)) {
-      enCues = parseSubtitles(text);
+      ({ cues: enCues, trCues } = parseSubtitles(text));
       syntheticTime = false;
       defaultTitle = 'Yapıştırılan Altyazı';
     } else {
@@ -1159,7 +1198,8 @@ async function handlePastedText(rawText, rawTitle = '', rawTrText = '', rawYoutu
 
     if (trText) {
       if (isSubtitleLike(trText)) {
-        trCues = parseSubtitles(trText);
+        const turkish = parseSubtitles(trText);
+        trCues = turkish.trCues || turkish.cues;
       } else {
         const ytTr = !syntheticTime ? StudyTools.parseYouTubeTranscript?.(trText) : null;
         trCues = ytTr?.length ? ytTr : StudyTools.alignPlainTurkishToEnglish(enCues, trText);

@@ -16,8 +16,8 @@ Kurulumdan sonra araç çubuğundan **AltSatır Köprüsü** simgesini sabitleye
 1. Bir YouTube videosu (`watch`, `shorts`, `live`, `embed`) veya gömülü `<track>` altyazılı bir HTML5 video sayfası aç.
 2. Araç çubuğundaki **AltSatır Köprüsü** simgesine tıkla (veya **`Alt+Shift+S`** kısayoluna bas).
 3. Eklenti otomatik olarak:
-   - YouTube altyazı izlerini (İngilizce + varsa Türkçe + resmi embed zaman senkronu için video kimliği),
-   - Açıksa YouTube **Transkripti göster** panelini,
+   - YouTube altyazısını (İngilizce + varsa Türkçe + resmi embed zaman senkronu için video kimliği) alır; altyazının (CC) ya da **Transkripti göster** panelinin açık olması gerekmez,
+   - bu alınamazsa sayfada açık duran transkript panelini,
    - HTML5 `<video>` `textTracks` izlerini veya ekrandaki canlı altyazıyı algılar.
 4. İhtiyacına göre seçim yap:
    - **🚀 Tüm Bölümü AltSatır'da Aç:** Tüm zamanlı altyazıyı (ve varsa TR eşleştirmesi ile YouTube embed senkronunu) açık AltSatır sekmesine odaklanarak (veya yeni sekmede) aktarır.
@@ -34,10 +34,11 @@ Proje kökünde bağımlılıksız olarak Chrome Web Store / Edge Add-ons paketi
 npm run pack:ext
 ```
 
-Çıktı `dist/altsatir-extension-v1.0.0.zip` yoluna yazılır (`dist/` klasörü `.gitignore` ile hariç tutulur).
+Çıktı `dist/altsatir-extension-v<sürüm>.zip` yoluna yazılır; sürüm `manifest.json` dosyasından okunur (`dist/` klasörü `.gitignore` ile hariç tutulur).
 
 ## Gizlilik ve Güvenlik
 
 - **Sıfır arka plan sunucusu:** Hiçbir veri üçüncü parti sunuculara gönderilmez; aktarım yalnızca tarayıcı içi `chrome.storage.local` ve aynı-kaynak (`window.location.origin`) `postMessage` doğrulamasıyla yapılır.
+- **YouTube altyazısı YouTube'dan istenir:** Eklenti, açık olan videonun altyazısını yine `youtube.com` adresine sorar; bu istekte hesap çerezlerin gönderilmez.
 - **Kısıtlı izinler:** Yalnızca `activeTab`, `storage`, `scripting` ve belirli YouTube / AltSatır adresleriyle sınırlıdır (`<all_urls>` istenmez). Arka plan servis çalışanı (`background.js`) yalnızca `Alt+Shift+C` komutunu dinler; YouTube hızlı düğmesi (`quick-button.js`) yalnızca `youtube.com` sayfalarında çalışır ve `innerHTML` kullanmaz.
 - **Yerel geliştirme:** Popup içindeki *Hedef AltSatır adresi* alanından `http://127.0.0.1:8765` veya `http://localhost:...` seçilerek yerel sunucuda test edilebilir.
