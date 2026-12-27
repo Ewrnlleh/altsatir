@@ -1316,20 +1316,21 @@ async function translateOnline(text) {
     let data;
     try {
       const response = await fetch(url, { signal: controller.signal, credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' });
-      if (!response.ok) throw new Error(`Çeviri servisi yanıt vermedi (${response.status}).`);
+      // Günlük hak dolduğunda servis 429 ile birlikte açıklama gönderir; aşağıda okunur.
+      if (!response.ok && response.status !== 429) throw new Error(`Çeviri servisi yanıt vermedi (${response.status}).`);
       const body = await readTranslationResponse(response);
       data = JSON.parse(body);
     } finally {
       clearTimeout(timeout);
       networkControllers.delete(controller);
     }
-    if (Number(data?.responseStatus) !== 200 || typeof data.responseData?.translatedText !== 'string' || !data.responseData.translatedText.trim() || data.responseData.translatedText.length > 10000) {
-      throw new Error('Çeviri servisi şu anda yanıt veremiyor.');
-    }
-    if (data?.quotaFinished || /^MYMEMORY WARNING:/i.test(data.responseData.translatedText.trim())) {
+    if (data?.quotaFinished || /^\s*MYMEMORY WARNING:/i.test(data?.responseData?.translatedText)) {
       throw new Error(quotaEmail
         ? 'Çeviri servisi şu anda yanıt veremiyor (günlük kota doldu).'
         : 'Çeviri servisi şu anda yanıt veremiyor (günlük kota doldu). Ayarlar’dan e-posta ekleyerek kotayı 10 katına çıkarabilirsin.');
+    }
+    if (Number(data?.responseStatus) !== 200 || typeof data.responseData?.translatedText !== 'string' || !data.responseData.translatedText.trim() || data.responseData.translatedText.length > 10000) {
+      throw new Error('Çeviri servisi şu anda yanıt veremiyor.');
     }
     results.push(StudyTools.decodeEntities(data.responseData.translatedText).trim());
   }

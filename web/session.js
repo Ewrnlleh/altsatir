@@ -293,30 +293,36 @@ const AltSatirDB = (() => {
  * Açık sekmeler: her sekme kayıtların tamamını bellekte tutar ve tamamını yazar. Bir kaydı değiştiren sekme damgasını
  * yeniler. Damgası başka sekmede değişmiş bir kaydı yazacak sekme önce orada yazılanı alır; yoksa kendi eski kopyasını
  * üstüne yazar ve öbür sekmede kaydedilen kelime, ilerleme ya da sahne kaybolur.
+ * Her damga ayrı anahtardadır. Bir arada dursalardı, aynı anda başka bir kaydı yazan sekme daha görmediği damgayı silerdi.
  */
-const tabStampKey = 'altsatir-tabs-v1';
+const tabStampPrefix = 'altsatir-stamp-';
+const removedScenesKey = 'altsatir-removed-scenes-v1';
 const tabId = Math.random().toString(36).slice(2, 10);
 let tabWrites = 0;
-let seenStamps = null;
-seenStamps = readTabStamps();
 // Bu sekmenin son okuduğu ya da yazdığı hâller. Bellektekiyle farkı, bu sekmede yapılan değişikliktir.
 const synced = { vocabulary: '[]', knownWords: [], settings: { ...readingSettings } };
 const storeKeys = { vocabulary: StudyTools.vocabularyKey, knownWords: StudyTools.knownWordsKey, settings: StudyTools.settingsKey };
+let seenStamps = null;
+seenStamps = readTabStamps();
 
+/** Bütün damgalar; hiç yoksa (tarayıcıdaki kayıtlar dışarıdan silindiyse de) null. */
 function readTabStamps() {
-  try { return JSON.parse(localStorage.getItem(tabStampKey)); }
-  catch { return seenStamps; }
+  try {
+    const stamps = ['cleared', 'shelf', 'translations', ...Object.keys(storeKeys)]
+      .map(store => [store, localStorage.getItem(tabStampPrefix + store)]).filter(([, stamp]) => stamp !== null);
+    return stamps.length ? Object.fromEntries(stamps) : null;
+  } catch { return seenStamps; }
 }
 
 function changedElsewhere(store) {
   return readTabStamps()?.[store] !== seenStamps?.[store];
 }
 
-function announceChange(store, extra) {
+function announceChange(store) {
   const upToDate = !changedElsewhere(store);
   const stamp = `${tabId}${++tabWrites}`;
   try {
-    localStorage.setItem(tabStampKey, JSON.stringify({ ...readTabStamps(), ...extra, [store]: stamp }));
+    localStorage.setItem(tabStampPrefix + store, stamp);
     if (upToDate) seenStamps = { ...seenStamps, [store]: stamp };
   } catch { /* Yer kalmadıysa öbür sekmeler değişikliği yenilenince görür. */ }
 }
@@ -465,7 +471,7 @@ function buildCurrentSessionPayload() {
 
 /** Kaldırılan sahneler. Yazılmazsa eski kopyayı belleğinde tutan öbür sekme onları kitaplığa geri koyar. */
 function removedScenes() {
-  return readTabStamps()?.removed || [];
+  return readLocalCopy(removedScenesKey) || [];
 }
 
 /** Kitaplığın saklanan kopyalarını belleğe katar. Yerel kopya, yer kalmadığında eksik olabilir. */
@@ -526,7 +532,8 @@ function persistShelf({ removed = [], restored = [] } = {}) {
       localCopy.pop();
     }
   }
-  announceChange('shelf', { removed: gone });
+  try { localStorage.setItem(removedScenesKey, JSON.stringify(gone)); } catch { /* Yer kalmadıysa kaldırılanlar yalnız bu sekmede unutulur. */ }
+  announceChange('shelf');
   if (localCopy.length < fullCopy.length) written?.then(() => announceChange('shelf'));
   return saved || hasIdb;
 }
@@ -544,8 +551,9 @@ function upsertShelfSession(payload) {
  */
 let savedStudy = null;
 
+/** Kendiliğinden gelen çeviri değişiklik sayılmaz, yoksa arkadaki sekme kendi sahnesini son çalışılan yapar. Çeviriler ayrıca önbellektedir. */
 function studyBody(payload) {
-  return JSON.stringify({ ...payload, updatedAt: 0 });
+  return JSON.stringify({ ...payload, updatedAt: 0, translations: [] });
 }
 
 function rememberStudy(updatedAt) {

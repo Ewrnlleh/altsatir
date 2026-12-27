@@ -201,10 +201,18 @@ class CdpClient {
     await waiter;
   }
 
+  /** Bu adreslere giden istekler ağa çıkmaz, 'Fetch.requestPaused' ile bekler. Çeviri servisi her zaman aralarındadır. */
+  holdRequests(...urlPatterns) {
+    return this.send('Fetch.enable', { patterns: [`${TRANSLATION_SERVICE}*`, ...urlPatterns].map(urlPattern => ({ urlPattern })) });
+  }
+
   close() {
     try { this.ws.close(); } catch { /* ignore */ }
   }
 }
+
+/** Çeviri servisinin günlük ücretsiz hakkı sınırlıdır; test onu harcamaz ve dolduğunda da çalışır. */
+const TRANSLATION_SERVICE = 'https://api.mymemory.translated.net/';
 
 const KEY_CODES = { Tab: 9, Enter: 13, Escape: 27, ' ': 32 };
 
@@ -677,7 +685,7 @@ async function checkRegressions({ cdp, origin, overrides, openTab }) {
       videos.push(video);
       cdp.send('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'text/html' }], body: '' }).catch(() => {});
     });
-    await cdp.send('Fetch.enable', { patterns: [{ urlPattern: 'https://www.youtube-nocookie.com/*' }] });
+    await cdp.holdRequests('https://www.youtube-nocookie.com/*');
     try {
       await cdp.send('Page.resetNavigationHistory');
       for (const id of ['aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc']) {
@@ -688,7 +696,7 @@ async function checkRegressions({ cdp, origin, overrides, openTab }) {
       await pause(250);
       assert.deepEqual([videos, (await historySteps()).entries.length], [['aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc'], 1]);
     } finally {
-      await cdp.send('Fetch.disable');
+      await cdp.holdRequests();
     }
   });
 
@@ -733,7 +741,7 @@ async function checkRegressions({ cdp, origin, overrides, openTab }) {
     await waitFor(`document.getElementById('clear-data-status').textContent !== ''`, 'silme sonucu');
     await pause(200);
     await other.closeTab();
-    assert.deepEqual(await cdp.eval(`Object.keys(localStorage).filter(key => key !== 'altsatir-tabs-v1')`), []);
+    assert.deepEqual(await cdp.eval(`Object.keys(localStorage).filter(key => key !== 'altsatir-stamp-cleared')`), []);
     overrides.set('bağlantı yok', true);
     try {
       await cdp.waitForLoad(() => cdp.send('Page.reload'), 6000);
@@ -791,6 +799,7 @@ async function checkRegressions({ cdp, origin, overrides, openTab }) {
   let youTubeAnswers = {};
   let youTubeLine = '';
   cdp.on('Fetch.requestPaused', ({ requestId, request }) => {
+    if (!request.url.startsWith('https://www.youtube.com/')) return;
     const panel = request.url.includes('/youtubei/v1/get_panel');
     const rows = panel ? youTubeAnswers[JSON.parse(request.postData).context.client.hl] || [] : [];
     cdp.send('Fetch.fulfillRequest', {
@@ -814,7 +823,7 @@ async function checkRegressions({ cdp, origin, overrides, openTab }) {
   const english = [[1.2, 'Can I get a coffee?'], [4, 'Of course you can.']];
   const turkish = [[1.2, 'Bir kahve alabilir miyim?'], [4, 'Tabii alırsın.']];
 
-  await cdp.send('Fetch.enable', { patterns: [{ urlPattern: 'https://www.youtube.com/*' }] });
+  await cdp.holdRequests('https://www.youtube.com/*');
   await check('Eklenti YouTube sayfasından iki dilli altyazıyı panel ve altyazı kapalıyken alır', async () => {
     await openYouTubePage({ en: english, tr: turkish });
     const found = await readPage();
@@ -845,7 +854,7 @@ async function checkRegressions({ cdp, origin, overrides, openTab }) {
     await waitFor('chrome.storage.local.basket.length', 'sepete eklenen replik', 1500);
     assert.deepEqual(await cdp.eval('chrome.storage.local.basket.map(item => [item.title, item.text, item.trText])'), [['Kahve molası', english[0][1], turkish[0][1]]]);
   });
-  await cdp.send('Fetch.disable');
+  await cdp.holdRequests();
 
   assert.equal(failures.length, 0, `${failures.length} hata geri geldi:\n  - ${failures.join('\n  - ')}`);
 }
@@ -858,6 +867,17 @@ async function connect(wsUrl) {
   });
   const client = new CdpClient(ws);
   for (const domain of ['Page', 'Runtime', 'Log']) await client.send(`${domain}.enable`);
+  client.on('Fetch.requestPaused', ({ requestId, request }) => {
+    if (!request.url.startsWith(TRANSLATION_SERVICE)) return;
+    const translatedText = `Çeviri: ${new URL(request.url).searchParams.get('q')}`;
+    client.send('Fetch.fulfillRequest', {
+      requestId,
+      responseCode: 200,
+      responseHeaders: [{ name: 'Content-Type', value: 'application/json' }, { name: 'Access-Control-Allow-Origin', value: '*' }],
+      body: Buffer.from(JSON.stringify({ responseStatus: 200, responseData: { translatedText } })).toString('base64')
+    }).catch(() => { /* Sayfa yanıtı beklemeden değişti. */ });
+  });
+  await client.holdRequests();
   return client;
 }
 
@@ -885,8 +905,8 @@ async function run() {
       '--disable-background-networking',
       '--disable-sync',
       '--mute-audio',
-      // Testler YouTube'a hiç bağlanmaz; oynatıcı çerçevesinin adresi bulunamaz.
-      '--host-resolver-rules=MAP *.youtube-nocookie.com ~NOTFOUND',
+      // Testler YouTube'a ve çeviri servisine hiç bağlanmaz; yanıtlanmayan bir istek kalırsa adresi bulunamaz.
+      '--host-resolver-rules=MAP *.youtube-nocookie.com ~NOTFOUND, MAP api.mymemory.translated.net ~NOTFOUND',
       `--remote-debugging-port=${debugPort}`,
       `--user-data-dir=${userDataDir}`,
       'about:blank'

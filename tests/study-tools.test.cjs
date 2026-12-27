@@ -731,6 +731,18 @@ test('MyMemory kota uyarısı çeviri olarak kabul edilmez ve önbelleğe yazıl
   vm.runInContext('globalThis.fetch = async () => ({ ok: true, text: async () => JSON.stringify({ responseStatus: 200, quotaFinished: true, responseData: { translatedText: "MYMEMORY WARNING: YOU USED ALL AVAILABLE FREE TRANSLATIONS" } }) });', c);
   await assert.rejects(vm.runInContext('translateOnline("hello")', c), /yanıt veremiyor/);
 });
+test('MyMemory günlük hakkı dolunca tekrar denemesi değil, kotanın dolduğu ve ne yapabileceği söylenir', async () => {
+  const c = app();
+  // Servisin hak dolduğunda gönderdiği gerçek yanıt
+  c.fetch = async () => ({ ok: false, status: 429, text: async () => JSON.stringify({
+    responseData: { translatedText: 'MYMEMORY WARNING: YOU USED ALL AVAILABLE FREE TRANSLATIONS FOR TODAY. NEXT AVAILABLE IN  24 HOURS 00 MINUTES 00 SECONDS VISIT HTTPS://MYMEMORY.TRANSLATED.NET/DOC/USAGELIMITS.PHP TO TRANSLATE MORE' },
+    quotaFinished: null,
+    responseStatus: 429
+  }) });
+  await assert.rejects(vm.runInContext('translateOnline("hello")', c), /günlük kota doldu\)\. Ayarlar’dan e-posta ekleyerek/);
+  c.fetch = async () => ({ ok: false, status: 503, text: async () => 'Service Unavailable' });
+  await assert.rejects(vm.runInContext('translateOnline("hello")', c), /yanıt vermedi \(503\)/);
+});
 test('Paket 1: Sahne Rafı 10 bölüme kadar ilerleme ve işaretleri saklar, kayıpsız geçiş yapar', () => {
   const c = withDom(app());
   vm.runInContext(`
@@ -2311,7 +2323,7 @@ test('Service Worker çevrimdışı navigate isteğinde index.html yedeğini ve 
     },
     caches: {
       async open() { return { async addAll() {}, async put() {} }; },
-      async keys() { return ['altsatir-shell-v23', 'altsatir-shell-v24', 'other-cache']; },
+      async keys() { return ['altsatir-shell-v24', 'altsatir-shell-v25', 'other-cache']; },
       async delete(key) { deletedCaches.push(key); return true; },
       async match(req) {
         const key = typeof req === 'string' ? req : req.url;
@@ -2327,7 +2339,7 @@ test('Service Worker çevrimdışı navigate isteğinde index.html yedeğini ve 
   let waitPromise = null;
   listeners.activate({ waitUntil(p) { waitPromise = p; } });
   await waitPromise;
-  assert.deepEqual(deletedCaches, ['altsatir-shell-v23']);
+  assert.deepEqual(deletedCaches, ['altsatir-shell-v24']);
   assert.match(swSource, /\.\/media-player\.js/);
   assert.match(swSource, /\.\/practice\.js/);
   assert.match(swSource, /\.\/packs\/travel-hotel\.json/);
@@ -3780,9 +3792,9 @@ test('SRS Zor (hard) puanlaması ve SRT/VTT altyazı dışa aktarımı çalış�
   assert.match(vtt, /^WEBVTT\n\n00:00:01\.250 --> 00:00:03\.500\nHello world\.\nMerhaba dünya\.\n\n01:01:01\.005 --> 01:01:03\.200\nSee you later\.\n$/);
 });
 
-test('SW v24 güncelleme bildirimi, çevrimdışı şerit, geri al ve manuel kelime ekleme bağlantıları hazırdır', () => {
+test('SW v25 güncelleme bildirimi, çevrimdışı şerit, geri al ve manuel kelime ekleme bağlantıları hazırdır', () => {
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'web', 'sw.js'), 'utf8');
-  assert.match(swSrc, /const CACHE_NAME = 'altsatir-shell-v24'/);
+  assert.match(swSrc, /const CACHE_NAME = 'altsatir-shell-v25'/);
   assert.match(swSrc, /SKIP_WAITING/);
   const html = fs.readFileSync(path.join(__dirname, '..', 'web', 'index.html'), 'utf8');
   for (const id of ['sw-update-banner', 'offline-notice', 'undo-banner', 'clear-all-data', 'export-srt-btn', 'export-vtt-btn', 'vocab-add-form']) {
@@ -3933,7 +3945,7 @@ test('v22 ve öncesinin karışık önbelleği yalnız yeni sürüm tam kurulunc
       self: { location: { origin: 'https://altsatir.vercel.app' }, addEventListener(type, fn) { listeners[type] = fn; } },
       caches: {
         async open() { return { async addAll() { if (!complete) throw new TypeError('bağlantı koptu'); } }; },
-        async keys() { return ['altsatir-shell-v9', 'altsatir-shell-v21', 'altsatir-shell-v22', 'altsatir-shell-v23', 'altsatir-shell-v24', 'other-cache']; },
+        async keys() { return ['altsatir-shell-v9', 'altsatir-shell-v21', 'altsatir-shell-v22', 'altsatir-shell-v24', 'altsatir-shell-v25', 'other-cache']; },
         async delete(key) { deleted.push(key); return true; }
       }
     }));
@@ -3970,8 +3982,8 @@ test('her sürüm yalnız kendi önbelleğinden açılır; dosyalar arka planda 
   assert.equal(await open('https://altsatir.vercel.app/?ext=import', 'navigate'), cached);
   assert.deepEqual(network, [], 'kurulu dosya ağdan yenilenirse sonraki açılışta sürümler karışır');
   assert.deepEqual(lookups, [
-    { cacheName: 'altsatir-shell-v24', ignoreSearch: false },
-    { cacheName: 'altsatir-shell-v24', ignoreSearch: true }
+    { cacheName: 'altsatir-shell-v25', ignoreSearch: false },
+    { cacheName: 'altsatir-shell-v25', ignoreSearch: true }
   ], 'eklentiden ve paylaşımdan gelen adresler de kurulu sayfayı açmalı');
 });
 
@@ -4354,6 +4366,15 @@ function openTabs(count, { initial = {}, idb = null, fits = () => true } = {}) {
     tab.hide = () => setVisibility('hidden');
     tab.show = () => setVisibility('visible');
     tab.close = () => tab.fire('pagehide', {});
+    // Tarayıcıda öbür sekmenin yazdığı birkaç milisaniye geç görünür: `code`, `meanwhile` sırasında yazılanları görmeden çalışır.
+    tab.runUnaware = (meanwhile, code) => {
+      const { getItem, setItem } = c.localStorage;
+      const seen = new Map(data);
+      meanwhile();
+      c.localStorage.getItem = key => seen.get(key) ?? null;
+      c.localStorage.setItem = (key, value) => { seen.set(key, String(value)); setItem(key, value); };
+      try { tab.run(code); } finally { Object.assign(c.localStorage, { getItem, setItem }); }
+    };
     tabs.push(tab);
     return tab;
   };
@@ -4382,6 +4403,17 @@ test('iki sekmede kaydedilen kelimeler birbirini silmez; silinen kelime öbür s
   await settleTabs();
   assert.deepEqual(a.get('vocabulary.map(entry => entry.term).sort()'), ['second', 'third']);
   assert.deepEqual(b.get('vocabulary.map(entry => entry.term).sort()'), ['second', 'third']);
+});
+
+test('kelime kaydedildiği anda arkadaki sekme de çevirisini kaydederse kelime kaybolmaz', async () => {
+  const tabs = openTabs(2);
+  const [a, b] = tabs;
+  a.run(addWord('first'));
+  await settleTabs();
+  b.runUnaware(() => a.run(addWord('second')), "cacheTranslation('Ready.', { text: 'Hazır.', source: 'online' }); persistTranslationCache();");
+  b.run(addWord('third'));
+  assert.deepEqual(tabs.stored('altsatir-vocabulary-v1').map(entry => entry.term).sort(), ['first', 'second', 'third']);
+  assert.deepEqual(tabs.stored('altsatir-translations-v1').map(([text]) => text), ['Ready.']);
 });
 
 test('bir sekmedeki kart ilerlemesi öbür sekmedeki anlam düzeltmesini silmez, açık kart destesi de kopmaz', async () => {
@@ -4560,6 +4592,52 @@ test('öbür sekmede eklenen Türkçe altyazı ve hazırlanan çeviriler, eski s
   assert.equal(tabs.stored('altsatir-session-v1').turkishRaw.length, 8);
 });
 
+test('arkadaki sekmeye kendiliğinden gelen çeviri, öbür sekmede son çalışılan sahnenin yerini almaz', async () => {
+  const tabs = openTabs(2);
+  const [a, b] = tabs;
+  const translated = text => ({ text: `Çeviri: ${text}`, source: 'online' });
+  a.run(openScene('one.srt'));
+  a.hide();
+  b.run(openScene('two.srt'));
+  a.c.translateSentence = async text => translated(text);
+  await a.run("ensureTranslation('one.srt line 1.')");
+  a.run('saveSession()');
+  a.close();
+  assert.equal(tabs.stored('altsatir-session-v1').fileName, 'two.srt', 'siteye dönünce son çalışılan sahne önerilmeli');
+  assert.deepEqual(tabs.stored('altsatir-shelf-v1').map(item => item.fileName), ['two.srt', 'one.srt']);
+
+  // Gelen çeviri yine de saklanır: sahne yeniden açılınca hizmete sorulmadan bulunur.
+  const c = tabs.open();
+  assert.equal(c.get('fileName'), 'two.srt');
+  c.c.translateSentence = async () => { throw new Error('internet yok'); };
+  c.run("openShelfScene(sceneShelf.find(item => item.fileName === 'one.srt').id)");
+  assert.equal((await c.run("ensureTranslation('one.srt line 1.')")).text, 'Çeviri: one.srt line 1.');
+
+  // Sonraki adımda çeviri sahnenin kaydına da girer.
+  c.run('selectLine(1, false); saveSession();');
+  assert.deepEqual(tabs.stored('altsatir-session-v1').translations, [['one.srt line 1.', translated('one.srt line 1.')]]);
+});
+
+test('veriler bir kez silindikten sonra açılan yeni sekme, silinme haberini yeniden almış gibi çalışmayı kapatmaz', async () => {
+  const tabs = openTabs(1, { idb: new Map() });
+  const [a] = tabs;
+  a.run(openScene('old.srt'));
+  a.run(clearEverything);
+  await settleTabs();
+  a.run(openScene('new.srt'));
+  a.run(addWord('fresh'));
+  a.close();
+  const b = tabs.open();
+  b.run('startStudy(); selectLine(3, false); saveSession();');
+  assert.equal(b.get('state.studying'), true);
+  assert.equal(b.get('state.current'), 3);
+  assert.deepEqual(b.get('vocabulary.map(entry => entry.term)'), ['fresh']);
+  await settleTabs();
+  assert.doesNotMatch(b.get("$('upload-message').textContent"), /silindi/);
+  assert.equal(tabs.stored('altsatir-session-v1').current, 3);
+  assert.deepEqual(tabs.stored('altsatir-vocabulary-v1').map(entry => entry.term), ['fresh']);
+});
+
 test('boşaltılan kitaplık geri alınınca arada kaydedilen sahne de kalır', async () => {
   const idb = new Map();
   const [a] = openTabs(1, { idb });
@@ -4619,13 +4697,13 @@ test('sekme değiştirilince bekleyen ilerleme hemen kaydedilir', () => {
 
 const clearEverything = `$('clear-all-data').listeners.click(); $('clear-all-data').listeners.click();`;
 const storedNames = (tabs, idb) => ({
-  local: tabs.keys().filter(key => key !== 'altsatir-tabs-v1').sort(),
+  local: tabs.keys().filter(key => key !== 'altsatir-stamp-cleared').sort(),
   database: [...idb.entries()].filter(([, value]) => !Array.isArray(value) || value.length).map(([key]) => key).sort()
 });
 
 test('tüm verileri silmek sitenin çevrimdışı kopyasına dokunmaz', async () => {
   const deleted = [];
-  const c = withDom(app({}, { caches: { async keys() { return ['altsatir-shell-v24']; }, async delete(key) { deleted.push(key); return true; } } }));
+  const c = withDom(app({}, { caches: { async keys() { return ['altsatir-shell-v25']; }, async delete(key) { deleted.push(key); return true; } } }));
   vm.runInContext(clearEverything, c);
   await settleTabs();
   assert.deepEqual(deleted, [], 'önbellek silinirse site internetsiz açılmaz');

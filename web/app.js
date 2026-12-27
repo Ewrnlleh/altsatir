@@ -992,7 +992,7 @@ window.addEventListener('pagehide', () => saveSession());
 
 let refreshTimer = null;
 window.addEventListener('storage', event => {
-  if (event.key !== tabStampKey) return;
+  if (!event.key?.startsWith(tabStampPrefix)) return;
   forgetIfCleared();
   if (document.visibilityState === 'hidden') return;
   clearTimeout(refreshTimer);

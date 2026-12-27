@@ -243,10 +243,10 @@ async function clearAllLocalData() {
   try {
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const k = localStorage.key(i);
-      if (k?.startsWith('altsatir-') && k !== tabStampKey) localStorage.removeItem(k);
+      if (k?.startsWith('altsatir-')) localStorage.removeItem(k);
     }
     // Açık olan öbür sekmelere haber: bellekteki kopyalarını bırakırlar. Silme bitince yazılır.
-    localStorage.setItem(tabStampKey, JSON.stringify({ cleared: `${tabId}${++tabWrites}` }));
+    localStorage.setItem(`${tabStampPrefix}cleared`, `${tabId}${++tabWrites}`);
   } catch { /* Ignore restricted storage */ }
   forgetEverything();
   $('upload-message').textContent = 'Yeni bir altyazı yükleyebilirsin.';
