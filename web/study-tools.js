@@ -21,19 +21,58 @@ const STOP_WORDS = new Set([
 ]);
 
 const CONTEXT_RULES = {
-  // Original 12 words
+  // Kalıplar kelimenin hemen yanındaki sözcüklere bakar; "I left my book on the table" cümlesindeki "table" kitabı rezervasyon yapmasın.
   bank: [[/\b(river|stream) bank\b|\bbank of (the )?(river|stream)\b/i, 'nehir kıyısı'], [/money|account|deposit|loan/i, 'banka']],
   fine: [[/\b(i am|i'm|feel|feeling|doing) fine\b/i, 'iyi'], [/\b(pay|paid|parking|speeding) (a )?fine\b/i, 'para cezası']],
-  right: [[/turn|left|direction/i, 'sağ'], [/\b(you are|you're|that's|that is|was) right\b/i, 'haklı / doğru']],
-  light: [[/switch|lamp|room|bulb/i, 'ışık'], [/bag|weight|heavy/i, 'hafif']],
-  match: [[/football|tennis|game|team/i, 'maç'], [/fire|candle|strike/i, 'kibrit']],
-  cold: [[/catch|caught|have a|got a/i, 'soğuk algınlığı'], [/weather|outside|freezing|water/i, 'soğuk']],
-  mean: [[/\b(what|does|do|did|meaning|i mean)\b/i, 'anlamına gelmek / kastetmek'], [/cruel|unkind|being mean/i, 'kaba / kötü davranan']],
-  book: [[/flight|hotel|room|table|ticket/i, 'rezervasyon yapmak'], [/read|page|author/i, 'kitap']],
-  charge: [[/phone|battery|charger/i, 'şarj etmek'], [/fee|cost|price/i, 'ücret almak']],
-  date: [[/romantic|dinner|going on a|first date/i, 'buluşma / randevu'], [/calendar|today|month/i, 'tarih']],
-  watch: [[/wrist|wear|time on/i, 'kol saati'], [/movie|film|show|television/i, 'izlemek']],
-  break: [[/take a|lunch|coffee/i, 'mola'], [/glass|window|bone/i, 'kırmak']],
+  right: [
+    [/\ball right\b/i, 'iyi / tamam'],
+    [/, right\?/i, 'değil mi'],
+    [/\b(turn|left (or|and|to)|far|upper|lower|(make|take|hang) a) right\b|\bright ((or|and|to) left|side|hand|arm|leg|foot|eye|ear|shoulder|lane|turn)\b|\b(on|to) (the|your|my|his|her) right\b(?=[^a-z ]|$| (of|and|or)\b)/i, 'sağ'],
+    [/\bright (away|now|back|here|there|after|before|behind|next|in front|on time|in the middle|at the|through)\b/i, 'hemen / tam'],
+    [/\brights\b|\b(no|every|any) right\b(?=[^a-z ]|$| to\b)|\b(the|a|my|your|his|her|our|their) right to\b/i, 'hak'],
+    [/\b(you are|you're|that's|that is|he's|she's|they're|i'm|am i|is|are|was|were|not|absolutely|sounds|feels|seems) right\b/i, 'haklı / doğru']
+  ],
+  light: [[/\b(switch|lamp|bulb)\b|\b(the|turn on|turn off) lights?\b/i, 'ışık'], [/\b(bag|weight|heavy)\b/i, 'hafif']],
+  match: [
+    [/\b(light|lit|strike|struck|box of|book of) (a |the |another |one )?match(es)?\b|\bmatch(es)?\b.*\b(candle|cigarette)\b/i, 'kibrit'],
+    [/\b(football|soccer|tennis|boxing|wrestling|chess|rugby|cricket|volleyball) match(es)?\b|\b(win|won|lose|lost|watch|watched|play|played) (the|a|this|that|our) match\b/i, 'maç'],
+    [/\b(dna|blood|finger ?prints?|prints?|perfect|positive|it's a|is a|not a|no|doesn't|don't|didn't|does|not|to|will|would|should) match\b|\bmatch(es|ed)? (the|your|my|his|her|our|their|with|up)\b/i, 'eşleşmek / uymak']
+  ],
+  cold: [
+    [/\b(catch|caught|catching|have|had|has|having|got|get|getting|with) (a|the|this|another) ((bad|awful|terrible|little|slight|nasty|common|head|horrible) )*cold\b(?=[^a-z ]|$| (and|but|or|so|from|for|since|because|when|if|as|in|at|on|last|this|again|now|too|today|yesterday|right)\b)/i, 'soğuk algınlığı'],
+    [/\b(weather|outside|freezing|water)\b/i, 'soğuk']
+  ],
+  mean: [
+    [/(\b(be|being|is|are|am|was|were)|'(s|re|m))( (not|so|too|very|really|just|pretty|always|such|a|the))* mean\b|\b(so|too|very|such a|a) mean\b|\bmean (old|little|girls?|boys?|man|woman|lady|person|people|guy|kids?|streak|trick|joke)\b/i, 'kaba / kötü davranan'],
+    [/\b(what|does|do|did|doesn't|don't|didn't|you|i|we|they|it|that|this|not|never|would|might|could|to|really|always|only) mean\b|\b(do|does|did)\b[^.!?]*\bmean\b|\bmeant\b/i, 'anlamına gelmek / kastetmek']
+  ],
+  book: [
+    [/\bbook(ed|ing)? ((a|an|the|us|me|you|him|her|them|my|your|our|his|two|three|another|it|this|that) )*((?!in\b|on\b|at\b|about\b|of\b|from\b|and\b)[a-z-]+ )?(flights?|hotel|rooms?|table|tickets?|seats?|trip|appointment|suite|venue|restaurant)\b|\b(to|can|could|should|must|i'll|we'll|you'll|let's|please|didn't|did you|already) book\b|\bbooked\b/i, 'rezervasyon yapmak'],
+    [/\b(the|this|that|my|your|his|her|their|our|a|good|new|old|whole|entire|every|which|comic) book\b|\bbooks\b|\b(read|page|author|library)\b/i, 'kitap']
+  ],
+  charge: [
+    [/\b(in|take|takes|took|taking) charge\b/i, 'sorumluluk / yetki'],
+    [/\b(charged|charge (him|her|them|you|me|us)) with\b|\b(murder|assault|drug|criminal|felony|false|press|pressing|drop|dropped|drops|face|facing) (the |any )?charges?\b|\bcharges (against|were|are|of)\b/i, 'suçlamak'],
+    [/\b(phones?|battery|batteries|charger|laptop)\b/i, 'şarj etmek'],
+    [/\b(fees?|costs?|prices?|dollars?|bucks|extra|free|cash)\b|\bcharged? (me|you|us|him|her|them|for)\b/i, 'ücret almak']
+  ],
+  date: [
+    [/\b(set|pick|choose|fix|save|what's|what is) (a|the|today's) date\b|\b(birth|due|release|start|end|expiry|expiration|court|trial|wedding|exact|same|today's|which|what|delivery) date\b|\bdate of\b|\b(calendar|month)\b/i, 'tarih'],
+    [/\bdating\b|\bdated? (him|her|you|me|them|guys?|girls?|men|women|other|anyone|someone)\b/i, 'biriyle çıkmak'],
+    [/\b(a|first|second|last|blind|double|hot|dinner|lunch|movie|romantic|our|my|your|his|her) date\b/i, 'buluşma / randevu']
+  ],
+  watch: [
+    [/\bon (my|your|his|her|our|their) watch\b|\b(night|suicide) watch\b/i, 'nöbet'],
+    [/\bwatch (your|my|his|her) (step|mouth|tone|language|head|back|fingers|hands)\b|\bwatch (out|yourself)\b/i, 'dikkat etmek'],
+    [/(?<!\b(let|make|made|help|helped|see|saw) )\b(my|your|his|her|their|gold|wrist|new|expensive|nice|old|stolen|smart|pocket|broken|a) watch(es)?\b(?! (the|it|him|her|them|me|us|this|that|these|those|tv|over|out|for|your|my|his|a|an|what|how|[a-z]+ing)\b)/i, 'kol saati'],
+    [/\bwatch(es|ed|ing)?\b.*\b(movies?|films?|shows?|television|tv|games?|match|videos?|series|episodes?|news|play|sunset|sunrise|fireworks)\b|\bwatch(ed|ing)\b/i, 'izlemek']
+  ],
+  break: [
+    [/\b(i'm|i am|you're|he's|she's|we're|they're|is|are|was|were|be|flat|dead|totally|completely|so|go|going|went) broke\b/i, 'parasız'],
+    [/\b(break|breaks|broke|breaking) ((the|a|any|my|your|his|her|our|their|every|some|this|that) )*(rules?|laws?|promises?|code|oath|vow|deal|agreement|contract|curfew)\b/i, 'çiğnemek / bozmak'],
+    [/\b(a|the|quick|short|little|lunch|coffee|bathroom|smoke|cigarette|spring|summer|winter|christmas|commercial|on|need|take) break\b(?! (in|into|up|down|the|my|your|his|her|it|that|this|through|free|out|away|a)\b)/i, 'mola'],
+    [/\b(break|breaks|broke|breaking) (the|my|your|his|her|their|our|a|an|every|any|it|this|that|these|those)\b/i, 'kırmak']
+  ],
 
   // Extended polysemous TV/movie words
   run: [[/\b(run|running|ran) (a )?(business|company|shop|store|show|operation)\b/i, 'yönetmek / işletmek'], [/\b(mile|marathon|track|fast|away)\b/i, 'koşmak']],
@@ -103,7 +142,7 @@ const CONTEXT_RULES = {
   sentence: [[/\b(life|prison|death|serve a) sentence\b/i, 'hapis cezası / hüküm'], [/\b(finish my|complete|read the) sentence\b/i, 'cümle']],
   term: [[/\b(long|short|second|presidential|school) term\b/i, 'dönem / vade'], [/\b(medical|legal|on good|come to) terms?\b/i, 'terim / şart / ilişki']],
   board: [[/\b(on|all a|boarding|above) board\b/i, 'gemi/uçakta / dahil'], [/\b(board meeting|board of directors|drawing board)\b/i, 'yönetim kurulu / tahta']],
-  line: [[/\b(out of|cross the|bottom|pickup|drop me a) line\b/i, 'sınır / özet / satır'], [/\b(wait in|stand in|iv|phone) line\b/i, 'sıra / kuyruk / hat']],
+  line: [[/\biv line\b/i, 'damar yolu'], [/\b(out of|cross the|bottom|pickup|drop me a) line\b/i, 'sınır / özet / satır'], [/\b(wait|waiting|waited|stand|standing|stood|back|front|next|first|get) (in|of the) line\b/i, 'sıra / kuyruk'], [/\b(phone|telephone|other) line\b/i, 'telefon hattı']],
   ground: [[/\b(common|middle|solid|higher|stand your) ground\b/i, 'zemin / ortak nokta'], [/\b(on the|hit the|under) ground\b/i, 'yer / toprak']],
   field: [[/\b(in my|in the|medical|legal|force) field\b/i, 'alan / saha'], [/\b(football|open|corn|mine) field\b/i, 'tarla / saha']],
   plant: [[/\b(power|nuclear|chemical|manufacturing) plant\b/i, 'santral / fabrika'], [/\b(plant evidence|planted a bug|planted)\b/i, 'yerleştirmek / kumpas kurmak']],
@@ -129,7 +168,38 @@ const englishWords = new Set(`
   where which who why will with would yeah yes you your
 `.trim().split(/\s+/));
 
+// Aksanlı harf kelimeyi bölmez: "cafés" tek kelimedir, "caf" ile "s" değil.
+const WORD_LETTERS = 'A-Za-zÀ-ÖØ-öø-ɏ\\u0300-\\u036f';
+const WORD_PATTERN = new RegExp(`[${WORD_LETTERS}]+(?:['’-][${WORD_LETTERS}]+)*`, 'g');
+// Dikte ve cümle kurma sayıları da kelime sayar.
+const TOKEN_PATTERN = new RegExp(`[0-9${WORD_LETTERS}]+(?:['’‘\`-][0-9${WORD_LETTERS}]+)*`, 'g');
+
+const NUMBER_TENS = { ten: ['on', 10], fifteen: ['on beş', 15], twenty: ['yirmi', 20], thirty: ['otuz', 30], forty: ['kırk', 40], fifty: ['elli', 50], sixty: ['altmış', 60], seventy: ['yetmiş', 70], eighty: ['seksen', 80], ninety: ['doksan', 90] };
+const NUMBER_UNITS = { one: ['bir', 1], two: ['iki', 2], three: ['üç', 3], four: ['dört', 4], five: ['beş', 5], six: ['altı', 6], seven: ['yedi', 7], eight: ['sekiz', 8], nine: ['dokuz', 9] };
+const CLOCK_HOURS = { ten: 10, eleven: 11, twelve: 12 };
+const ORDINAL_UNITS = { first: 'birinci', second: 'ikinci', third: 'üçüncü', fourth: 'dördüncü', fifth: 'beşinci', sixth: 'altıncı', seventh: 'yedinci', eighth: 'sekizinci', ninth: 'dokuzuncu' };
+// Yardımcı kelimeler ipucu listesini doldurmasın; cümleyi asıl taşıyan kelimelere yer kalsın.
+const GLOSSARY_SKIPS = new Set(`
+  a an the and or but so if as than of to in on at by for from with
+  i you he she it we they me him her us them my your his its our their mine
+  myself yourself himself herself itself ourselves themselves
+  am is are was were be been being do does did done have has had having
+  can could cannot will would shall should may might not no yes
+  this that these those there here what who when where
+  oh hey hi hello ah uh um huh wow ok okay alright yep yeah nope mr mrs ms
+`.trim().split(/\s+/));
+
 globalThis.StudyTools = {
+  wordPattern: WORD_PATTERN,
+  tokenPattern: TOKEN_PATTERN,
+  /** Karşılaştırma biçimi: küçük harf, düz kesme işareti, aksansız ("Fiancé’s" → "fiance's"). Türkçe klavyeden gelen "İ" ve "ı" da "i" sayılır. */
+  plainWord(word) {
+    return String(word || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i').replace(/[’‘`]/g, "'");
+  },
+  /** Kendi Türkçe açıklamamızı döndürür; tarayıcının İngilizce hatası ("Unexpected token…") yerine `fallback` gösterilir. */
+  errorText(error, fallback) {
+    return error?.name === 'Error' && error.message ? error.message : fallback;
+  },
   sessionKey: 'altsatir-session-v1',
   shelfKey: 'altsatir-shelf-v1',
   maxShelfItems: 10,
@@ -596,7 +666,7 @@ globalThis.StudyTools = {
     const out = [];
     for (const raw of list) {
       if (typeof raw !== 'string') continue;
-      const clean = raw.toLowerCase().replace(/[’‘`]/g, "'").replace(/\s+/g, ' ').trim();
+      const clean = this.plainWord(raw).replace(/\s+/g, ' ').trim();
       if (!clean || clean.length > 80 || !/^[a-z]+(?:['-][a-z]+)*(?:\s+[a-z]+(?:['-][a-z]+)*)*$/.test(clean)) continue;
       if (seen.has(clean)) continue;
       seen.add(clean);
@@ -660,17 +730,19 @@ globalThis.StudyTools = {
     };
   },
   parseBackupPayload(parsed) {
+    const notBackup = () => new Error('Bu dosya AltSatır yedeği değil ya da eksik indirilmiş. “Tam yedek” veya “Kelime JSON” ile indirdiğin .json dosyasını seç.');
     if (Array.isArray(parsed)) {
+      if (parsed.length && !parsed.some(entry => this.validateVocabularyEntry(entry))) throw notBackup();
       return { kind: 'vocabulary', vocabulary: parsed, settings: null, session: null, shelf: [], translations: [], knownWords: [], dailyStats: null };
     }
     if (!parsed || typeof parsed !== 'object' || (parsed.type !== 'altsatir-full-backup' && parsed.app !== 'altsatir')) {
-      throw new Error('Geçersiz kelime yedek biçimi.');
+      throw notBackup();
     }
     if (parsed.vocabulary !== undefined && !Array.isArray(parsed.vocabulary)) {
-      throw new Error('Geçersiz kelime yedek biçimi.');
+      throw notBackup();
     }
     if (parsed.shelf !== undefined && !Array.isArray(parsed.shelf)) {
-      throw new Error('Geçersiz kelime yedek biçimi.');
+      throw notBackup();
     }
     const cleanVocab = [];
     for (const raw of parsed.vocabulary || []) {
@@ -711,7 +783,9 @@ globalThis.StudyTools = {
   },
   extractYouTubeVideoId(rawUrl) {
     try {
-      const parsed = new URL(String(rawUrl || '').trim());
+      const address = String(rawUrl || '').trim();
+      // Adres çubuğundan elle yazılan adreste https:// olmayabilir.
+      const parsed = new URL(/^[a-z][a-z0-9+.-]*:/i.test(address) ? address : `https://${address}`);
       if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return '';
       const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
       let candidate = '';
@@ -792,64 +866,109 @@ globalThis.StudyTools = {
       };
     } catch { return null; }
   },
+  /**
+   * Çekimli kelimenin yazım kurallarına uyan olası kökleri, en olasısı önce.
+   * "hoped" yalnız "hope" olabilir: "hop" fiili ek alırken son harfini ikizler ("hopped").
+   */
+  wordStems(w) {
+    const dict = globalThis.CORE_DICTIONARY;
+    const stems = new Set();
+    const isVerb = stem => /m[ae]k(?![a-zçğıöşü])/.test(dict.get(stem)?.meaning || '');
+    // -ed, -ing, -er, -est öncesi: "hop" + e, "suit", ikizlenmiş "hopp"
+    const addBeforeVowelSuffix = base => {
+      const withE = `${base}e`;
+      const doublesLastLetter = /^[^aeiouy]*(?:qu)?[aeiouy][^aeiouwxy]$/.test(base);
+      // İki yazım da uyuyorsa ("suited": suit/suite, "severed": sever/severe) çekilen kelime fiildir.
+      if (!doublesLastLetter && isVerb(base) && !isVerb(withE)) stems.add(base);
+      stems.add(withE);
+      stems.add(base);
+      if (base.length > 2 && base.at(-1) === base.at(-2)) stems.add(base.slice(0, -1));
+    };
+
+    const irregular = globalThis.IRREGULAR_LEMMAS?.[w];
+    if (irregular) stems.add(irregular);
+    for (const group of globalThis.VERB_FORMS || []) {
+      if (group.includes(w)) stems.add(group[0]);
+    }
+    if (w.endsWith('s') && !w.endsWith('ss') && w.length > 3) {
+      if (w.endsWith('ies') && w.length > 4) stems.add(`${w.slice(0, -3)}y`);
+      stems.add(w.slice(0, -1));
+      if (w.endsWith('ves') && w.length > 4) {
+        stems.add(`${w.slice(0, -3)}f`);
+        stems.add(`${w.slice(0, -3)}fe`);
+      }
+      if (w.endsWith('es')) {
+        stems.add(w.slice(0, -2));
+        if (w.at(-3) === w.at(-4)) stems.add(w.slice(0, -3));
+      }
+    }
+    if (w.endsWith('ied') && w.length > 4) stems.add(`${w.slice(0, -3)}y`);
+    if (w.endsWith('ed') && w.length > 3) addBeforeVowelSuffix(w.slice(0, -2));
+    if (w.endsWith('ying') && w.length >= 5) stems.add(`${w.slice(0, -4)}ie`);
+    if (w.endsWith('ing') && w.length > 4) addBeforeVowelSuffix(w.slice(0, -3));
+    if (w.endsWith('ier') && w.length > 4) stems.add(`${w.slice(0, -3)}y`);
+    if (w.endsWith('iest') && w.length > 5) stems.add(`${w.slice(0, -4)}y`);
+    if (w.endsWith('er') && w.length > 4) addBeforeVowelSuffix(w.slice(0, -2));
+    if (w.endsWith('est') && w.length > 5) addBeforeVowelSuffix(w.slice(0, -3));
+    if (w.endsWith('ly') && w.length > 4) {
+      if (w.endsWith('ily')) stems.add(`${w.slice(0, -3)}y`);
+      stems.add(w.slice(0, -2));
+      stems.add(`${w.slice(0, -1)}e`);
+      if (w.endsWith('ically')) stems.add(w.slice(0, -4));
+    }
+    stems.delete(w);
+    return [...stems];
+  },
+  /** Tireli sayının Türkçesi: "thirty-two" otuz iki, "twenty-second" yirmi ikinci, "one-twenty" yüz yirmi ya da saat 1.20. */
+  hyphenatedNumber(w) {
+    const [first, second, extra] = w.split('-');
+    if (!second || extra) return '';
+    const own = (table, key) => (Object.hasOwn(table, key) ? table[key] : null);
+    const tens = own(NUMBER_TENS, first);
+    if (tens?.[1] >= 20) {
+      const unit = own(NUMBER_UNITS, second)?.[0] || own(ORDINAL_UNITS, second);
+      return unit ? `${tens[0]} ${unit}` : '';
+    }
+    const minutes = own(NUMBER_TENS, second);
+    const unit = own(NUMBER_UNITS, first);
+    const hour = unit?.[1] || own(CLOCK_HOURS, first);
+    if (!minutes || !hour) return '';
+    const clock = minutes[1] < 60 ? `saat ${hour}.${minutes[1]}` : '';
+    const number = unit ? `${unit[1] === 1 ? '' : `${unit[0]} `}yüz ${minutes[0]}` : '';
+    return [number, clock].filter(Boolean).join(' ya da ');
+  },
   dictionaryLookup(word, allowAffix = true) {
     const dict = globalThis.CORE_DICTIONARY;
     if (!word || !(dict instanceof Map) || !dict.size) return null;
-    const raw = String(word).toLowerCase().replace(/[’‘`]/g, "'").trim();
+    const raw = this.plainWord(word).trim();
     const w = raw.endsWith("'s") && raw.length > 3 ? raw.slice(0, -2) : raw.replace(/'+$/, '');
     if (!/^[a-z]+(?:-[a-z]+)?$/.test(w)) return null;
-    const candidates = new Set([w]);
-    const irregular = globalThis.IRREGULAR_LEMMAS?.[w];
-    if (irregular) candidates.add(irregular);
-    for (const group of globalThis.VERB_FORMS || []) {
-      if (group.includes(w)) candidates.add(group[0]);
-    }
-    if (w.endsWith('ies') && w.length > 4) candidates.add(`${w.slice(0, -3)}y`);
-    if (w.endsWith('ves') && w.length > 4) {
-      candidates.add(`${w.slice(0, -3)}f`);
-      candidates.add(`${w.slice(0, -3)}fe`);
-    }
-    if (w.endsWith('es') && w.length > 3) {
-      candidates.add(w.slice(0, -2));
-      candidates.add(w.slice(0, -1));
-    }
-    if (w.endsWith('s') && !/(?:ss|us|is)$/.test(w) && w.length > 3) candidates.add(w.slice(0, -1));
-    if (w.endsWith('ied') && w.length > 4) candidates.add(`${w.slice(0, -3)}y`);
-    if (w.endsWith('ed') && w.length > 3) {
-      candidates.add(w.slice(0, -2));
-      candidates.add(w.slice(0, -1));
-      if (w.at(-3) === w.at(-4)) candidates.add(w.slice(0, -3));
-    }
-    if (w.endsWith('ying') && w.length >= 5) {
-      candidates.add(`${w.slice(0, -4)}ie`);
-    }
-    if (w.endsWith('ing') && w.length > 4) {
-      candidates.add(w.slice(0, -3));
-      candidates.add(`${w.slice(0, -3)}e`);
-      if (w.at(-4) === w.at(-5)) candidates.add(w.slice(0, -4));
-    }
-    if (w.endsWith('ier') && w.length > 4) candidates.add(`${w.slice(0, -3)}y`);
-    if (w.endsWith('iest') && w.length > 5) candidates.add(`${w.slice(0, -4)}y`);
-    if (w.endsWith('er') && w.length > 4) {
-      candidates.add(w.slice(0, -2));
-      candidates.add(w.slice(0, -1));
-      if (w.at(-3) === w.at(-4)) candidates.add(w.slice(0, -3));
-    }
-    if (w.endsWith('est') && w.length > 5) {
-      candidates.add(w.slice(0, -3));
-      candidates.add(w.slice(0, -2));
-      if (w.at(-4) === w.at(-5)) candidates.add(w.slice(0, -4));
-    }
-    if (w.endsWith('ily') && w.length > 4) candidates.add(`${w.slice(0, -3)}y`);
-    if (w.endsWith('ly') && w.length > 4) {
-      candidates.add(w.slice(0, -2));
-      candidates.add(`${w.slice(0, -2)}e`);
-    }
-    for (const key of candidates) {
+    for (const key of [w, ...this.wordStems(w)]) {
       const entry = dict.get(key);
       if (entry) return { term: raw, lemma: key, meaning: entry.meaning, level: entry.level };
     }
+    const number = this.hyphenatedNumber(w);
+    if (number) return { term: raw, lemma: w, meaning: number, level: 'A1' };
     if (!allowAffix || w.includes('-')) return null;
+
+    const prefixes = [
+      ['un', 'olumsuz: '],
+      ['re', 'yeniden: '],
+      ['mis', 'yanlış: '],
+      ['over', 'aşırı: '],
+      ['under', 'yetersiz / alt: '],
+      ['non', 'olmayan: '],
+      ['pre', 'ön / önceden: '],
+      ['dis', 'olumsuz / ters: ']
+    ];
+    // "undertook" önce "undertake" olarak aranır; ön eki ayrı çevirmek ("alt: almak") yanıltır.
+    for (const [pre] of prefixes) {
+      if (!w.startsWith(pre)) continue;
+      for (const stem of this.wordStems(w.slice(pre.length))) {
+        const entry = dict.get(pre + stem);
+        if (entry) return { term: raw, lemma: pre + stem, meaning: entry.meaning, level: entry.level };
+      }
+    }
 
     const suffixes = [
       ['ness', 'isim eki (-lik/-lık)'],
@@ -874,16 +993,6 @@ globalThis.StudyTools = {
       }
     }
 
-    const prefixes = [
-      ['un', 'olumsuz: '],
-      ['re', 'yeniden: '],
-      ['mis', 'yanlış: '],
-      ['over', 'aşırı: '],
-      ['under', 'yetersiz / alt: '],
-      ['non', 'olmayan: '],
-      ['pre', 'ön / önceden: '],
-      ['dis', 'olumsuz / ters: ']
-    ];
     for (const [pre, label] of prefixes) {
       if (w.startsWith(pre) && w.length - pre.length >= 4) {
         const base = w.slice(pre.length);
@@ -897,8 +1006,9 @@ globalThis.StudyTools = {
   },
   contextMeaning(word, sentence) {
     if (!word || !sentence) return null;
-    const w = String(word).toLowerCase().replace(/[’‘`]/g, "'").trim();
+    const w = this.plainWord(word).trim();
     if (!w) return null;
+    const text = sentence.replace(/[’‘`]/g, "'");
     const candidates = new Set([w]);
     for (const group of globalThis.VERB_FORMS || []) {
       if (group.includes(w)) candidates.add(group[0]);
@@ -923,7 +1033,7 @@ globalThis.StudyTools = {
     }
     for (const key of candidates) {
       if (!Object.hasOwn(CONTEXT_RULES, key)) continue;
-      const matched = CONTEXT_RULES[key].find(([pattern]) => pattern.test(sentence))?.[1];
+      const matched = CONTEXT_RULES[key].find(([pattern]) => pattern.test(text))?.[1];
       if (matched) return matched;
     }
     return null;
@@ -957,9 +1067,8 @@ globalThis.StudyTools = {
       }
     }
 
-    const basicSkips = new Set(['i', 'you', 'he', 'she', 'it', 'we', 'they', 'me', 'him', 'her', 'us', 'them', 'my', 'your', 'his', 'its', 'our', 'their', 'a', 'an', 'the', 'is', 'am', 'are', 'was', 'were', 'be', 'to', 'of', 'in', 'on', 'at', 'by', 'for', 'and', 'or', 'but', 'so', 'do', 'does', 'did', 'that', 'this']);
     const spokenForms = globalThis.SPOKEN_FORMS || {};
-    const tokens = [...sentence.matchAll(/[A-Za-z]+(?:['’-][A-Za-z]+)*/g)];
+    const tokens = [...sentence.matchAll(WORD_PATTERN)];
     const keepBasic = tokens.length <= 3;
 
     for (const match of tokens) {
@@ -967,13 +1076,13 @@ globalThis.StudyTools = {
       const start = match.index;
       if (coveredSpans.some(([s, e]) => start >= s && start < e)) continue;
       const raw = match[0];
-      const norm = raw.toLowerCase().replace(/’/g, "'");
+      const norm = this.plainWord(raw);
       const spoken = spokenForms[norm];
       if (spoken?.slang) {
         pushItem(raw, spoken.meaning);
         continue;
       }
-      if (!keepBasic && (norm.length <= 2 || basicSkips.has(norm))) continue;
+      if (!keepBasic && (norm.length <= 2 || GLOSSARY_SKIPS.has(norm))) continue;
       const ctx = this.contextMeaning(raw, sentence);
       if (ctx) {
         pushItem(raw, ctx);
@@ -988,7 +1097,6 @@ globalThis.StudyTools = {
   },
   findGrammarMatches(text, existingIdioms = []) {
     if (!text || typeof text !== 'string') return [];
-    const wordRe = /[A-Za-z]+(?:['’-][A-Za-z]+)*/g;
     const v3Suffix = "(?:[a-z]{2,}(?:ed|en)|been|done|gone|seen|told|said|made|taken|given|known|found|left|kept|felt|heard|held|sent|spent|built|bought|brought|caught|taught|thought|fought|lost|won|paid|sold|read|put|cut|hit|let|set|shut|run|come|become|begun|broken|chosen|driven|eaten|fallen|flown|forgotten|forgiven|frozen|grown|hidden|ridden|risen|shaken|shown|spoken|stolen|sworn|thrown|woken|worn|written|had|got|gotten|shot|killed|fired|arrested|fixed|checked|changed|cleaned|repaired|tested|followed|watched)";
     const rules = [
       {
@@ -1099,7 +1207,7 @@ globalThis.StudyTools = {
         const start = match.index;
         const end = start + match[0].length;
         const spanText = text.slice(start, end);
-        const words = [...spanText.matchAll(wordRe)];
+        const words = [...spanText.matchAll(WORD_PATTERN)];
         if (!words.length) continue;
         const firstWordStart = start + words[0].index;
         const lastWord = words[words.length - 1];
@@ -1128,7 +1236,6 @@ globalThis.StudyTools = {
   },
   findConnectedSpeech(text, existingIdioms = [], existingGrammar = []) {
     if (!text || typeof text !== 'string') return [];
-    const wordRe = /[A-Za-z]+(?:['’-][A-Za-z]+)*/g;
     const rules = [
       {
         title: 'want to → "wanna"',
@@ -1202,7 +1309,7 @@ globalThis.StudyTools = {
         const start = match.index;
         const end = start + match[0].length;
         const spanText = text.slice(start, end);
-        const words = [...spanText.matchAll(wordRe)];
+        const words = [...spanText.matchAll(WORD_PATTERN)];
         if (words.length < 2) continue;
         const firstWordStart = start + words[0].index;
         const lastWord = words[words.length - 1];
@@ -1343,7 +1450,6 @@ globalThis.StudyTools = {
     };
     if (!Array.isArray(cues) || !cues.length) return empty;
 
-    const wordPattern = /[A-Za-z]+(?:['’-][A-Za-z]+)*/g;
     const allTokens = new Set();
     const wordCounts = new Map();
     const expressionMap = new Map();
@@ -1359,12 +1465,12 @@ globalThis.StudyTools = {
     for (let index = 0; index < cues.length; index++) {
       const cue = cues[index];
       const text = cue.text || '';
-      const words = [...text.matchAll(wordPattern)];
+      const words = [...text.matchAll(WORD_PATTERN)];
       wordCount += words.length;
       const seenWordsInCue = new Set();
 
       for (const match of words) {
-        const normalized = match[0].toLowerCase().replace(/’/g, "'");
+        const normalized = this.plainWord(match[0]);
         allTokens.add(normalized);
 
         const spoken = spokenForms[normalized];
@@ -1578,7 +1684,7 @@ globalThis.StudyTools = {
       .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
       .replace(/['’‘`]/g, "['’‘`]")
       .replace(/\s+/g, '\\s+');
-    const boundaryMatch = sentence.match(new RegExp(`(?<![A-Za-z])${escaped}(?![A-Za-z])`, 'i'));
+    const boundaryMatch = sentence.match(new RegExp(`(?<![${WORD_LETTERS}])${escaped}(?![${WORD_LETTERS}])`, 'i'));
     if (boundaryMatch) return { start: boundaryMatch.index, end: boundaryMatch.index + boundaryMatch[0].length };
     const looseMatch = sentence.match(new RegExp(escaped, 'i'));
     if (looseMatch) return { start: looseMatch.index, end: looseMatch.index + looseMatch[0].length };
@@ -1592,19 +1698,17 @@ globalThis.StudyTools = {
       .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
       .replace(/['’‘`]/g, "['’‘`]")
       .replace(/\s+/g, '\\s+');
-    const regex = new RegExp(`(?<![A-Za-z])${escaped}(?![A-Za-z])`, 'i');
+    const regex = new RegExp(`(?<![${WORD_LETTERS}])${escaped}(?![${WORD_LETTERS}])`, 'i');
     const match = sentence.match(regex);
     if (!match) return null;
     const masked = sentence.slice(0, match.index) + '_____' + sentence.slice(match.index + match[0].length);
     return { masked, answer: match[0] };
   },
   gradeDictation(expectedSentence, userAttempt) {
-    const tokenPattern = /[A-Za-z0-9]+(?:['’‘`-][A-Za-z0-9]+)*/g;
-    const norm = token => token.toLowerCase().replace(/[’‘`]/g, "'");
-    const expectedDisplay = String(expectedSentence || '').match(tokenPattern) || [];
-    const attemptDisplay = String(userAttempt || '').match(tokenPattern) || [];
-    const expectedNorm = expectedDisplay.map(norm);
-    const attemptNorm = attemptDisplay.map(norm);
+    const expectedDisplay = String(expectedSentence || '').match(TOKEN_PATTERN) || [];
+    const attemptDisplay = String(userAttempt || '').match(TOKEN_PATTERN) || [];
+    const expectedNorm = expectedDisplay.map(this.plainWord);
+    const attemptNorm = attemptDisplay.map(this.plainWord);
     const n = expectedNorm.length;
     const m = attemptNorm.length;
     const dp = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
@@ -1957,8 +2061,7 @@ globalThis.StudyTools = {
   tokenizeScrambleSentence(sentence) {
     if (!sentence || typeof sentence !== 'string') return null;
     const cleaned = this.cleanSpeechText(sentence);
-    const tokenRe = /[A-Za-z0-9]+(?:['’‘`-][A-Za-z0-9]+)*/g;
-    const wordsOf = s => String(s || '').match(tokenRe) || [];
+    const wordsOf = s => String(s || '').match(TOKEN_PATTERN) || [];
     let chosen = cleaned;
     let tokens = wordsOf(cleaned);
     if (tokens.length > 18) {
@@ -1977,7 +2080,7 @@ globalThis.StudyTools = {
   buildScrambleItem(sentence, meta = {}, randomFn = Math.random) {
     const parsed = this.tokenizeScrambleSentence(sentence);
     if (!parsed) return null;
-    const norm = w => String(w || '').toLowerCase().replace(/[’‘`]/g, "'");
+    const norm = this.plainWord;
     const items = parsed.tokens.map((word, id) => ({ id, word, norm: norm(word) }));
     const originalSeq = items.map(x => x.norm).join(' ');
     const shuffled = [...items];
@@ -2068,7 +2171,7 @@ globalThis.StudyTools = {
   checkScrambleAnswer(expectedTokens, placedWords) {
     const expected = Array.isArray(expectedTokens) ? expectedTokens : [];
     const placed = Array.isArray(placedWords) ? placedWords : [];
-    const norm = w => String(w || '').toLowerCase().replace(/[’‘`]/g, "'");
+    const norm = this.plainWord;
     let correctCount = 0;
     const slots = expected.map((exp, idx) => {
       const got = String(placed[idx] || '');

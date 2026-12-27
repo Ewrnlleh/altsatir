@@ -316,6 +316,7 @@ details[open] > summary::before, details[open] > summary::after { transform: rot
   position: fixed; z-index: 110; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
   width: min(540px, calc(100% - 24px)); margin: 0; border: 1px solid var(--line-strong); background: var(--surface); box-shadow: var(--shadow);
 }
+#undo-label { min-width: 0; overflow-wrap: anywhere; }
 .is-undo:has(.notice-link:not(.hidden)) { flex-wrap: wrap; }
 .is-undo:has(.notice-link:not(.hidden)) #undo-label { flex: 1 0 100%; }
 

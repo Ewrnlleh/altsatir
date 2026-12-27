@@ -1020,6 +1020,137 @@ test('Paket 5: yerel video/ses shadowing döngü, sonda duraklatma ve otomatik t
   assert.deepEqual(Array.from(c.revokedUrls), ['blob:local-episode']);
   assert.equal(vm.runInContext('state.mediaUrl', c), '');
 });
+test('kelime kartı çekimli kelimede doğru kökü bulur: hated şapka, hoping zıplamak, doing geyik değildir', () => {
+  const c = app();
+  const beklenen = {
+    // Kökü -e ile biten fiiller, kısa ve başka anlamlı kelimeyle karışmamalı
+    hate: ['hates', 'hated', 'hating'], hope: ['hopes', 'hoped', 'hoping'], care: ['cares', 'cared', 'caring'],
+    use: ['uses', 'using'], note: ['notes', 'noted', 'noting'], rate: ['rates', 'rated'], ride: ['rides', 'riding'],
+    tape: ['tapes', 'taped', 'taping'], scare: ['scares', 'scaring'], stare: ['stares', 'stared', 'staring'],
+    scrape: ['scrapes', 'scraped'], cope: ['copes', 'coped'], cure: ['cures', 'cured', 'curing'], save: ['saves', 'saved', 'saving'],
+    believe: ['believes', 'believed'], breathe: ['breathes', 'breathed', 'breathing'], paste: ['pastes', 'pasted'],
+    dine: ['dines', 'dined'], bite: ['bites', 'biting'],
+    // İsim ve sıfatlar
+    plane: ['planes'], site: ['sites'], wine: ['wines'], code: ['codes'], cave: ['caves'], robe: ['robes'], envelope: ['envelopes'],
+    fare: ['fares'], fate: ['fates'], dude: ['dudes'], toe: ['toes'], cute: ['cuter', 'cutest'], fine: ['finer', 'finest'], pale: ['paler'],
+    // Son harfi ikizleyen kısa kökler yine kısa kalmalı
+    hop: ['hopped', 'hopping'], plan: ['planned', 'planning'], star: ['starring'], scar: ['scarred'], tap: ['tapped', 'tapping'],
+    win: ['winning'], big: ['bigger', 'biggest'], scrap: ['scrapped'],
+    // İki kök de yazıma uyuyorsa fiil olan seçilir
+    envelop: ['enveloped', 'enveloping'], suit: ['suited'], sing: ['sings', 'singing'],
+    // Düzensiz ve ön ekli biçimler
+    do: ['does', 'did', 'done', 'doing'], be: ['am', 'is', 'are', 'was', 'were', 'been'], understand: ['understands', 'understood'],
+    misunderstand: ['misunderstood'], overcome: ['overcame'], undertake: ['undertook', 'undertaken'], undergo: ['underwent', 'undergone'],
+    overhear: ['overheard'], forget: ['forgot', 'forgotten'], become: ['became'], ski: ['skied', 'skiing'],
+    // -ves çoğulları ile -ve fiilleri
+    shelf: ['shelves'], wolf: ['wolves'], thief: ['thieves'], knife: ['knives'], scarf: ['scarves'],
+    // Öteden beri doğru çalışanlar
+    box: ['boxes'], wish: ['wishes', 'wished'], try: ['tries', 'tried'], die: ['dies', 'died', 'dying'], pass: ['passes', 'passed'],
+    make: ['making'], happy: ['happier', 'happily'], movie: ['movies'], quiz: ['quizzes']
+  };
+  const yanlis = [];
+  for (const [kok, bicimler] of Object.entries(beklenen)) {
+    for (const bicim of bicimler) {
+      const bulunan = c.StudyTools.dictionaryLookup(bicim);
+      if (bulunan?.lemma !== kok) yanlis.push(`${bicim} → ${bulunan ? `${bulunan.lemma} (${bulunan.meaning})` : 'yok'}, beklenen ${kok}`);
+    }
+  }
+  assert.deepEqual(yanlis, []);
+});
+test('kelime kartı ön eke benzeyen kelimeyi bölmez: pretend "ön eğilim", reverse "yeniden dize" değildir', () => {
+  const c = app();
+  const beklenen = {
+    pretend: /gibi yapmak/, reverse: /ters/, poker: /poker/, tender: /yumuşak|şefkatli/, retire: /emekli/, resolve: /çözmek/,
+    underestimate: /küçümsemek/, repetition: /tekrar/, prerequisite: /ön koşul/, preamble: /giriş/, kite: /uçurtma/, pope: /papa/,
+    solely: /yalnızca/, slammer: /hapishane/, stainless: /paslanmaz/
+  };
+  for (const [kelime, anlam] of Object.entries(beklenen)) {
+    const bulunan = c.StudyTools.dictionaryLookup(kelime);
+    assert.equal(bulunan?.lemma, kelime, `${kelime} kendi anlamıyla bulunmalı`);
+    assert.match(bulunan.meaning, anlam, kelime);
+  }
+  // Aynı yazımda iki kelime varsa kart ikisini de söyler.
+  assert.match(c.StudyTools.dictionaryLookup('leaves').meaning, /yaprak/);
+  assert.match(c.StudyTools.dictionaryLookup('leaves').meaning, /ayrıl/);
+  assert.match(c.StudyTools.dictionaryLookup('lives').meaning, /hayat/);
+  assert.match(c.StudyTools.dictionaryLookup('lives').meaning, /yaşı/);
+});
+test('sayfada ve README dosyasında yazan kelime sayısı sözlükteki gerçek sayıyı tutar', () => {
+  const gercek = app().CORE_DICTIONARY.size;
+  const metinler = { 'web/index.html': webFile('index.html'), 'README.md': fs.readFileSync(path.join(__dirname, '..', 'README.md'), 'utf8') };
+  for (const [ad, metin] of Object.entries(metinler)) {
+    const yazanlar = [...metin.matchAll(/(\d{1,3}\.\d{3})\+ kelimelik/g)].map(m => Number(m[1].replace('.', '')));
+    assert.ok(yazanlar.length > 0, `${ad} kelime sayısını söylemeli`);
+    for (const yazan of yazanlar) assert.ok(yazan <= gercek && gercek - yazan < 500, `${ad}: ${yazan} yazıyor, sözlükte ${gercek} kelime var`);
+  }
+});
+test('kelime kartı tireli sayıları çevrimdışı söyler', () => {
+  const c = app();
+  const anlam = kelime => c.StudyTools.dictionaryLookup(kelime);
+  assert.equal(anlam('thirty-two').meaning, 'otuz iki');
+  assert.equal(anlam('ninety-eight').meaning, 'doksan sekiz');
+  assert.equal(anlam('Forty-eight').level, 'A1');
+  assert.equal(anlam('twenty-second').meaning, 'yirmi ikinci');
+  assert.equal(anlam('fifty-first').meaning, 'elli birinci');
+  // "pulse is one-twenty" ile "the train leaves at one-twenty" aynı yazılır.
+  assert.equal(anlam('one-twenty').meaning, 'yüz yirmi ya da saat 1.20');
+  assert.equal(anlam('two-fifty').meaning, 'iki yüz elli ya da saat 2.50');
+  assert.equal(anlam('three-sixty').meaning, 'üç yüz altmış');
+  assert.equal(anlam('eleven-thirty').meaning, 'saat 11.30');
+  assert.equal(anlam('twenty-table'), null);
+});
+test('aksanlı harf kelimeyi bölmez: "cafés" kelime kartında, diktede ve cümle kurmada tek kelimedir', () => {
+  const c = withDom(app());
+  const kelimeler = metin => vm.runInContext(`getLineWords(${JSON.stringify(metin)}).map(m => m[0])`, c);
+  assert.deepEqual([...kelimeler('My fiancé knows plenty of cafés.')], ['My', 'fiancé', 'knows', 'plenty', 'of', 'cafés']);
+  assert.deepEqual([...kelimeler('naïve cafe\u0301 don’t')], ['naïve', 'cafe\u0301', 'don’t']);
+
+  assert.equal(c.StudyTools.dictionaryLookup('cafés').lemma, 'cafe');
+  assert.match(c.StudyTools.dictionaryLookup('Fiancé').meaning, /nişanlı/);
+  assert.match(c.StudyTools.dictionaryLookup('naïve').meaning, /saf/);
+
+  const dikte = c.StudyTools.gradeDictation('Plenty of cafés here.', 'plenty of cafes here');
+  assert.equal(dikte.exact, true, 'aksansız yazım doğru sayılmalı');
+  assert.equal(dikte.expectedCount, 4);
+  assert.equal(c.normalizePracticeText(' Fiancé '), 'fiance');
+  assert.equal(c.StudyTools.gradeDictation("It's mine.", "İt's mıne").exact, true, 'Türkçe klavyeyle yazılan İ ve ı da i sayılmalı');
+  assert.equal(vm.runInContext('buildDictationHint("Two cafés", 2)', c), 'T__  c____');
+
+  assert.deepEqual([...c.StudyTools.tokenizeScrambleSentence('We love these cafés.').tokens], ['We', 'love', 'these', 'cafés']);
+  const ozet = c.StudyTools.analyzeEpisode([1, 2, 3].map(i => ({ start: i, end: i + 1, text: 'The cafés near the hotel were naïve.' })));
+  assert.ok(!ozet.topWords.some(item => item.word === 'caf' || item.word === 'na'));
+  assert.equal(ozet.wordCount, 21);
+  assert.equal(c.StudyTools.buildClozeSentence('caf', 'Two cafés.'), null);
+  assert.equal(c.StudyTools.buildClozeSentence('cafés', 'Two cafés.').masked, 'Two _____.');
+});
+test('hazır sahnelerde özel adlar dışında her kelimenin çevrimdışı anlamı vardır', () => {
+  const c = app();
+  const ozelAdlar = new Set(['mercer', 'vance', 'maya', 'clara', 'leo', 'sam', 'deniz', 'kaya']);
+  const sahneler = JSON.parse(vm.runInContext('JSON.stringify(SAMPLE_SCENES.map(s => ({ id: s.id, enCues: s.enCues })))', c));
+  const paketler = path.join(__dirname, '..', 'web', 'packs');
+  for (const dosya of fs.readdirSync(paketler)) sahneler.push({ id: dosya, enCues: JSON.parse(fs.readFileSync(path.join(paketler, dosya), 'utf8')).enCues });
+  assert.equal(sahneler.length, 14);
+  const anlamsiz = [];
+  for (const { id, enCues } of sahneler) {
+    for (const { text } of enCues) {
+      for (const kelime of vm.runInContext(`getLineWords(${JSON.stringify(text)}).map(m => m[0])`, c)) {
+        const yalin = c.StudyTools.plainWord(kelime);
+        // Tek harf ('Exhibit B') kelime değildir.
+        if (yalin.length < 2 || ozelAdlar.has(yalin) || c.SPOKEN_FORMS[yalin] || c.StudyTools.contextMeaning(kelime, text) || c.StudyTools.dictionaryLookup(kelime)) continue;
+        anlamsiz.push(`${id}: ${kelime}`);
+      }
+    }
+  }
+  assert.deepEqual(anlamsiz, []);
+});
+test('çeviri alınamayınca gösterilen kelime ipuçları yardımcı kelimelerle dolmaz', () => {
+  const c = app();
+  const ipuclari = cumle => [...c.StudyTools.offlineSentenceGlossary(cumle)].map(item => item.term.toLowerCase());
+  assert.deepEqual(ipuclari('She could not have been there when they had hidden the necklace under the kitchen floor.'), ['hidden', 'necklace', 'under', 'kitchen', 'floor']);
+  assert.deepEqual(ipuclari('If these were mine, I would do what those men did with him: bury the evidence.'), ['men', 'bury', 'evidence']);
+  // Çok kısa cümlede yalnız yardımcı kelime varsa yine yardım edilir.
+  assert.ok(ipuclari('They had these.').length > 0);
+});
 test('Düzeltme 1: kısaltmalar, iyelik eki ve -ying/-ly kökleri çevrimdışı doğru çözülür', () => {
   const c = withDom(app());
   for (const contraction of ["i'm", "he's", "she's", "here's", "how's", "ma'am", "o'clock"]) {
@@ -2250,7 +2381,7 @@ test('tam yedekleme kelimeleri, sahne kitaplığını, aktif oturumu, ayarları 
     await phone.document.getElementById('import-json-input').listeners.change({
       target: { value: 'bad.json', files: [{ size: raw.length, text: async () => raw }] }
     });
-    assert.match(phone.document.getElementById('vocabulary-status').textContent, /Geçersiz kelime yedek biçimi/);
+    assert.match(phone.document.getElementById('vocabulary-status').textContent, /AltSatır yedeği değil/);
   }
 });
 
@@ -2323,7 +2454,7 @@ test('Service Worker çevrimdışı navigate isteğinde index.html yedeğini ve 
     },
     caches: {
       async open() { return { async addAll() {}, async put() {} }; },
-      async keys() { return ['altsatir-shell-v24', 'altsatir-shell-v25', 'other-cache']; },
+      async keys() { return ['altsatir-shell-v25', 'altsatir-shell-v26', 'other-cache']; },
       async delete(key) { deletedCaches.push(key); return true; },
       async match(req) {
         const key = typeof req === 'string' ? req : req.url;
@@ -2339,7 +2470,7 @@ test('Service Worker çevrimdışı navigate isteğinde index.html yedeğini ve 
   let waitPromise = null;
   listeners.activate({ waitUntil(p) { waitPromise = p; } });
   await waitPromise;
-  assert.deepEqual(deletedCaches, ['altsatir-shell-v24']);
+  assert.deepEqual(deletedCaches, ['altsatir-shell-v25']);
   assert.match(swSource, /\.\/media-player\.js/);
   assert.match(swSource, /\.\/practice\.js/);
   assert.match(swSource, /\.\/packs\/travel-hotel\.json/);
@@ -2542,7 +2673,6 @@ test('çoklu hazır sahneler, PWA kurulum düğmesi ve SEO/depo dosyaları eksik
   assert.match(sitemap, /<loc>https:\/\/altsatir\.vercel\.app\/<\/loc>/);
   const notFound = fs.readFileSync(path.join(__dirname, '..', 'web', '404.html'), 'utf8');
   assert.match(notFound, /Bu sahne bulunamadı/);
-  assert.doesNotMatch(notFound, /<script/i);
   const html = fs.readFileSync(path.join(__dirname, '..', 'web', 'index.html'), 'utf8');
   assert.match(html, /type="application\/ld\+json"/);
   assert.match(html, /"@type":\s*"WebApplication"/);
@@ -3021,7 +3151,7 @@ test('tarayıcı eklentisi çekirdeği, Manifest V3 ve aynı-kaynak postMessage 
   assert.ok(posted.some(p => p.msg?.type === 'altsatir-import-ack' && p.msg?.importId === 'imp-42' && p.targetOrigin === 'https://altsatir.vercel.app'));
 });
 
-test('eklenti Shorts kimliği, tam mağaza ikon seti, 404 kök yolları ve JSON-LD 8.850+ günceldir', () => {
+test('eklenti Shorts kimliği, tam mağaza ikon seti ve 404 kök yolları günceldir', () => {
   const core = require(path.join(__dirname, '..', 'extension', 'capture-core.js'));
   assert.equal(core.extractYouTubeVideoId('https://www.youtube.com/watch?v=dQw4w9WgXcQ'), 'dQw4w9WgXcQ');
   assert.equal(core.extractYouTubeVideoId('https://www.youtube.com/shorts/AbCdEf12345?feature=share'), 'AbCdEf12345');
@@ -3049,10 +3179,9 @@ test('eklenti Shorts kimliği, tam mağaza ikon seti, 404 kök yolları ve JSON-
   assert.match(notFound, /href="\/favicon\.svg"/);
   assert.match(notFound, /href="\/styles\.css"/);
   assert.match(notFound, /href="\/"/);
-  assert.doesNotMatch(notFound, /<script/i);
-
-  const html = fs.readFileSync(path.join(__dirname, '..', 'web', 'index.html'), 'utf8');
-  assert.match(html, /8\.850\+ kelimelik CEFR sözlük/);
+  // Seçili temayı uygulayan tek betik; güvenlik kuralı (CSP) sayfa içine yazılmış betiği zaten çalıştırmaz.
+  assert.deepEqual(notFound.match(/<script[^>]*>/gi), ['<script src="/theme.js">']);
+  assert.ok(notFound.indexOf('/theme.js') < notFound.indexOf('</head>'), 'tema sayfa çizilmeden uygulanmalı');
 });
 
 test('PWA file_handlers, launchQueue ve share_target verilerini çevrimdışı açar', async () => {
@@ -3792,9 +3921,9 @@ test('SRS Zor (hard) puanlaması ve SRT/VTT altyazı dışa aktarımı çalış�
   assert.match(vtt, /^WEBVTT\n\n00:00:01\.250 --> 00:00:03\.500\nHello world\.\nMerhaba dünya\.\n\n01:01:01\.005 --> 01:01:03\.200\nSee you later\.\n$/);
 });
 
-test('SW v25 güncelleme bildirimi, çevrimdışı şerit, geri al ve manuel kelime ekleme bağlantıları hazırdır', () => {
+test('SW v26 güncelleme bildirimi, çevrimdışı şerit, geri al ve manuel kelime ekleme bağlantıları hazırdır', () => {
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'web', 'sw.js'), 'utf8');
-  assert.match(swSrc, /const CACHE_NAME = 'altsatir-shell-v25'/);
+  assert.match(swSrc, /const CACHE_NAME = 'altsatir-shell-v26'/);
   assert.match(swSrc, /SKIP_WAITING/);
   const html = fs.readFileSync(path.join(__dirname, '..', 'web', 'index.html'), 'utf8');
   for (const id of ['sw-update-banner', 'offline-notice', 'undo-banner', 'clear-all-data', 'export-srt-btn', 'export-vtt-btn', 'vocab-add-form']) {
@@ -3945,7 +4074,7 @@ test('v22 ve öncesinin karışık önbelleği yalnız yeni sürüm tam kurulunc
       self: { location: { origin: 'https://altsatir.vercel.app' }, addEventListener(type, fn) { listeners[type] = fn; } },
       caches: {
         async open() { return { async addAll() { if (!complete) throw new TypeError('bağlantı koptu'); } }; },
-        async keys() { return ['altsatir-shell-v9', 'altsatir-shell-v21', 'altsatir-shell-v22', 'altsatir-shell-v24', 'altsatir-shell-v25', 'other-cache']; },
+        async keys() { return ['altsatir-shell-v9', 'altsatir-shell-v21', 'altsatir-shell-v22', 'altsatir-shell-v25', 'altsatir-shell-v26', 'other-cache']; },
         async delete(key) { deleted.push(key); return true; }
       }
     }));
@@ -3982,8 +4111,8 @@ test('her sürüm yalnız kendi önbelleğinden açılır; dosyalar arka planda 
   assert.equal(await open('https://altsatir.vercel.app/?ext=import', 'navigate'), cached);
   assert.deepEqual(network, [], 'kurulu dosya ağdan yenilenirse sonraki açılışta sürümler karışır');
   assert.deepEqual(lookups, [
-    { cacheName: 'altsatir-shell-v25', ignoreSearch: false },
-    { cacheName: 'altsatir-shell-v25', ignoreSearch: true }
+    { cacheName: 'altsatir-shell-v26', ignoreSearch: false },
+    { cacheName: 'altsatir-shell-v26', ignoreSearch: true }
   ], 'eklentiden ve paylaşımdan gelen adresler de kurulu sayfayı açmalı');
 });
 
@@ -4653,6 +4782,266 @@ test('boşaltılan kitaplık geri alınınca arada kaydedilen sahne de kalır', 
   assert.deepEqual(idb.get('altsatir-shelf-v1').map(item => item.fileName).sort(), ['one.srt', 'three.srt', 'two.srt']);
 });
 
+test('"Kaydı sil" geri alınabilir: sahne, kaldığın yer, işaretler ve çeviriler yerine gelir', async () => {
+  for (const idb of [null, new Map()]) {
+    const tabs = openTabs(1, { idb });
+    const [a] = tabs;
+    a.run(openScene('one.srt'));
+    a.run(`
+      selectLine(3, false);
+      state.bookmarks.add(2);
+      state.translations.set('one.srt line 3.', { text: 'Üçüncü satır.', source: 'online' });
+      cacheTranslation('one.srt line 3.', { text: 'Üçüncü satır.', source: 'online' });
+      cacheTranslation('Başka sahnenin cümlesi.', { text: 'Çevirisi.', source: 'online' });
+      saveSession();
+    `);
+    await settleTabs();
+
+    a.run("$('forget-session').listeners.click()");
+    await settleTabs();
+    // Silme hemen kalıcıdır: sekme bu anda kapansa da kayıt geri gelmez.
+    assert.equal(tabs.stored('altsatir-session-v1'), null);
+    assert.equal(tabs.stored('altsatir-shelf-v1'), null);
+    assert.equal(tabs.stored('altsatir-translations-v1'), null);
+    if (idb) for (const key of ['altsatir-session-v1', 'altsatir-shelf-v1', 'altsatir-translations-v1']) assert.equal(idb.has(key), false, key);
+    assert.equal(a.get('state.english'), null);
+    assert.equal(a.get("$('undo-label').textContent"), '“one.srt” silindi.');
+
+    a.run('runUndoToast()');
+    await settleTabs();
+    assert.equal(a.get('state.english.length'), 8);
+    assert.equal(a.get('state.current'), 3);
+    assert.deepEqual(a.get('[...state.bookmarks]'), [2]);
+    assert.equal(a.get("state.translations.get('one.srt line 3.').text"), 'Üçüncü satır.');
+    assert.equal(a.get("translationCache.get('Başka sahnenin cümlesi.').text"), 'Çevirisi.');
+    assert.equal(tabs.stored('altsatir-session-v1').current, 3);
+    assert.deepEqual(tabs.stored('altsatir-shelf-v1').map(item => item.fileName), ['one.srt']);
+    assert.equal(tabs.stored('altsatir-translations-v1').length, 2);
+    if (idb) assert.equal(idb.get('altsatir-session-v1').current, 3);
+  }
+});
+
+test('silinen kayıt geri alınırken arada açılan sahne kapanmaz, silinen sahne kitaplığa döner', async () => {
+  const tabs = openTabs(2, { idb: new Map() });
+  const [a, b] = tabs;
+  a.run(openScene('one.srt'));
+  a.run('selectLine(5, false); saveSession();');
+  await settleTabs();
+  a.run("$('forget-session').listeners.click()");
+  a.run(openScene('two.srt'));
+  a.run('selectLine(1, false); saveSession(); runUndoToast();');
+  await settleTabs();
+  assert.equal(a.get('fileName'), 'two.srt');
+  assert.equal(a.get('state.current'), 1);
+  assert.equal(tabs.stored('altsatir-session-v1').fileName, 'two.srt');
+  assert.deepEqual(a.get(sceneNames), ['one.srt', 'two.srt']);
+  assert.equal(a.get("sceneShelf.find(item => item.fileName === 'one.srt').current"), 5);
+  assert.deepEqual(b.get(sceneNames), ['one.srt', 'two.srt'], 'geri alınan sahne öbür sekmede de silinmiş sayılmamalı');
+});
+
+test('kitaplıktan × ile kaldırılan sahne geri alınabilir', async () => {
+  const idb = new Map();
+  const [a] = openTabs(1, { idb });
+  a.run(openScene('one.srt'));
+  a.run('selectLine(4, false); saveSession();');
+  a.run(openScene('two.srt'));
+  a.run("removeShelfScene(sceneShelf.find(item => item.fileName === 'one.srt').id)");
+  await settleTabs();
+  assert.deepEqual(idb.get('altsatir-shelf-v1').map(item => item.fileName), ['two.srt']);
+  assert.equal(a.get("$('undo-label').textContent"), '“one.srt” kitaplıktan kaldırıldı.');
+  a.run('runUndoToast()');
+  await settleTabs();
+  assert.deepEqual(a.get(sceneNames), ['one.srt', 'two.srt']);
+  assert.equal(idb.get('altsatir-shelf-v1').find(item => item.fileName === 'one.srt').current, 4);
+});
+
+test('klavyeyle silen kişi "Geri al" düğmesine düşer, fareyle silenin odağı değişmez', () => {
+  const [a] = openTabs(1);
+  a.run(`
+    globalThis.focused = [];
+    $('undo-action').focus = () => focused.push('undo-action');
+    ${openScene('one.srt')}
+    ${openScene('two.srt')}
+    ${openScene('three.srt')}
+    const shelfId = name => sceneShelf.find(item => item.fileName === name).id;
+    removeShelfScene(shelfId('one.srt'), { detail: 1 });
+  `);
+  assert.deepEqual(a.get('focused'), []);
+  a.run("removeShelfScene(shelfId('two.srt'), { detail: 0 })");
+  assert.deepEqual(a.get('focused'), ['undo-action']);
+  a.run("$('forget-session').listeners.click({ detail: 0 })");
+  assert.deepEqual(a.get('focused'), ['undo-action', 'undo-action']);
+});
+
+test('yedek olmayan ya da yarım inen dosya Türkçe açıklanır, kelime listesi değişmez', async () => {
+  const [a] = openTabs(1);
+  a.run(addWord('kept'));
+  const metinler = ['{"app":"altsatir","vocabul', '<!doctype html><p>404</p>', '', '{"baska":"uygulama"}', '"yalnız yazı"', 'null', '[1, 2, 3]', '[{"ad":"elma"}]', '{"app":"altsatir","vocabulary":{}}'];
+  const dosyalar = metinler.map(metin => ({ size: metin.length, text: async () => metin }));
+  dosyalar.push({ size: 10, text: async () => { throw new DOMException('The requested file could not be read.', 'NotReadableError'); } });
+  for (const [i, dosya] of dosyalar.entries()) {
+    a.c.backupFile = dosya;
+    await a.run("$('import-json-input').listeners.change({ target: { files: [backupFile], value: 'x.json' } })");
+    assert.match(a.get("$('vocabulary-status').textContent"), /^Bu dosya AltSatır yedeği değil ya da eksik indirilmiş\..*“Tam yedek”.*“Kelime JSON”/, metinler[i] ?? 'okunamayan dosya');
+    assert.deepEqual(a.get('vocabulary.map(entry => entry.term)'), ['kept']);
+  }
+});
+
+test('okunamayan altyazı dosyasında tarayıcının İngilizce hatası gösterilmez', async () => {
+  const c = withDom(app());
+  const unreadable = name => ({ name, size: 50, arrayBuffer: async () => { throw new DOMException('The requested file could not be read.', 'NotReadableError'); } });
+  c.bad = unreadable('dizi.srt');
+  await vm.runInContext('handleFile(bad)', c);
+  assert.equal(vm.runInContext("$('upload-message').textContent", c), 'Dosya okunamadı.');
+  c.pair = [unreadable('dizi.en.srt'), unreadable('dizi.tr.srt')];
+  await vm.runInContext('handleSubtitleFiles(pair)', c);
+  assert.equal(vm.runInContext("$('upload-message').textContent", c), 'Çift altyazı okunamadı.');
+  c.fetch = async () => { throw new TypeError('Failed to fetch'); };
+  await vm.runInContext('loadScenePack(SCENE_PACKS[0].id)', c);
+  assert.equal(vm.runInContext("$('pack-status').textContent", c), 'Sahne paketi açılamadı.');
+  // Kendi yazdığımız açıklama olduğu gibi kalır.
+  c.big = { name: 'dizi.srt', size: 3 * 1024 * 1024, arrayBuffer: async () => new ArrayBuffer(0) };
+  await vm.runInContext('handleFile(big)', c);
+  assert.match(vm.runInContext("$('upload-message').textContent", c), /2 MB/);
+});
+
+test('bozuk paylaşım bağlantısı Türkçe açıklanır; son çalışma yine açılır', async () => {
+  const lines = Array.from({ length: 450 }, (_, i) => ({ start: i * 4, end: i * 4 + 3, text: `Line ${i} ends here.` }));
+  const session = { id: 'x', fileName: 'long.srt', updatedAt: 5, current: 7, visited: [7], cues: lines, rawCues: lines, combined: false, bookmarks: [], translations: [] };
+  for (const token of ['abc', '', '!!!', 'A'.repeat(17000)]) {
+    let address = '';
+    const c = withDom(app({ 'altsatir-session-v1': JSON.stringify(session) }, {
+      requestAnimationFrame: fn => setTimeout(fn, 0),
+      location: { origin: 'https://altsatir.vercel.app', pathname: '/', search: '', hash: `#s=${token}` },
+      history: { replaceState(_state, _title, url) { address = url; } }
+    }));
+    await vm.runInContext('consumeSharedSceneHash()', c);
+    await new Promise(resolve => setTimeout(resolve, 150));
+    assert.match(vm.runInContext("$('undo-label').textContent", c), /^Paylaşılan sahne açılamadı\. Bağlantı eksik kopyalanmış olabilir/, token.slice(0, 5));
+    assert.equal(vm.runInContext('undoTimer', c), null, 'kullanıcı okumadan uyarı kaybolmamalı');
+    assert.equal(address, '/', 'yenileyince aynı uyarı çıkmamalı');
+    assert.equal(vm.runInContext('state.english?.length', c), 450);
+    assert.equal(vm.runInContext('state.current', c), 7);
+  }
+});
+
+test('mesajda bağlantının sonuna yapışan nokta ya da parantez sahneyi bozmaz', async () => {
+  const c = withDom(app());
+  const { token } = await c.StudyTools.encodeSharedScene({ title: 'Kısa Sahne', enCues: [{ start: 1, end: 3, text: 'Did you get the file?' }] });
+  for (const extra of ['.', ').', '%20', '&utm_source=x']) {
+    const opened = withDom(app({}, {
+      location: { origin: 'https://altsatir.vercel.app', pathname: '/', search: '', hash: `#s=${token}${extra}` },
+      history: { replaceState() {} }
+    }));
+    await vm.runInContext('consumeSharedSceneHash()', opened);
+    assert.equal(vm.runInContext('state.english?.[0].text', opened), 'Did you get the file?', extra);
+  }
+});
+
+test('YouTube adresi https:// olmadan da tanınır, tanınmayan adres sessizce atılmaz', async () => {
+  const id = 'dQw4w9WgXcQ';
+  const c = withDom(app());
+  for (const address of [`youtube.com/watch?v=${id}`, `www.youtube.com/watch?v=${id}&t=30s`, `m.youtube.com/shorts/${id}`, `youtu.be/${id}?si=abc`, ` https://youtu.be/${id} `]) {
+    assert.equal(c.StudyTools.extractYouTubeVideoId(address), id, address);
+  }
+  for (const address of ['', 'youtube.com', `evil.example/watch?v=${id}`, `youtube.com.evil.example/watch?v=${id}`, `javascript:alert("${id}")`, 'Hello there my friend']) {
+    assert.equal(c.StudyTools.extractYouTubeVideoId(address), '', address);
+  }
+
+  c.timed = '0:02 We need a backup plan.\n0:06 Stay calm and listen.';
+  const message = () => vm.runInContext("$('paste-message').textContent", c);
+  await vm.runInContext("handlePastedText(timed, '', '', 'https://vimeo.com/123456')", c);
+  assert.equal(vm.runInContext('state.english', c), null, 'adres tanınmadan sahne açılmamalı');
+  assert.match(message(), /^YouTube bağlantısı tanınmadı\./);
+
+  await vm.runInContext(`handlePastedText(timed, '', '', 'youtube.com/watch?v=${id}')`, c);
+  assert.equal(vm.runInContext('state.youtubeVideoId', c), id);
+  assert.equal(vm.runInContext('state.english.length', c), 2);
+});
+
+test('zaman bilgisi olmayan metne YouTube videosu eklenemezse kullanıcıya söylenir', async () => {
+  const c = withDom(app());
+  await vm.runInContext("handlePastedText('We need a backup plan.\\nStay calm and listen.', '', '', 'https://youtu.be/dQw4w9WgXcQ')", c);
+  assert.equal(vm.runInContext('state.english.length', c), 2);
+  assert.equal(vm.runInContext('state.youtubeVideoId', c), '');
+  assert.match(vm.runInContext("$('undo-label').textContent", c), /^YouTube videosu eklenmedi: metinde zaman bilgisi yok\./);
+});
+
+test('yapıştırılan Türkçe metin İngilizce diye açılmaz', async () => {
+  const plain = 'Merhaba, nasılsın?\nBugün hava çok güzel.\nHaydi dışarı çıkalım.';
+  const srt = '1\n00:00:01,000 --> 00:00:03,000\nBunu neden yaptın?\n\n2\n00:00:04,000 --> 00:00:06,000\nBaşka çarem yoktu, değil mi?\n';
+  for (const text of [plain, srt]) {
+    const c = withDom(app());
+    c.text = text;
+    await vm.runInContext('handlePastedText(text)', c);
+    assert.equal(vm.runInContext('state.english', c), null);
+    assert.match(vm.runInContext("$('paste-message').textContent", c), /^Bu metin Türkçe görünüyor\./);
+    // Yanlış tanındıysa yol kapanmaz: aynı metinle ikinci basışta açılır.
+    await vm.runInContext('handlePastedText(text)', c);
+    assert.ok(vm.runInContext('state.english.length', c) >= 2);
+    assert.doesNotMatch(vm.runInContext("$('paste-message').textContent", c), /Türkçe görünüyor/, 'metin açılınca eski uyarı kalmamalı');
+  }
+
+  const swapped = withDom(app());
+  swapped.tr = plain;
+  await vm.runInContext("handlePastedText(tr, '', 'Hello, how are you?\\nThe weather is very nice today.\\nCome on, let us go out.')", swapped);
+  assert.equal(vm.runInContext('state.english[0].text', swapped), 'Hello, how are you?');
+  assert.match(vm.runInContext('state.turkishMatches[0]', swapped), /Merhaba/);
+
+  const fine = withDom(app());
+  await vm.runInContext("handlePastedText('We are going to İstanbul with the team, and they will wait for you there.')", fine);
+  assert.equal(vm.runInContext('state.english.length', fine), 1, 'Türkçe yer adı geçen İngilizce metin durdurulmamalı');
+  const bilingual = withDom(app());
+  await vm.runInContext("handlePastedText('Hello there. || Merhaba, nasılsın?\\nLet us go. || Haydi gidelim, çok geç oldu.')", bilingual);
+  assert.equal(vm.runInContext('state.english.length', bilingual), 2);
+});
+
+test('paylaş menüsünden gelen metin açılamazsa metin ve açıklaması yapıştırma sekmesinde görünür', async () => {
+  const text = 'Merhaba, nasılsın?\nBugün hava çok güzel.';
+  const share = async record => {
+    const store = new Map([['altsatir-pending-share-v1', { createdAt: Date.now(), files: [], ...record }]]);
+    const c = withDom(app({}, {
+      indexedDB: makeMockIndexedDb(store),
+      location: { origin: 'https://altsatir.vercel.app', pathname: '/index.html', search: '?shared=1', protocol: 'https:', hostname: 'altsatir.vercel.app' },
+      history: { replaceState() {} }
+    }));
+    await new Promise(resolve => setTimeout(resolve, 40));
+    return c;
+  };
+  const turkish = await share({ title: 'Notum', text, url: '' });
+  assert.equal(vm.runInContext('state.english', turkish), null);
+  assert.equal(vm.runInContext("$('paste-input').value", turkish), text);
+  assert.equal(vm.runInContext("$('paste-title').value", turkish), 'Notum');
+  assert.match(vm.runInContext("$('paste-message').textContent", turkish), /Türkçe görünüyor/);
+  assert.equal(vm.runInContext("$('panel-paste').classList.contains('hidden')", turkish), false);
+
+  // Paylaşılan sayfanın adresi YouTube değilse metin yine açılır.
+  const page = await share({ title: 'Lyrics', text: 'We need a backup plan.\nStay calm and listen.', url: 'https://example.com/story' });
+  assert.equal(vm.runInContext('state.english.length', page), 2);
+});
+
+test('çok anlamlı kelimenin anlamı yanındaki sözcüklerden seçilir, cümlenin başka yerindeki kelimeden değil', () => {
+  const c = app();
+  const cases = [
+    ['right', 'You’re right, I left my keys at home.', 'haklı / doğru'], ['right', 'He left right after you did.', 'hemen / tam'], ['right', "Stay right there and don't turn around.", 'hemen / tam'],
+    ['right', 'Turn right at the corner.', 'sağ'], ['right', "It's on your right, next to the bank.", 'sağ'], ['right', 'I broke my right arm.', 'sağ'], ['right', 'You came to the right place.', null],
+    ['right', 'You have the right to remain silent.', 'hak'], ['right', 'You had no right!', 'hak'], ['rights', 'Read him his rights.', 'hak'], ['right', "It's my turn, right?", 'değil mi'], ['right', 'Is everything all right?', 'iyi / tamam'],
+    ['mean', 'Why do you have to be so mean?', 'kaba / kötü davranan'], ['mean', "What did I do? You're mean.", 'kaba / kötü davranan'], ['mean', 'What does this word mean?', 'anlamına gelmek / kastetmek'], ['mean', 'I really mean it.', 'anlamına gelmek / kastetmek'],
+    ['book', 'I left my book on the table.', 'kitap'], ['book', 'I read that book in the hotel.', 'kitap'], ['books', 'Put the books in my room.', 'kitap'], ['book', 'We need to book a hotel room.', 'rezervasyon yapmak'], ['booked', 'I booked a table for two.', 'rezervasyon yapmak'],
+    ['watch', 'Show me your watch.', 'kol saati'], ['watch', 'He gave me a gold watch.', 'kol saati'], ['watch', "What are you going to wear? I'll watch.", null], ['watch', 'Let her watch the movie.', 'izlemek'], ['watch', 'Watch your step.', 'dikkat etmek'], ['watch', 'Not on my watch.', 'nöbet'],
+    ['break', "Don't break the coffee cup.", 'kırmak'], ['break', 'You will take a fall and break your leg.', 'kırmak'], ['break', 'I need a break from work.', 'mola'], ['break', "It's my lunch break.", 'mola'], ['broke', 'You broke the rules.', 'çiğnemek / bozmak'], ['broke', "I can't pay, I'm broke.", 'parasız'],
+    ['charge', "Who's in charge here?", 'sorumluluk / yetki'], ['charge', "I feel like I'm in charge now.", 'sorumluluk / yetki'], ['charge', 'I need to charge my phone.', 'şarj etmek'], ['charged', 'He was charged with murder.', 'suçlamak'], ['charge', 'They charge ten dollars for coffee.', 'ücret almak'],
+    ['date', 'Do you have a date today?', 'buluşma / randevu'], ['date', 'We set a date for the wedding dinner.', 'tarih'], ['dating', 'Are you two dating?', 'biriyle çıkmak'],
+    ['cold', 'I have a bad cold.', 'soğuk algınlığı'], ['cold', 'Catch the ball, my hands are cold.', null], ['cold', 'Can I have a cold drink?', null],
+    ['match', "It's a match. The blood is his.", 'eşleşmek / uymak'], ['match', 'Did you watch the football match?', 'maç'], ['match', 'He lit a match in the dark.', 'kibrit'],
+    ['right', 'Make a right at the light.', 'sağ'], ['mean', "He's not mean, he's shy.", 'kaba / kötü davranan'], ['cold', 'Get a cold towel.', null], ['cold', 'I caught a cold last week.', 'soğuk algınlığı'],
+    ['line', 'Nurse, start an IV line and draw blood.', 'damar yolu'], ['line', 'Please wait in line.', 'sıra / kuyruk'], ['line', 'The phone line is dead.', 'telefon hattı']
+  ];
+  const wrong = cases.map(([word, sentence, expected]) => [word, sentence, expected, c.StudyTools.contextMeaning(word, sentence)]).filter(([, , expected, found]) => found !== expected);
+  assert.deepEqual(wrong, []);
+  assert.match(c.StudyTools.dictionaryLookup('line').meaning, /hat/, 'telefon ve metro hattı da "line"');
+});
+
 test('açılışta ilk kayıt, veritabanından daha okunmamış sahneleri silmez', async () => {
   const idb = new Map();
   const [first] = openTabs(1, { idb });
@@ -4703,7 +5092,7 @@ const storedNames = (tabs, idb) => ({
 
 test('tüm verileri silmek sitenin çevrimdışı kopyasına dokunmaz', async () => {
   const deleted = [];
-  const c = withDom(app({}, { caches: { async keys() { return ['altsatir-shell-v25']; }, async delete(key) { deleted.push(key); return true; } } }));
+  const c = withDom(app({}, { caches: { async keys() { return ['altsatir-shell-v26']; }, async delete(key) { deleted.push(key); return true; } } }));
   vm.runInContext(clearEverything, c);
   await settleTabs();
   assert.deepEqual(deleted, [], 'önbellek silinirse site internetsiz açılmaz');

@@ -1,5 +1,5 @@
 function normalizePracticeText(value) {
-  return String(value || '').trim().toLowerCase().replace(/[’‘`]/g, "'").replace(/\s+/g, ' ');
+  return StudyTools.plainWord(value).trim().replace(/\s+/g, ' ');
 }
 
 function createTermAudioRow(term, sentence) {
@@ -231,7 +231,7 @@ function renderClozeView() {
 }
 
 function buildDictationHint(text, level) {
-  const words = String(text || '').match(/[A-Za-z0-9]+(?:['’‘`-][A-Za-z0-9]+)*/g) || [];
+  const words = String(text || '').match(StudyTools.tokenPattern) || [];
   if (level === 1) return words.map(w => '_'.repeat(Math.min(w.length, 10))).join('  ');
   if (level >= 2) return words.map(w => w[0] + '_'.repeat(Math.max(0, Math.min(w.length - 1, 9)))).join('  ');
   return '';

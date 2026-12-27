@@ -60,7 +60,7 @@ function renderSceneShelf() {
     const removeBtn = el('button', 'shelf-remove-btn', '×');
     removeBtn.type = 'button';
     removeBtn.setAttribute('aria-label', `${title} kaydını kitaplıktan kaldır`);
-    removeBtn.addEventListener('click', () => removeShelfScene(item.id));
+    removeBtn.addEventListener('click', event => removeShelfScene(item.id, event));
     actions.append(openBtn, removeBtn);
 
     row.append(frame, info, actions);
@@ -77,6 +77,11 @@ function openShelfScene(id) {
   if (state.mediaUrl && (typeof sameMediaStem !== 'function' || !sameMediaStem(state.mediaName, item.fileName))) {
     detachMediaFile({ silent: true });
   }
+  return loadStoredScene(item, startStudy);
+}
+
+/** Kayıtlı sahneyi açık çalışma yapar. Uzun sahne, ekran donmasın diye parça parça hazırlanır. */
+function loadStoredScene(item, onReady = () => {}) {
   const raw = item.rawCues || item.cues;
   const version = ++loadVersion;
   const combine = item.rawCues ? item.combined !== false : false;
@@ -84,7 +89,7 @@ function openShelfScene(id) {
     if (version !== loadVersion) return;
     finishRestoreSession(item, prepared);
     saveSession({ force: true });
-    startStudy();
+    onReady();
   };
   if (raw.length > 400 && typeof requestAnimationFrame === 'function') {
     showLoading('Sahne hazırlanıyor…');
@@ -95,11 +100,45 @@ function openShelfScene(id) {
   finish(null);
 }
 
-function removeShelfScene(id) {
+function removeShelfScene(id, event) {
   storageClearVersion++;
+  const removed = sceneShelf.filter(entry => entry.id === id);
   sceneShelf = sceneShelf.filter(entry => entry.id !== id);
   persistShelf({ removed: [id] });
   renderSceneShelf();
+  if (!removed.length) return;
+  showUndoToast(`“${sceneTitle(removed[0].fileName)}” kitaplıktan kaldırıldı.`, () => putScenesBack(removed), event);
+}
+
+function putScenesBack(scenes) {
+  sceneShelf = StudyTools.mergeShelves(sceneShelf, scenes);
+  persistShelf({ restored: scenes.map(scene => scene.id) });
+  renderSceneShelf();
+}
+
+/** Açık çalışmayı ve bütün çevirileri hemen siler. "Geri al" için kopyaları yalnız bildirim açıkken bellekte durur. */
+function forgetActiveStudy(event) {
+  const study = state.english?.length ? buildCurrentSessionPayload() : null;
+  const translations = [...translationCache];
+  if (study) {
+    sceneShelf = sceneShelf.filter(item => item.id !== study.id);
+    persistShelf({ removed: [study.id] });
+  }
+  resetActiveStudy();
+  try { localStorage.removeItem(StudyTools.sessionKey); localStorage.removeItem(translationCacheKey); } catch { /* Storage may be disabled. */ }
+  if (AltSatirDB.isAvailable()) {
+    AltSatirDB.del(StudyTools.sessionKey).catch(() => {});
+    AltSatirDB.del(translationCacheKey).catch(() => {});
+  }
+  $('upload-message').textContent = 'Kayıt silindi. Yeni bir altyazı yükleyebilirsin.';
+  if (!study) return;
+  showUndoToast(`“${sceneTitle(study.fileName)}” silindi.`, () => {
+    for (const [text, result] of translations) if (!translationCache.has(text)) cacheTranslation(text, result);
+    putScenesBack([study]);
+    // Bu arada başka sahne açıldıysa o açık kalır.
+    if (state.english?.length) saveSession();
+    else loadStoredScene(study);
+  }, event);
 }
 
 let undoTimer = null;
@@ -113,17 +152,22 @@ function hideUndoToast() {
   const banner = $('undo-banner');
   const hadFocus = banner?.contains?.(document.activeElement);
   banner?.classList.add('hidden');
-  if (hadFocus) noticeOpener?.focus?.();
+  if (hadFocus) {
+    noticeOpener?.focus?.();
+    // Bildirimi açan düğme silinen satırla gittiyse klavye odağı yine sayfada kalsın.
+    if (document.activeElement !== noticeOpener && !activeOverlay) $('main-content').focus?.({ preventScroll: true });
+  }
   noticeOpener = null;
 }
 
-/** Ekranın altında bildirim gösterir. link verilirse seçili bir alanda durur ve kullanıcı kapatana kadar kalır. */
-function showNotice(label, { onUndo = null, link = '' } = {}) {
+/** Ekranın altında bildirim gösterir. `link` seçili bir alanda durur. `link` ya da `stay` verilirse kullanıcı kapatana kadar kalır. */
+function showNotice(label, { onUndo = null, link = '', stay = false } = {}) {
   const banner = $('undo-banner');
   const labelEl = $('undo-label');
   const linkField = $('notice-link');
   if (!banner || !labelEl) return;
   clearTimeout(undoTimer);
+  undoTimer = null;
   noticeOpener = document.activeElement;
   pendingUndoAction = onUndo;
   labelEl.textContent = label;
@@ -134,13 +178,15 @@ function showNotice(label, { onUndo = null, link = '' } = {}) {
   if (link) {
     linkField.focus?.();
     linkField.select?.();
-  } else {
-    undoTimer = setTimeout(hideUndoToast, 6000);
+  } else if (!stay) {
+    undoTimer = setTimeout(hideUndoToast, onUndo ? 10000 : 6000);
   }
 }
 
-function showUndoToast(label, onUndo) {
+/** Klavyeyle silende (`event.detail` 0) silinen satırın düğmesi de gider; odak "Geri al" düğmesine geçer. */
+function showUndoToast(label, onUndo, event) {
   showNotice(label, { onUndo });
+  if (event?.detail === 0) $('undo-action').focus?.();
 }
 
 function runUndoToast() {
@@ -265,7 +311,7 @@ async function clearAllLocalData() {
   if (status) status.textContent = 'Bu tarayıcıdaki bütün AltSatır kayıtların silindi.';
 }
 
-function clearSceneShelf() {
+function clearSceneShelf(event) {
   storageClearVersion++;
   const activeId = state.english?.length ? StudyTools.sceneId(fileName, state.rawCues || state.english) : '';
   const cleared = sceneShelf.filter(entry => entry.id !== activeId);
@@ -274,11 +320,7 @@ function clearSceneShelf() {
   persistShelf({ removed: clearedIds });
   renderSceneShelf();
   if (cleared.length) {
-    showUndoToast(`${cleared.length} sahne kitaplıktan kaldırıldı.`, () => {
-      sceneShelf = StudyTools.mergeShelves(sceneShelf, cleared);
-      persistShelf({ restored: clearedIds });
-      renderSceneShelf();
-    });
+    showUndoToast(`${cleared.length} sahne kitaplıktan kaldırıldı.`, () => putScenesBack(cleared), event);
   }
 }
 

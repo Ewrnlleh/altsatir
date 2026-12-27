@@ -361,6 +361,67 @@ async function checkRegressions({ cdp, origin, overrides, openTab }) {
   });
 
   await openSampleScene();
+  await check('"Kaydı sil" klavyeyle de geri alınır: aynı sahne aynı satırda döner', async () => {
+    await cdp.eval(`selectLine(3, false); saveSession(); document.getElementById('new-files').click()`);
+    await waitFor(`document.getElementById('forget-session').checkVisibility()`, '"Kaydı sil" düğmesi');
+    const before = await cdp.eval(`document.getElementById('resume-position').textContent`);
+    await cdp.eval(`document.getElementById('forget-session').focus()`);
+    await pressKey('Enter');
+    assert.equal(await cdp.eval(`document.getElementById('resume-card').checkVisibility()`), false);
+    assert.equal(await cdp.eval(`localStorage.getItem('altsatir-session-v1')`), null, 'silme hemen kalıcı olmalı');
+    assert.equal(await focusedName(), 'undo-action');
+    await pressKey('Enter');
+    await waitFor(`document.getElementById('resume-card').checkVisibility()`, 'geri gelen sahne', 1500);
+    assert.equal(await cdp.eval(`document.getElementById('resume-position').textContent`), before);
+    assert.equal(await focusedName(), 'main-content', 'odak sayfada kalmalı');
+    await cdp.waitForLoad(() => cdp.send('Page.reload'));
+    assert.equal(await cdp.eval(`document.getElementById('resume-position').textContent`), before, 'geri alınan kayıt yenileyince de durmalı');
+  });
+  await check('Çok uzun dosya adı bildirimden taşmaz, "Geri al" kutunun içinde kalır', async () => {
+    const bad = [];
+    for (const name of ['The.Extremely.Long.Series.Name.S03E12.The.One.With.The.Longest.Title.1080p.WEB-DL.x264-GRUP.srt', 'CokUzun'.repeat(14) + '.srt']) {
+      for (const [width, height] of [[1280, 800], [768, 800], [320, 640]]) {
+        await setWidth(width, height);
+        await cdp.eval(`showUndoToast('“${name}” silindi.', () => {})`);
+        await pause(60);
+        bad.push(...await cdp.eval(`(() => {
+          const notice = document.getElementById('undo-banner'), box = notice.getBoundingClientRect(), text = document.createRange();
+          text.selectNodeContents(document.getElementById('undo-label'));
+          const parts = [['yazı', text.getBoundingClientRect()], ...[...notice.querySelectorAll('button')].filter(node => node.checkVisibility()).map(node => [node.id, node.getBoundingClientRect()])];
+          const out = parts.filter(([, r]) => r.left < box.left || r.right > box.right || r.top < box.top || r.bottom > box.bottom).map(([part]) => part + ' kutunun dışında');
+          if (box.left < 0 || box.right > innerWidth) out.push('kutu ekranın dışında');
+          return out;
+        })()`).then(list => list.map(text => `${width}px: ${text}`)));
+        await cdp.eval('hideUndoToast()');
+      }
+    }
+    await setWidth(1280);
+    assert.equal(bad.join(', '), '');
+  });
+  await check('Eksik kopyalanan paylaşım bağlantısı açıklanır, son çalışma yerinde kalır', async () => {
+    await cdp.waitForLoad(() => cdp.send('Page.navigate', { url: 'about:blank' }));
+    await cdp.waitForLoad(() => cdp.send('Page.navigate', { url: `${origin}/#s=eksik` }));
+    await waitFor(visibleText('Paylaşılan sahne açılamadı'), 'görünür açıklama', 1500);
+    assert.equal(await cdp.eval('location.hash'), '');
+    assert.equal(await cdp.eval(`document.getElementById('resume-card').checkVisibility()`), true);
+  });
+  await check('Yapıştırılan Türkçe metin İngilizce diye açılmaz, aksanlı kelime bölünmez', async () => {
+    await freshVisit();
+    await clickOn('#tab-paste');
+    await cdp.eval(`document.getElementById('paste-input').value = 'Merhaba, nasılsın?\\nBugün hava çok güzel.'`);
+    await clickOn('#paste-start');
+    await waitFor(visibleText('Bu metin Türkçe görünüyor'), 'görünür uyarı', 1500);
+    assert.equal(await cdp.eval(`document.getElementById('study').checkVisibility()`), false);
+    await cdp.eval(`document.getElementById('paste-input').value = 'My fiancé loves small cafés.'`);
+    await clickOn('#paste-start');
+    await waitFor(`document.querySelector('#transcript .is-current .subtitle-word')?.checkVisibility()`, 'açılan metin');
+    const words = await cdp.eval(`[...document.querySelectorAll('#transcript .is-current .subtitle-word')].map(node => node.textContent)`);
+    assert.deepEqual(words, ['My', 'fiancé', 'loves', 'small', 'cafés']);
+    await cdp.eval(`document.querySelectorAll('#transcript .is-current .subtitle-word')[1].click()`);
+    await waitFor(`document.getElementById('popover-meaning').textContent.includes('nişanlı')`, 'çevrimdışı anlam', 1500);
+  });
+
+  await openSampleScene();
   await check('Geçersiz dakika alanın yanında uyarılır, doğru giriş uyarıyı kaldırır', async () => {
     const warning = 'satırı #15 biçiminde';
     const submitJump = async value => {
@@ -967,6 +1028,10 @@ async function run() {
     assert.equal(notFoundCheck.title, 'Bu sahne bulunamadı.');
     assert.equal(notFoundCheck.border, '3px', '404.html /styles.css alt dizinde de yüklenmeli');
     assert.equal(notFoundCheck.homeHref, '/');
+    await cdp.eval(`localStorage.setItem('altsatir-reading-v1', JSON.stringify({ theme: 'dark' }))`);
+    await cdp.waitForLoad(() => cdp.send('Page.reload'));
+    assert.equal(await cdp.eval('document.documentElement.dataset.theme'), 'dark', '404 sayfası seçili temayla açılmalı');
+    await cdp.eval(`localStorage.removeItem('altsatir-reading-v1')`);
     allowExpected404Url = '';
 
     // 2) Landing page under vercel.json CSP headers
@@ -1023,7 +1088,7 @@ async function run() {
     assert.equal(landingState.overflow, false, 'masaüstü açılışta yatay taşma olmamalı');
     assert.equal(landingState.hasFileHandlers, true);
     assert.equal(landingState.hasShareTarget, true);
-    assert.match(landingState.ldDesc, /8\.850\+/);
+    assert.match(landingState.ldDesc, /\d+\.\d{3}\+ kelimelik/);
     assert.equal(landingState.packCards, 10, 'Örnek sekmesinde 10 uzun sahne paketi kartı görünmeli');
     assert.equal(landingState.hasPackFilter, true, 'paket seviye filtresi bulunmalı');
     assert.equal(landingState.hasOnboardingStrip, true, 'ilk açılışta 3 adımlı rehber şeridi görünmeli');

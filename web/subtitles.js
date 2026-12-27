@@ -1,5 +1,4 @@
-const wordPattern = /[A-Za-z]+(?:['’-][A-Za-z]+)*/g;
-const normalizeWord = word => word.toLowerCase().replace(/’/g, "'");
+const { wordPattern, plainWord: normalizeWord } = StudyTools;
 const possessiveForms = new Set(['my', 'your', 'his', 'her', 'its', 'our', 'their']);
 const verbForms = globalThis.VERB_FORMS || [];
 const spokenForms = globalThis.SPOKEN_FORMS || {};
@@ -900,7 +899,7 @@ async function handleSubtitleFiles(fileList) {
         subFiles.push(...unpacked);
       }
     } catch (error) {
-      $('upload-message').textContent = error.message || 'ZIP arşivi okunamadı.';
+      $('upload-message').textContent = StudyTools.errorText(error, 'ZIP arşivi okunamadı.');
       hideLoading();
       showUploadCharacter('error');
       $('english-file').value = '';
@@ -997,7 +996,7 @@ async function handleSubtitleFiles(fileList) {
     }
   } catch (error) {
     if (loading !== loadVersion) return;
-    $('upload-message').textContent = error.message || 'Çift altyazı okunamadı.';
+    $('upload-message').textContent = StudyTools.errorText(error, 'Çift altyazı okunamadı.');
     hideLoading();
     showUploadCharacter('error');
   } finally {
@@ -1048,7 +1047,7 @@ async function handleFile(file) {
   } catch (error) {
     if (loading !== loadVersion) return;
     // Yeni dosya okunamadıysa önceki çalışma olduğu gibi kalır.
-    const message = error.message || 'Dosya okunamadı.';
+    const message = StudyTools.errorText(error, 'Dosya okunamadı.');
     $('upload-message').textContent = message;
     if (state.studying) showNotice(message);
     hideLoading();
@@ -1123,7 +1122,7 @@ async function handleTurkishFile(file, insideStudy = false) {
       showUploadCharacter('happy');
     }
   } catch (error) {
-    statusEl.textContent = error.message || 'Türkçe altyazı okunamadı.';
+    statusEl.textContent = StudyTools.errorText(error, 'Türkçe altyazı okunamadı.');
     if (!insideStudy) showUploadCharacter('error');
   } finally {
     if (insideStudy) $('study-tr-file').value = ''; else $('turkish-file').value = '';
@@ -1137,14 +1136,25 @@ function clearPendingTurkish() {
   syncLandingUploadCards();
 }
 
+// Türkçe göründüğü söylenen metin. Aynı metinle ikinci kez başlanırsa yanlış tanınmıştır, olduğu gibi açılır.
+let turkishPaste = '';
+const pasteHint = $('paste-message').textContent;
+
 async function handlePastedText(rawText, rawTitle = '', rawTrText = '', rawYoutubeUrl = '') {
   let text = (rawText || '').trim();
-  const trText = (rawTrText || '').trim();
+  let trText = (rawTrText || '').trim();
   if (!text) {
     $('paste-message').textContent = 'Lütfen önce İngilizce altyazı, YouTube transkripti veya metin yapıştır.';
     return;
   }
-  let youtubeVideoId = StudyTools.extractYouTubeVideoId ? StudyTools.extractYouTubeVideoId(rawYoutubeUrl) : '';
+  let youtubeVideoId = StudyTools.sanitizeYouTubeId(rawYoutubeUrl);
+  if (rawYoutubeUrl.trim() && !youtubeVideoId) {
+    $('paste-message').textContent = 'YouTube bağlantısı tanınmadı. Videonun adresini olduğu gibi yapıştır ya da o alanı boş bırak.';
+    $('paste-youtube-url').focus?.();
+    return;
+  }
+  const languageOf = value => StudyTools.detectSubtitleLanguage([{ text: value.slice(0, 20000) }]);
+  if (trText && languageOf(text) === 'tr' && languageOf(trText) === 'en') [text, trText] = [trText, text];
   if (!youtubeVideoId) {
     const rawLines = text.replace(/\r\n?/g, '\n').split('\n');
     const firstNonEmptyIdx = rawLines.findIndex(line => line.trim());
@@ -1195,6 +1205,11 @@ async function handlePastedText(rawText, rawTitle = '', rawTrText = '', rawYoutu
     }
 
     if (!enCues?.length) throw new Error('Yapıştırılan metinde okunabilir cümle bulunamadı.');
+    if (!trCues && text !== turkishPaste && StudyTools.detectSubtitleLanguage(enCues) === 'tr') {
+      turkishPaste = text;
+      $('paste-tr-details').open = true;
+      throw new Error('Bu metin Türkçe görünüyor. Buraya İngilizcesini, “Türkçesini de ekle” alanına Türkçesini yapıştır. Yine de böyle açmak için düğmeye yeniden bas.');
+    }
 
     if (trText) {
       if (isSubtitleLike(trText)) {
@@ -1219,13 +1234,18 @@ async function handlePastedText(rawText, rawTitle = '', rawTrText = '', rawYoutu
       youtubeVideoId: !syntheticTime ? youtubeVideoId : ''
     }, loading);
     if (loading === loadVersion) {
-      if ($('paste-youtube-url')) $('paste-youtube-url').value = '';
+      $('paste-message').textContent = pasteHint;
+      if (syntheticTime && youtubeVideoId) {
+        showNotice('YouTube videosu eklenmedi: metinde zaman bilgisi yok. Videoyla çalışmak için transkripti zamanlarıyla birlikte yapıştır.', { stay: true });
+      } else {
+        $('paste-youtube-url').value = '';
+      }
       if (!syntheticTime && trCues) autoAlignTurkishIfNeeded();
     }
   } catch (error) {
     if (loading !== loadVersion) return;
     hideLoading();
-    $('paste-message').textContent = error.message || 'Metin okunamadı.';
+    $('paste-message').textContent = StudyTools.errorText(error, 'Metin okunamadı.');
   }
 }
 
@@ -1278,7 +1298,7 @@ async function loadScenePack(packId, withTurkish = true) {
   } catch (err) {
     if (loading !== loadVersion) return false;
     hideLoading();
-    if (statusEl) statusEl.textContent = err.message || 'Sahne paketi açılamadı.';
+    if (statusEl) statusEl.textContent = StudyTools.errorText(err, 'Sahne paketi açılamadı.');
     return false;
   }
 }

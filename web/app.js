@@ -570,7 +570,8 @@ $('import-json-input').addEventListener('change', async event => {
   try {
     const maxBytes = StudyTools.limits.backupBytes || StudyTools.limits.fileBytes;
     if (file.size > maxBytes) throw new Error('Yedek dosyası çok büyük.');
-    const parsed = JSON.parse(await file.text());
+    let parsed = null;
+    try { parsed = JSON.parse(await file.text()); } catch { /* Okunamayan ya da yarım dosya, aşağıda yedek sayılmaz. */ }
     const backup = StudyTools.parseBackupPayload(parsed);
 
     let added = 0;
@@ -650,26 +651,13 @@ $('import-json-input').addEventListener('change', async event => {
       $('vocabulary-status').textContent = `Tam yedek yüklendi: ${added} yeni kelime, ${importedScenes} sahne${backup.settings ? ' ve okuma ayarları' : ''} aktarıldı.`;
     }
   } catch (err) {
-    $('vocabulary-status').textContent = err.message || 'Dosya içe aktarılamadı.';
+    $('vocabulary-status').textContent = StudyTools.errorText(err, 'Dosya içe aktarılamadı.');
   } finally {
     event.target.value = '';
   }
 });
 
-$('forget-session').addEventListener('click', () => {
-  const activeId = state.english?.length ? StudyTools.sceneId(fileName, state.rawCues || state.english) : '';
-  if (activeId) {
-    sceneShelf = sceneShelf.filter(item => item.id !== activeId);
-    persistShelf({ removed: [activeId] });
-  }
-  resetActiveStudy();
-  try { localStorage.removeItem(StudyTools.sessionKey); localStorage.removeItem(translationCacheKey); } catch { /* Storage may be disabled. */ }
-  if (AltSatirDB.isAvailable()) {
-    AltSatirDB.del(StudyTools.sessionKey).catch(() => {});
-    AltSatirDB.del(translationCacheKey).catch(() => {});
-  }
-  $('upload-message').textContent = 'Kayıt silindi. Yeni bir altyazı yükleyebilirsin.';
-});
+$('forget-session').addEventListener('click', forgetActiveStudy);
 
 document.addEventListener('click', event => {
   // Sayfa zaten değişiyor; pencereyi kapatıp geçmişte geri gitmek yeni sayfanın açılmasını kesebilir.
@@ -1116,7 +1104,12 @@ async function consumePendingPwaShare() {
   const textIsOnlyUrl = Boolean(sharedText && ytFromText && !sharedText.includes('\n') && sharedText.trim().split(/\s+/).length === 1);
 
   if (sharedText && !textIsOnlyUrl) {
-    await handlePastedText(sharedText, sharedTitle || 'Paylaşılan sahne', '', sharedUrl);
+    // Metin açılamazsa kullanıcı onu ve açıklamasını burada görür, düzeltip yeniden başlar.
+    switchSourceTab('tab-paste');
+    $('paste-input').value = sharedText;
+    $('paste-title').value = sharedTitle;
+    if (ytFromUrl) $('paste-youtube-url').value = sharedUrl;
+    await handlePastedText(sharedText, sharedTitle || 'Paylaşılan sahne', '', ytFromUrl ? sharedUrl : '');
     return;
   }
   if (ytFromUrl || ytFromText) {
@@ -1190,12 +1183,19 @@ async function shareActiveSceneLink() {
 async function consumeSharedSceneHash() {
   if (typeof location === 'undefined' || typeof location.hash !== 'string') return;
   if (!location.hash.startsWith('#s=')) return;
-  const token = location.hash.slice(3).trim();
-  if (!token || token.length > 16384 || !/^[A-Za-z0-9_-]+$/.test(token) || typeof StudyTools.decodeSharedScene !== 'function') return;
-  const loading = ++loadVersion;
+  // Mesajda bağlantının sonuna yapışan nokta ya da parantez sahneyi bozmasın.
+  const [token] = location.hash.slice(3).match(/^[A-Za-z0-9_-]*/);
+  const before = loadVersion;
   const decoded = await StudyTools.decodeSharedScene(token);
   try { globalThis.history?.replaceState?.(null, '', `${location.pathname || '/'}${location.search || ''}`); } catch { /* Ignore */ }
-  if (!decoded || loading !== loadVersion) return;
+  if (!decoded) {
+    showNotice(typeof globalThis.DecompressionStream === 'function'
+      ? 'Paylaşılan sahne açılamadı. Bağlantı eksik kopyalanmış olabilir; yeniden kopyalayıp dene.'
+      : 'Bu tarayıcı paylaşılan sahneyi açamıyor. Bağlantıyı güncel bir Chrome, Edge, Firefox ya da Safari ile aç.', { stay: true });
+    return;
+  }
+  if (before !== loadVersion) return;
+  const loading = ++loadVersion;
   if (state.mediaUrl || state.youtubeVideoId) detachMediaFile({ silent: true, skipSave: true });
   await loadStudyDataset({
     name: decoded.title,
