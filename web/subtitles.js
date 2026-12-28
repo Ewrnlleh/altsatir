@@ -13,7 +13,10 @@ const separablePhrasals = new Set([
   'hold back', 'lay off', 'line up', 'make out', 'pay back', 'pull over', 'put on', 'sign up',
   'think over', 'throw away', 'try on', 'turn around', 'talk through',
   'rule out', 'cover up', 'tip off', 'turn in', 'patch up', 'rat out', 'lock down', 'track down',
-  'brush off', 'cut out', 'fill in', 'hand over', 'narrow down', 'talk over', 'wrap up'
+  'brush off', 'cut out', 'fill in', 'hand over', 'narrow down', 'talk over', 'wrap up', 'walk through',
+  'turn on', 'turn off', 'shut down', 'screw up', 'hook up', 'ask out', 'put down', 'put out', 'put away',
+  'put together', 'put through', 'take out', 'take back', 'take down', 'take on', 'call off', 'call back', 'let go',
+  'hold up', 'leave alone', 'piss off', 'run over', 'talk into', 'tie up', 'lock up', 'keep away'
 ]);
 
 const idiomsByFirstWord = new Map();
@@ -38,9 +41,21 @@ for (const entry of globalThis.SUBTITLE_IDIOMS || []) {
   }
 }
 
+const literalObject = /^ (?:the|an?|my|your|his|her|our|their|its|these|those|me|you|him|us|them|it|top|one|(?:this|that)(?! (?:week|month|year|time|morning|afternoon|evening|minute|second|instant)))\b/i;
+const literalPlace = /^ (?:here|there)\b/i;
+
+/** Sözcükler burada kalıp olarak değil, düz anlamıyla mı geçiyor? "Put it on the table" giymek, "What kind of man" biraz değildir. */
+function isLiteralUse(phrase, text, start, end, split) {
+  const after = text.slice(end).replace(/[’‘`]/g, "'").replace(/\s+/g, ' ');
+  if (split && ((/ (?:on|off|in|over)$/.test(phrase) && literalObject.test(after)) || (/ (?:on|in|over)$/.test(phrase) && literalPlace.test(after)))) return true;
+  const pattern = globalThis.IDIOM_LITERALS?.[phrase];
+  return Boolean(pattern) && pattern.test(`${text.slice(0, start).replace(/[’‘`]/g, "'").replace(/\s+/g, ' ')}_${text.slice(start, end).replace(/\s+/g, ' ')}_${after}`);
+}
+
 function findIdiomMatches(text) {
   const words = [...text.matchAll(wordPattern)];
   const matches = [];
+  const wordEnd = index => words[index].index + words[index][0].length;
   for (let i = 0; i < words.length;) {
     const candidates = idiomsByFirstWord.get(normalizeWord(words[i][0])) || [];
     let found = candidates.find(candidate => candidate.words.every((word, j) => {
@@ -53,14 +68,14 @@ function findIdiomMatches(text) {
       const previous = words[i + j - 1];
       const separator = text.slice(previous.index + previous[0].length, current.index);
       return (candidate.allowComma ? /^[\s,-]+$/ : /^[\s-]+$/).test(separator);
-    }));
+    }) && !isLiteralUse(candidate.canonical, text, words[i].index, wordEnd(i + candidate.words.length - 1), false));
     let span = found ? found.words.length : 0;
     if (!found && words[i + 2] && separableObjectPronouns.has(normalizeWord(words[i + 1][0]))) {
       const sep1 = text.slice(words[i].index + words[i][0].length, words[i + 1].index);
       const sep2 = text.slice(words[i + 1].index + words[i + 1][0].length, words[i + 2].index);
       if (/^\s+$/.test(sep1) && /^\s+$/.test(sep2)) {
         const thirdToken = normalizeWord(words[i + 2][0]);
-        found = candidates.find(candidate => candidate.separable && candidate.words[1] === thirdToken);
+        found = candidates.find(candidate => candidate.separable && candidate.words[1] === thirdToken && !isLiteralUse(candidate.canonical, text, words[i].index, wordEnd(i + 2), true));
         if (found) span = 3;
       }
     }

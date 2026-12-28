@@ -464,7 +464,7 @@ function updateWordSelection() {
   const cueText = state.english[selected.index].text;
   const normalizedSelected = normalizeWord(selected.text);
   const spoken = !selected.idiom && spokenForms[normalizedSelected];
-  const contextual = !selected.idiom && !spoken && StudyTools.contextMeaning(selected.text, cueText);
+  const contextual = !selected.idiom && !spoken && StudyTools.contextMeaning(selected.text, cueText, selected.startOffset);
   const dictEntry = !selected.idiom && !spoken && !contextual && StudyTools.dictionaryLookup(selected.text);
   const result = state.translations.get(selected.text);
 
@@ -693,7 +693,7 @@ function selectWord(index, offset, text, translationDelay = 0, extend = false, f
   if (typeof markOnboardingStep === 'function') markOnboardingStep('tap');
 
   const normalized = normalizeWord(selectedText);
-  const hasOffline = Boolean(matchedIdiom || spokenForms[normalized] || StudyTools.contextMeaning(selectedText, cueText) || StudyTools.dictionaryLookup(selectedText));
+  const hasOffline = Boolean(matchedIdiom || spokenForms[normalized] || StudyTools.contextMeaning(selectedText, cueText, startOffset) || StudyTools.dictionaryLookup(selectedText));
   const refresh = () => { if (state.selectedWord === selected) renderWordSelection(); };
   const translate = () => {
     if (state.selectedWord === selected && !hasOffline) ensureTranslation(selected.text).then(refresh).catch(refresh);
@@ -732,7 +732,7 @@ function extendWordSelection(direction) {
     ...(selected.fromMediaOverlay ? { fromMediaOverlay: true } : {})
   };
   state.selectedWord = nextSelected;
-  const hasOffline = Boolean(matchedIdiom || spokenForms[normalizeWord(nextText)] || StudyTools.contextMeaning(nextText, cueText) || StudyTools.dictionaryLookup(nextText));
+  const hasOffline = Boolean(matchedIdiom || spokenForms[normalizeWord(nextText)] || StudyTools.contextMeaning(nextText, cueText, startOffset) || StudyTools.dictionaryLookup(nextText));
   const refresh = () => { if (state.selectedWord === nextSelected) renderWordSelection(); };
   if (!hasOffline) ensureTranslation(nextText).then(refresh).catch(refresh);
   renderWordSelection();

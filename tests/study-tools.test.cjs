@@ -1046,7 +1046,7 @@ test('kelime kartı çekimli kelimede doğru kökü bulur: hated şapka, hoping 
     shelf: ['shelves'], wolf: ['wolves'], thief: ['thieves'], knife: ['knives'], scarf: ['scarves'],
     // Öteden beri doğru çalışanlar
     box: ['boxes'], wish: ['wishes', 'wished'], try: ['tries', 'tried'], die: ['dies', 'died', 'dying'], pass: ['passes', 'passed'],
-    make: ['making'], happy: ['happier', 'happily'], movie: ['movies'], quiz: ['quizzes']
+    make: ['making'], happy: ['happier'], clumsy: ['clumsily'], movie: ['movies'], quiz: ['quizzes']
   };
   const yanlis = [];
   for (const [kok, bicimler] of Object.entries(beklenen)) {
@@ -1075,14 +1075,152 @@ test('kelime kartı ön eke benzeyen kelimeyi bölmez: pretend "ön eğilim", re
   assert.match(c.StudyTools.dictionaryLookup('lives').meaning, /hayat/);
   assert.match(c.StudyTools.dictionaryLookup('lives').meaning, /yaşı/);
 });
-test('sayfada ve README dosyasında yazan kelime sayısı sözlükteki gerçek sayıyı tutar', () => {
-  const gercek = app().CORE_DICTIONARY.size;
+test('kelime kartı yazımı tutmayan köke gitmez: sines günah, crapes çöp, rearrest arka değildir', () => {
+  const c = app();
+  const bul = kelime => c.StudyTools.dictionaryLookup(kelime);
+  // -es yalnız s, x, z, ch, sh, o ve i harfinden sonra gelir; kısa kök -er ve -ed alırken son harfini ikizler, başka kök ikizlemez.
+  const yanlisKokler = {
+    sines: 'sin', crapes: 'crap', chines: 'chin', thanes: 'than', tines: 'tin', pates: 'pat', bates: 'bat', rubes: 'rub', rimes: 'rim', amides: 'amid',
+    colones: 'colon', gourdes: 'gourd', cartes: 'cart', barres: 'bar', banquettes: 'banquet', shoppes: 'shop', withes: 'with', fores: 'for', loges: 'log',
+    testes: 'test', singes: 'sing', singed: 'sing', franchisees: 'franchise', licensees: 'license', hies: 'hi', lades: 'lad', bating: 'bat', laded: 'lad', rimed: 'rim', jared: 'jar',
+    meed: 'me', privateer: 'private', gazetteer: 'gazette', posttest: 'post', rearrest: 'rear', reviewers: 'viewer', reformers: 'former', underwriters: 'writer', skier: 'sky',
+    easterly: 'easter', decrement: 'decree', doneness: 'donee', hominess: 'homie', recursive: 'cursive', reside: 'side', regeneration: 'generation'
+  };
+  const yanlis = Object.entries(yanlisKokler).filter(([kelime, kok]) => bul(kelime)?.lemma === kok).map(([kelime, kok]) => `${kelime} → ${kok}`);
+  assert.deepEqual(yanlis, []);
+  const dogruKokler = {
+    boxes: 'box', matches: 'match', heroes: 'hero', goes: 'go', taxies: 'taxi', chilies: 'chili', buses: 'bus', busses: 'bus', gases: 'gas', quizzes: 'quiz', whizzes: 'whiz',
+    travelled: 'travel', kidnapped: 'kidnap', layered: 'layer', seeing: 'see', canoeing: 'canoe', ageing: 'age', bingeing: 'binge', agreed: 'agree', freest: 'free', fryer: 'fry', overrode: 'override',
+    reviewers: 'review', recruiters: 'recruit', rearrest: 'arrest', untying: 'untie', singing: 'sing', bused: 'bus', chicest: 'chic', quitting: 'quit', equipped: 'equip'
+  };
+  assert.deepEqual(Object.entries(dogruKokler).filter(([kelime, kok]) => bul(kelime)?.lemma !== kok).map(([kelime, kok]) => `${kelime} → ${bul(kelime)?.lemma}, beklenen ${kok}`), []);
+});
+test('kelime kartı ekli kelimeye kendi anlamını verir: recognition "yeniden biliş", unmanned "olumsuz adam" değildir', () => {
+  const c = app();
+  const beklenen = {
+    recognition: /tanıma/, representation: /temsil/, reside: /ikamet|oturmak/, reaction: /tepki/, reflux: /reflü/, relocation: /taşınma/, regeneration: /yenilenme/, revocation: /iptal/,
+    unmanned: /insansız/, unmarked: /işaretsiz/, untrained: /eğitimsiz/, unstable: /dengesiz|istikrarsız/, unsound: /sağlam olmayan|çürük/, unfinished: /bitmemiş|yarım/, uninvited: /davetsiz/,
+    mismatch: /uyumsuzluk/, predate: /önce/, disjoint: /ayrık/, seamless: /kusursuz|pürüzsüz/, faceless: /kimliği belirsiz|yüzsüz|yüzü/, management: /yönetim/, internment: /gözaltı|enterne/,
+    browser: /tarayıcı/, programmer: /programcı|yazılımcı/, interpreter: /tercüman/, recorder: /kayıt cihazı/, liner: /astar|gemi/, beginner: /yeni başlayan|acemi/, skier: /kayakçı/, wiper: /silecek/,
+    patiently: /sabırla/, evenly: /eşit/, sorely: /fena/, largely: /büyük ölçüde/, presently: /şu anda/, poorly: /kötü/, jointly: /birlikte|ortaklaşa/, privately: /özel olarak|baş başa/, easterly: /doğu/,
+    cooler: /daha serin/, lower: /daha düşük/, shot: /vur/
+  };
+  const yanlis = Object.entries(beklenen).map(([kelime, anlam]) => [kelime, anlam, c.StudyTools.dictionaryLookup(kelime)?.meaning]).filter(([, anlam, bulunan]) => !anlam.test(bulunan || '')).map(([kelime, , bulunan]) => `${kelime}: ${bulunan}`);
+  assert.deepEqual(yanlis, []);
+});
+test('kelime kartı "daha" ve "en" biçimlerini doğru anlamdan kurar: closer "kapatmak", kindest "tür" değildir', () => {
+  const c = app();
+  const anlam = kelime => c.StudyTools.dictionaryLookup(kelime);
+  const beklenen = {
+    closer: 'daha yakın', closest: 'en yakın', bigger: 'daha büyük', longest: 'en uzun', kindest: 'en nazik', meaner: 'daha kaba, daha kötü', meanest: 'en kaba, en kötü', lightest: 'en hafif, en açık (renk)', coldest: 'en soğuk',
+    fairer: 'daha adil', finest: 'en iyi, en ince', safest: 'en güvenli', happier: 'daha mutlu', prettiest: 'en güzel', oldest: 'en eski, en yaşlı', fewer: 'daha az', gravest: 'en ciddi', hippest: 'en havalı'
+  };
+  assert.deepEqual(Object.entries(beklenen).filter(([kelime, metin]) => anlam(kelime)?.meaning !== metin).map(([kelime, metin]) => `${kelime}: ${anlam(kelime)?.meaning}, beklenen ${metin}`), []);
+  assert.equal(anlam('closer').lemma, 'close', 'kök yine gösterilir');
+  // İşi yapan kişi ya da araç, işin kendisi değildir.
+  assert.equal(anlam('betrayer').meaning, 'ihanet etmek (yapan kişi ya da araç)');
+  assert.equal(anlam('recruiters').meaning, 'işe almak (yapan kişi ya da araç)');
+  assert.doesNotMatch(anlam('papers').meaning, /yapan/);
+  assert.doesNotMatch(anlam('remembers').meaning, /yapan/);
+});
+test('kişi adı sözlük kelimesi sanılmaz: James reçel, Mark işaret değildir', () => {
+  const c = app();
+  const anlam = (kelime, cumle) => c.StudyTools.contextMeaning(kelime, cumle);
+  // Yalnız ad olan kelimeler her yerde, küçük harfli otomatik altyazıda da addır.
+  for (const [kelime, cumle] of [['James', 'James, come here.'], ['Peter', 'I saw Peter yesterday.'], ['peter', 'hey peter how are you'], ["Peter's", "Peter's car is outside."], ['Homer', 'Homer, dinner is ready.'], ['Michael', 'Michael!'], ['Carly', 'Is Carly home?'], ['Parkers', 'The Parkers are here.']]) {
+    assert.equal(anlam(kelime, cumle), 'kişi adı', cumle);
+  }
+  // Hem ad hem kelime olanlarda büyük harfe ve cümledeki yere bakılır; kelimenin kendi anlamı da yazılır.
+  const adlar = [
+    ['Mark', 'I told Mark the truth.'], ['Mark', 'Mark, wait!'], ['Mark', 'Mark is late again.'], ["Bill's", "Bill's not here."], ['Grace', 'Come on, Grace.'], ['Will', 'I love you, Will.'], ['Rose', "Rose, don't go."], ['Frank', 'This is Frank.'],
+    ['Jack', "Jack, I'm flying."], ['Stone', 'Detective Stone is here.'], ['White', 'Mr. White, please sit down.'], ['Harry', "You're a wizard, Harry."], ['Harry', 'Harry thinks so.'], ['Snow', 'You know nothing, Jon Snow.'], ['Hunter', 'Hunter, get down!'], ['May', 'Aunt May made dinner.'], ['Walker', '- Walker! - Yes, sir?']
+  ];
+  for (const [kelime, cumle] of adlar) assert.match(anlam(kelime, cumle) || '', /^kişi adı \(kelime anlamı: .+\)$/, cumle);
+  assert.equal(anlam('Mark', 'I told Mark the truth.'), 'kişi adı (kelime anlamı: işaret, iz, not)');
+  // Listede olmayan büyük harfli kelime kişi, yer ya da marka olabilir.
+  assert.equal(anlam('Bridge', 'We drove over the Golden Gate Bridge.'), 'özel isim (kelime anlamı: köprü)');
+  // Cümle başındaki büyük harf, tümü büyük yazılmış satır, unvan, gün ve aile sözcükleri ad değildir.
+  const adOlmayanlar = [
+    ['Mark', 'Mark my words.'], ['Will', 'Will you marry me?'], ['Grace', 'Grace under fire is a gift.'], ['Rose', 'Rose petals were everywhere.'], ['Stone', 'He said: "Stone cold."'], ['Close', 'Wait... Close the door.'], ['Go', '- Ready? - Go home.'],
+    ['MARK', 'MARK THE SPOT NOW'], ['Mom', "I'll ask Mom."], ['Friday', 'See you on Friday.'], ['Doctor', 'Thank you, Doctor.'], ['Honor', 'Yes, Your Honor.'], ['English', 'Do you speak English?'], ['mark', 'There is a mark on the wall.'], ['God', 'Oh my God!'], ['President', 'Mr. President, we have a problem.']
+  ];
+  assert.deepEqual(adOlmayanlar.filter(([kelime, cumle]) => /kişi adı|özel isim/.test(anlam(kelime, cumle) || '')).map(([, cumle]) => cumle), []);
+});
+test('kişi adları ne ipucu listesine ne bölümün zor kelimelerine girer', () => {
+  const c = app();
+  const ipuclari = [...c.StudyTools.offlineSentenceGlossary('I told Mark and Peter to bury the evidence near the river.')].map(item => item.term);
+  assert.deepEqual(ipuclari, ['told', 'bury', 'evidence', 'near', 'river']);
+  const ozet = c.StudyTools.analyzeEpisode([
+    { start: 0, end: 2, text: "You're a wizard, Harry." }, { start: 3, end: 5, text: 'Harry, where is Dolores?' }, { start: 6, end: 8, text: 'Do not harry the witness, James.' }
+  ]);
+  const zorlar = [...ozet.advancedWords].map(item => `${item.word} ${item.count}`);
+  assert.deepEqual(zorlar.filter(satir => /^(?:harry|dolor|jam) /.test(satir)), ['harry 1'], 'yalnız küçük harfli "harry" kelimedir');
+});
+test('büyük harfli ve noktalı kısaltmalar küçük harfli kelimeyle karışmaz: US "bizi", a.m. "bir" değildir', () => {
+  const c = withDom(app());
+  const kelimeler = metin => [...vm.runInContext(`getLineWords(${JSON.stringify(metin)}).map(m => m[0])`, c)];
+  assert.deepEqual(kelimeler("It's 3 a.m. in the U.S. now."), ["It's", 'a.m.', 'in', 'the', 'U.S.', 'now']);
+  assert.deepEqual(kelimeler('Go home. A man waits.'), ['Go', 'home', 'A', 'man', 'waits']);
+  const beklenen = [
+    ['US', 'I moved to the US last year.', /ABD/], ['U.S.', 'He left the U.S. in May.', /ABD/], ['IT', 'He works in IT.', /bilgi işlem/], ['AM', "It's 3 AM.", /öğleden önce/], ['a.m.', 'Meet me at 5 a.m. sharp.', /öğleden önce/], ['p.m.', 'It was 9 p.m.', /öğleden sonra/],
+    ['ER', 'Get him to the ER!', /acil servis/], ['OR', "She's in the OR.", /ameliyathane/], ['ID', 'Show me your ID.', /kimlik/], ['AIDS', 'He died of AIDS.', /AIDS/], ['DNA', 'The DNA is a match.', /DNA/], ['FBI', 'FBI! Open up!', /FBI/]
+  ];
+  assert.deepEqual(beklenen.filter(([kelime, cumle, anlam]) => !anlam.test(c.StudyTools.contextMeaning(kelime, cumle) || '')).map(([kelime, cumle]) => `${kelime}: ${c.StudyTools.contextMeaning(kelime, cumle)} (${cumle})`), []);
+  // Bağırılan satırda her kelime büyük yazılır.
+  assert.equal(c.StudyTools.contextMeaning('US', 'LET US GO!'), null);
+  assert.equal(c.StudyTools.contextMeaning('us', 'Let us go.'), null);
+});
+test('konuşma dilinde kısalan, uzayan ve İngiliz yazımıyla yazılan kelimeler çevrimdışı çözülür: would\'ve, goin\', sooo, favourite', () => {
+  const c = app();
+  // Kelime kartının sırası: konuşma biçimi, bağlam, sözlük
+  const kart = (kelime, cumle = `Well, ${kelime} now.`) => c.SPOKEN_FORMS[c.StudyTools.plainWord(kelime)]?.meaning || c.StudyTools.contextMeaning(kelime, cumle) || c.StudyTools.dictionaryLookup(kelime)?.meaning || '';
+  const kok = kelime => c.StudyTools.dictionaryLookup(kelime)?.lemma;
+  const kisaltmalar = {
+    "would've": /yapardı/, "could've": /yapabilirdi/, "should've": /yapmalıydı/, "must've": /yapmış olmalı/, "might've": /yapmış olabilir/, "who've": /kim/, "how'd": /nasıl/, "what'd": /ne/, "where'd": /nere/, "why'd": /neden/,
+    "there'd": /olurdu/, "this'll": /bu/, "how're": /nasıl/, "d'you": /mısın|misin/, "y'know": /biliyorsun/, "needn't": /gerek/, "shan't": /-meyece/, "s'posed": /gereken|beklenen/, whaddya: /ne/
+  };
+  for (const [kelime, anlam] of Object.entries(kisaltmalar)) assert.match(kart(kelime), anlam, kelime);
+  // Her kelimeye eklenebilen 'll, 've, 're, 'd
+  assert.match(kart("everything'll"), /her şey.*gelecek/);
+  assert.match(kart("nobody'd"), /hiç kimse/);
+  // Düşen "g"
+  assert.deepEqual(['goin', 'doin', 'talkin', 'nothin', 'somethin', 'mornin', 'darlin', 'makin', 'gettin'].map(kok), ['go', 'do', 'talk', 'nothing', 'something', 'morning', 'darling', 'make', 'get']);
+  assert.equal(kok('Marin'), undefined, 'özel ada "g" eklenmez');
+  assert.equal(kok('cousin'), 'cousin');
+  // Uzatılan harfler: önce çift harf denenir, "goood" tanrı değildir.
+  assert.deepEqual(['sooo', 'nooo', 'ohhh', 'goood', 'helllo', 'pleeease', 'yesss', 'hmmm', 'waaait', 'Heyyy'].map(kok), ['so', 'no', 'oh', 'good', 'hello', 'please', 'yes', 'hmm', 'wait', 'hey']);
+  // İngiliz yazımı
+  const ingiliz = {
+    favourite: 'favorite', colour: 'color', neighbours: 'neighbor', behaviour: 'behavior', honourable: 'honorable', realise: 'realize', apologised: 'apologize', recognising: 'recognize', organisation: 'organization', paralysed: 'paralyzed',
+    theatre: 'theater', centre: 'center', metres: 'meter', defence: 'defense', licence: 'license', counsellor: 'counselor', marvellous: 'marvelous', anaesthetic: 'anesthetic', pyjamas: 'pajamas', moustache: 'mustache', tyres: 'tire', programme: 'program', sceptical: 'skeptical', jewellery: 'jewelry'
+  };
+  assert.deepEqual(Object.keys(ingiliz).filter(kelime => kok(kelime) !== ingiliz[kelime]).map(kelime => `${kelime} → ${kok(kelime)}`), []);
+  // Kelimenin kendi karşılığı varsa yazım kuralı onu değiştirmez.
+  assert.equal(kok('four'), 'four');
+  assert.equal(kok('wise'), 'wise');
+});
+test('kesmeyle başlayan kısaltma başka kelime sanılmaz: \'cause "neden", \'bout "maç" değildir', () => {
+  const c = app();
+  const anlam = (kelime, cumle) => c.SPOKEN_FORMS[c.StudyTools.plainWord(kelime)]?.meaning || c.StudyTools.contextMeaning(kelime, cumle) || c.StudyTools.dictionaryLookup(kelime)?.meaning || '';
+  const beklenen = [
+    ['cause', "I'm here 'cause I love you.", /çünkü/], ['Cause', 'Cause I said so.', /çünkü/], ['cause', "I can't go, cause it's raining.", /çünkü/], ['cause', 'What was the cause of death?', /^neden/], ['cause', "Don't cause any trouble.", /sebep olmak/], ['cause', "It's a good cause.", /neden/],
+    ['bout', "What 'bout me?", /hakkında/], ['bout', 'He won the bout last night.', /maç/], ['em', "Go get 'em!", /onlar/], ['til', "Wait 'til tomorrow.", /kadar/], ['kay', "'Kay, let's go.", /tamam/], ['course', "'Course I do.", /elbette/], ['course', 'I took a cooking course.', /kurs/], ['scuse', "'Scuse me.", /affed/]
+  ];
+  for (const [kelime, cumle, dogru] of beklenen) assert.match(anlam(kelime, cumle), dogru, cumle);
+});
+test('sayfada ve README dosyasında yazan kelime, kalıp ve çok anlamlı kelime sayıları gerçek sayıları tutar', () => {
+  const c = app();
+  const gercek = c.CORE_DICTIONARY.size;
   const metinler = { 'web/index.html': webFile('index.html'), 'README.md': fs.readFileSync(path.join(__dirname, '..', 'README.md'), 'utf8') };
   for (const [ad, metin] of Object.entries(metinler)) {
     const yazanlar = [...metin.matchAll(/(\d{1,3}\.\d{3})\+ kelimelik/g)].map(m => Number(m[1].replace('.', '')));
     assert.ok(yazanlar.length > 0, `${ad} kelime sayısını söylemeli`);
     for (const yazan of yazanlar) assert.ok(yazan <= gercek && gercek - yazan < 500, `${ad}: ${yazan} yazıyor, sözlükte ${gercek} kelime var`);
   }
+  const readme = metinler['README.md'];
+  const sayilar = kalip => [...new Set([...readme.matchAll(kalip)].map(m => Number(m[1])))];
+  assert.deepEqual(sayilar(/(\d+) benzersiz (?:dizi\/film )?deyim/g), [c.SUBTITLE_IDIOMS.length], 'README kalıp sayısı');
+  assert.deepEqual(sayilar(/(\d+) çok anlamlı kelime/g), [vm.runInContext('Object.keys(CONTEXT_RULES).length', c)], 'README çok anlamlı kelime sayısı');
 });
 test('kelime kartı tireli sayıları çevrimdışı söyler', () => {
   const c = app();
@@ -2454,7 +2592,7 @@ test('Service Worker çevrimdışı navigate isteğinde index.html yedeğini ve 
     },
     caches: {
       async open() { return { async addAll() {}, async put() {} }; },
-      async keys() { return ['altsatir-shell-v25', 'altsatir-shell-v26', 'other-cache']; },
+      async keys() { return ['altsatir-shell-v26', 'altsatir-shell-v27', 'other-cache']; },
       async delete(key) { deletedCaches.push(key); return true; },
       async match(req) {
         const key = typeof req === 'string' ? req : req.url;
@@ -2470,7 +2608,7 @@ test('Service Worker çevrimdışı navigate isteğinde index.html yedeğini ve 
   let waitPromise = null;
   listeners.activate({ waitUntil(p) { waitPromise = p; } });
   await waitPromise;
-  assert.deepEqual(deletedCaches, ['altsatir-shell-v25']);
+  assert.deepEqual(deletedCaches, ['altsatir-shell-v26']);
   assert.match(swSource, /\.\/media-player\.js/);
   assert.match(swSource, /\.\/practice\.js/);
   assert.match(swSource, /\.\/packs\/travel-hotel\.json/);
@@ -3564,8 +3702,8 @@ test('genişletilmiş çevrimdışı bağlam kuralları, ek-kök sözlük çöz�
   // Önek / sonek kök çıkarımı (doğrudan sözlükte yoksa güvenli ek çözümlemesi)
   const rewatch = c.StudyTools.dictionaryLookup('rewatch');
   assert.ok(rewatch && rewatch.lemma === 'watch' && /yeniden:/i.test(rewatch.meaning), 'rewatch öneki çözülmeli');
-  const breakable = c.StudyTools.dictionaryLookup('breakable');
-  assert.ok(breakable && breakable.lemma === 'break' && /-ebilir/i.test(breakable.meaning), 'breakable soneki çözülmeli');
+  const washable = c.StudyTools.dictionaryLookup('washable');
+  assert.ok(washable && washable.lemma === 'wash' && /-ebilir/i.test(washable.meaning), 'washable soneki çözülmeli');
   const misread = c.StudyTools.dictionaryLookup('misread');
   assert.ok(misread && /yanlış:/i.test(misread.meaning), 'misread öneki çözülmeli');
   // Kısa/uydurma dizelerde yanlış eşleşme üretmez
@@ -3921,9 +4059,9 @@ test('SRS Zor (hard) puanlaması ve SRT/VTT altyazı dışa aktarımı çalış�
   assert.match(vtt, /^WEBVTT\n\n00:00:01\.250 --> 00:00:03\.500\nHello world\.\nMerhaba dünya\.\n\n01:01:01\.005 --> 01:01:03\.200\nSee you later\.\n$/);
 });
 
-test('SW v26 güncelleme bildirimi, çevrimdışı şerit, geri al ve manuel kelime ekleme bağlantıları hazırdır', () => {
+test('SW v27 güncelleme bildirimi, çevrimdışı şerit, geri al ve manuel kelime ekleme bağlantıları hazırdır', () => {
   const swSrc = fs.readFileSync(path.join(__dirname, '..', 'web', 'sw.js'), 'utf8');
-  assert.match(swSrc, /const CACHE_NAME = 'altsatir-shell-v26'/);
+  assert.match(swSrc, /const CACHE_NAME = 'altsatir-shell-v27'/);
   assert.match(swSrc, /SKIP_WAITING/);
   const html = fs.readFileSync(path.join(__dirname, '..', 'web', 'index.html'), 'utf8');
   for (const id of ['sw-update-banner', 'offline-notice', 'undo-banner', 'clear-all-data', 'export-srt-btn', 'export-vtt-btn', 'vocab-add-form']) {
@@ -4074,7 +4212,7 @@ test('v22 ve öncesinin karışık önbelleği yalnız yeni sürüm tam kurulunc
       self: { location: { origin: 'https://altsatir.vercel.app' }, addEventListener(type, fn) { listeners[type] = fn; } },
       caches: {
         async open() { return { async addAll() { if (!complete) throw new TypeError('bağlantı koptu'); } }; },
-        async keys() { return ['altsatir-shell-v9', 'altsatir-shell-v21', 'altsatir-shell-v22', 'altsatir-shell-v25', 'altsatir-shell-v26', 'other-cache']; },
+        async keys() { return ['altsatir-shell-v9', 'altsatir-shell-v21', 'altsatir-shell-v22', 'altsatir-shell-v26', 'altsatir-shell-v27', 'other-cache']; },
         async delete(key) { deleted.push(key); return true; }
       }
     }));
@@ -4111,8 +4249,8 @@ test('her sürüm yalnız kendi önbelleğinden açılır; dosyalar arka planda 
   assert.equal(await open('https://altsatir.vercel.app/?ext=import', 'navigate'), cached);
   assert.deepEqual(network, [], 'kurulu dosya ağdan yenilenirse sonraki açılışta sürümler karışır');
   assert.deepEqual(lookups, [
-    { cacheName: 'altsatir-shell-v26', ignoreSearch: false },
-    { cacheName: 'altsatir-shell-v26', ignoreSearch: true }
+    { cacheName: 'altsatir-shell-v27', ignoreSearch: false },
+    { cacheName: 'altsatir-shell-v27', ignoreSearch: true }
   ], 'eklentiden ve paylaşımdan gelen adresler de kurulu sayfayı açmalı');
 });
 
@@ -5020,13 +5158,143 @@ test('paylaş menüsünden gelen metin açılamazsa metin ve açıklaması yapı
   assert.equal(vm.runInContext('state.english.length', page), 2);
 });
 
+/** Cümlede * ile işaretlenen kelimeye dokununca kartın yazacağı açıklama: kalıp, konuşma biçimi, bağlam, sözlük sırasıyla. */
+function cardMeaning(c, marked) {
+  c.__marked = marked;
+  return vm.runInContext(`(() => {
+    const at = __marked.indexOf('*');
+    const text = __marked.replace('*', '');
+    const idiom = findIdiomMatches(text).find(m => at >= m.startOffset && at <= m.endOffset);
+    const word = [...text.matchAll(wordPattern)].find(m => m.index === at)[0];
+    return idiom?.meaning || spokenForms[normalizeWord(word)]?.meaning || StudyTools.contextMeaning(word, text, at) || StudyTools.dictionaryLookup(word)?.meaning || '';
+  })()`, c);
+}
+test('kelime kartı cümledeki anlamı gösterir: "save my son" biriktirmek, "in order to" arıza değildir', () => {
+  const c = app();
+  const cases = [
+    ['*Save my son!', /kurtar/, /birik/], ['Can you *save my marriage?', /kurtar/, /birik/], ["I'm *saving money for a car.", /birik/, /kurtar/], ['*Save me a seat.', /ayır|sakla/, /kurtar/], ['It will *save us time.', /tasarruf|kazandır/, /kurtar/],
+    ['In *order to survive, we must fight.', /için|amac/, /arıza|sipariş/], ['She got a restraining *order against him.', /karar/, /arıza|sipariş/], ['The elevator is out of *order.', /bozuk|arıza/, /sipariş/], ["That's an *order!", /emir/, /sipariş/],
+    ["I'd like to *order a pizza.", /sipariş/, /emir/], ['Thanks for the *company.', /eşlik|arkadaş/, /şirket/], ["We've got *company.", /misafir/, /şirket/], ['He started his own *company.', /şirket/, /misafir/],
+    ["Don't *bother me now.", /rahatsız/, /zahmet/], ["Don't *bother calling.", /zahmet/, /rahatsız/], ["We can't *afford a new car.", /para|güc/, /göze/], ["We can't *afford to make mistakes.", /göze/, /para/],
+    ["He's *running for mayor.", /aday/, /koş/], ['She *runs a restaurant in town.', /yönet|işlet/, /koş/], ['My nose is *running.', /ak/, /koş/], ['He *ran five miles.', /koş/, /yönet/],
+    ["You'll *catch a cold.", /hasta|kap/, /yakala/], ["What's the *catch?", /bit yeniği/, /yakala/], ['I have a plane to *catch.', /yetiş|bin/, /yakala/], ["I didn't *catch your name.", /duy|anla/, /yakala/], ['The police *caught him last night.', /yakala/, /bit yeniği/],
+    ['I just *turned thirty.', /yaş/, /çevir/], ['Whose *turn is it?', /sıra/, /dön/], ['The leaves *turned red.', /dönüş|olmak/, /sıra/], ['My heart is *beating so fast.', /at/, /yen|döv/], ['They *beat him with a bat.', /döv/, /yen/],
+    ["What's the *point?", /amaç|anlam/, /puan/], ['He *pointed the gun at me.', /doğrult|göster/, /puan/], ['We lost by two *points.', /puan/, /doğrult/], ["That's a good *point.", /doğru|yerinde|haklı/, /puan/],
+    ["You're all *set.", /hazır/, /kur/], ['The sun is *setting.', /bat/, /kur/], ['*Cover me!', /koru/, /kapak/], ['Her face is on the *cover of every magazine.', /kapak/, /koru/], ['You *blew your chance.', /berbat|kaçır|mahvet/, /üfle/],
+    ["It's gonna *blow!", /patla/, /üfle/], ['He died from a *blow to the head.', /darbe/, /üfle/], ['Are you *hitting on me?', /asıl|kur yap/, /vur/], ['The song was a big *hit.', /başarı|tutan/, /vur/], ['They announced budget *cuts.', /kesinti/, /yara/],
+    ['I want to *clear my name.', /akla|temiz/, /net/], ['The coast is *clear.', /temiz|güven/, /net/], ['Is that *clear?', /açık|net/, /temiz/], ['The phone went *dead.', /çalış|bit/, /ölü/], ["I'm *dead serious.", /tam|son derece/, /ölü/],
+    ["We've got a *flat tire.", /patlak|inik/, /daire/], ['She rents a *flat in London.', /daire/, /patlak/], ["I think we're *lost.", /kaybol|yol/, /kaybet/], ['I *lost my job.', /kaybet/, /kaybol/], ["We're *throwing a party.", /ver|düzenle/, /fırlat/],
+    ['*Count Dracula lives there.', /kont/i, /say/], ["That doesn't *count.", /geçerli|önem/, /kont/], ["I *figured you'd be here.", /düşün|tahmin|san/, /vücut/], ['She has a great *figure.', /vücut|endam/, /rakam/],
+    ['I heard a *shot.', /atış|silah/, /iğne/], ['The doctor gave me a *shot.', /iğne|aşı/, /ateş/], ['Two *shots of tequila, please.', /kadeh|içki/, /ateş/], ["This is my only *shot.", /şans|deneme/, /ateş/], ['She filed a *suit against the hospital.', /dava/, /elbise/],
+    ['He gave me a *ring.', /yüzük/, /şebeke/], ['The phone is *ringing.', /çal/, /yüzük/], ['School starts in the *fall.', /sonbahar/, /düş/], ['I *fell off the roof.', /düş/, /sonbahar/], ['The boy fell down a *well.', /kuyu/, /iyi/], ["*Well, I don't know.", /şey|eh/, /kuyu/],
+    ["Did you sleep *well?", /iyi/, /kuyu/], ['Can we get the *check, please?', /hesap/, /kontrol/], ['He wrote me a *check.', /çek/, /kontrol/], ['My father *passed last year.', /vefat|öl/, /uzat/], ['*Pass the salt, please.', /uzat|ver/, /vefat/],
+    ['Somebody *planted that gun.', /yerleştir|koy/, /bitki/], ['He works at the power *plant.', /santral|fabrika/, /bitki/], ['Have you seen the latest *issue of Vogue?', /sayı/, /sorun/], ['The police *issued a statement.', /çıkar|yayım|ver/, /sayı/],
+    ["He's in a *state of shock.", /hâl|durum/, /eyalet/], ['He fled the *state.', /eyalet/, /durum/], ['A *party of four, please.', /grup|kişi/, /siyasi/], ["You're on the right *track.", /yol/, /parça/], ['Stay off the *tracks!', /ray/, /parça/],
+    ["You're *grounded!", /ceza/, /toprak/], ['On what *grounds?', /gerekçe/, /toprak/], ['The judge gave him a light *sentence.', /ceza|hüküm/, /cümle/], ["You didn't let me finish my *sentence.", /cümle/, /ceza/], ["We're not on speaking *terms.", /ara|ilişki/, /dönem/],
+    ['*Copy that.', /anlaşıldı/, /kopya/], ['*Freeze!', /kıpırda/, /don/], ['Of *course!', /elbette|tabii/, /ders/], ['What *about you?', /ya|ne dersin/, /yaklaşık/], ['*Come on, we are late!', /hadi/, /gelmek/],
+    ["I'm *running late.", /gecik|geç kal/, /koş/], ["We're *running low on gas.", /azal|tüken/, /koş/], ['My card went *missing.', /kayıp/, /özle/], ["You don't know what you're *missing.", /kaçır/, /kayıp/], ['I *meant to call you.', /iste|niyet/, /kaba/],
+    ['We *checked into the hotel.', /giriş/, /kontrol/], ['We made *up our minds.', /karar/, /barış/], ['Lock the door on your *way out.', /çıkarken/, /yolda/], ['He showed up in a chicken *suit.', /kostüm/, /takım/]
+  ];
+  const wrong = cases.map(([marked, right, other]) => [marked, cardMeaning(c, marked), right, other]).filter(([, shown, right, other]) => !right.test(shown) || other.test(shown)).map(([marked, shown]) => `${marked} → ${shown}`);
+  assert.deepEqual(wrong, []);
+});
+test('en sık geçen küçük sözcükler cümledeki işiyle açıklanır: "have to" sahip olmak, "at all" hepsi, "going to" gitmek değildir', () => {
+  const c = app();
+  const cases = [
+    ['I *have to go.', /zorunda/, /sahip/], ["We *had to run.", /zorunda/, /sahip/], ['*Have you seen my keys?', /geçmiş zaman/, /sahip/], ['They *had never met.', /geçmiş zaman/, /sahip/], ['I *have two kids.', /sahip/, /zorunda|geçmiş/], ['You *have tired eyes.', /sahip/, /geçmiş/],
+    ['We *had dinner together.', /yemek/, /sahip/], ['*Have a nice day.', /geçir/, /sahip/], ['*Have fun!', /eğlen/, /sahip/], ['What does this *have to do with me?', /ilgi/, /zorunda/], ["I've *got to run.", /zorunda/, /almak/], ["I've *got a plan.", /sahip/, /zorunda/], ['I *got a letter today.', /almak/, /zorunda/],
+    ["I'm *going to kill him.", /-ecek/, /gitmek/], ["They're *going to demolish the house.", /-ecek/, /gitmek/], ["I'm *going to Paris.", /gitmek/, /-ecek/], ["We're *going to the store.", /gitmek/, /-ecek/], ["It's not *going to work.", /-ecek/, /gitmek/], ["I'm *going to work, bye.", /gitmek/, /-ecek/],
+    ["I don't like it at *all.", /hiç/, /hepsi/], ['Look *at all that money.', /-de/, /hiç/], ["It's *up to you.", /kalmış/, /yukarı/], ['He walked right *up to me.', /yukarı/, /kalmış/], ['What are you *up to?', /işler/, /yukarı/], ["Time's *up!", /bitmiş/, /yukarı/], ['Were you *up all night?', /uyanık|ayakta/, /yukarı/],
+    ['Is it *over?', /bitmiş/, /üzerinde/], ['Come *over here.', /bu taraf/, /üzerinde/], ['He jumped *over the wall.', /üzerinde/, /bu taraf/], ['It cost *over a thousand dollars.', /fazla/, /üzerinde/], ["There's blood *all over the floor.", /her yer/, /hepsi/], ['I have Monday *off.', /izin/, /kapalı/], ["The deal's *off!", /iptal/, /uzakta/],
+    ['Is the TV *on?', /açık/, /üzerinde/], ['Drinks are *on me!', /benden/, /üzerinde/], ["There's something *on you.", /üzerinde/, /benden|açık/], ["I'm *in.", /katıl/, /içinde/], ['The trouble we are *in is bad.', /içinde/, /katıl/], ["They're *after us!", /peşinde/, /sonra/], ['Come in *after me.', /sonra/, /^peşinde/],
+    ["I'm *through with you.", /bitir/, /içinden/], ["We're *out of time.", /bitmiş/, /dışarı/], ['He fell *out of bed.', /dışarı/, /tüken/], ['I lost my job because *of you.', /yüzünden/, /-nin/], ['*Of course not.', /elbette/, /-nin/], ["I've been waiting *for hours.", /süre/, /için/], ['This is *for my son.', /için/, /süreyle/],
+    ['I live *by myself.', /tek başına/, /tarafından/], ['Finish it *by tomorrow.', /kadar/, /tarafından/], ['He was shot *by a cop.', /tarafından/, /^-e kadar/], ["It's *way too late.", /çok/, /yol/], ["There's no *way out of here.", /yol/, /epey/], ["She's *even prettier.", /daha/, /bile/], ["Now we're *even.", /ödeş/, /bile/], ["I don't *even know her.", /bile/, /daha da/],
+    ['*See you later.', /görüş/, /anla/], ['Oh, I *see.', /anla/, /görüş/], ['I want to *see you.', /görmek/, /görüşürüz/], ['Are you *seeing anyone?', /flört/, /görmek/], ['Let me *know.', /haber/, /tanımak/], ['It is, you *know, complicated.', /hani/, /tanımak/], ["I can't *help it.", /elinde/, /yardım/], ["I can't *help you.", /yardım/, /elinde/],
+    ['Is anybody *hurt?', /yara/, /incitmek/], ["I'm *tired of waiting.", /bık/, /yorgun/], ['Who the *hell is that?', /vurgu/, /cehennem/], ['Go to *hell!', /cehennem/, /vurgu/], ["I'd *like a coffee.", /iste/, /gibi/], ["I'd *love to.", /iste/, /aşk/], ['*There are two guards.', /^var/, /orada/], ['I was *there a year ago.', /orada/, /^var/],
+    ['She *no longer loves me.', /artık/, /hayır/], ['*No one saw us.', /kimse/, /hayır/], ["You're the *one who called.", /kişi/, /^bir,/], ["That's the *one rule here.", /bir/, /kişi/], ['What *time is it?', /saat/, /kez/], ['Next *time, knock.', /kez/, /saat/], ['I need more *time.', /zaman/, /^kez|^saat/], ["He's ten *times stronger.", /kat/, /zaman/],
+    ["What's *wrong with you?", /sorun|ters/, /haksız/], ["You're *wrong.", /yanlış|haksız/, /sorun/], ["There's a *chance he's lying.", /ihtimal/, /fırsat/], ['Give me a *chance to explain.', /şans/, /olasılık/], ['*So do I.', /öyle/, /bu yüzden/], ['*So do you want to come?', /bu yüzden/, /so do I/], ['I *do love you.', /gerçekten/, /etmek/], ['*Do you know him?', /yardımcı/, /etmek/], ["I'll *do it.", /yapmak/, /yardımcı/],
+    ['He *kept talking.', /devam/, /sakla/], ['*Keep the change.', /tutmak|sakla/, /devam/], ['They hate each *other.', /birbir/, /diğer/], ['The *other guy left.', /diğer/, /birbir/], ['I *mean it!', /ciddi/, /anlamına/], ["What do you *mean it's gone?", /kastet/, /ciddi/], ['*No matter what happens, run.', /hayır|hiçbir/, /önem/], ['No *matter what happens, run.', /olursa olsun/, /önem/]
+  ];
+  const wrong = cases.map(([marked, right, other]) => [marked, cardMeaning(c, marked), right, other]).filter(([, shown, right, other]) => !right.test(shown) || other.test(shown)).map(([marked, shown]) => `${marked} → ${shown}`);
+  assert.deepEqual(wrong, []);
+});
+test('kısaltılan kelime ipucunda parantez açık kalmaz', () => {
+  const c = app();
+  const hint = text => c.StudyTools.offlineSentenceGlossary(text).map(item => item.meaning).join(' | ');
+  assert.match(hint('Ring twice.'), /çalmak \(zil, telefon\)/);
+  const open = [...c.CORE_DICTIONARY.keys()].filter(word => word.length > 2).map(word => c.StudyTools.offlineSentenceGlossary(word)[0]?.meaning || '').filter(meaning => meaning.split('(').length !== meaning.split(')').length);
+  assert.deepEqual(open, []);
+});
+test('cümle yetmiyorsa sözlük satırı kelimenin filmde sık geçen bütün anlamlarını yazar', () => {
+  const c = app();
+  const senses = {
+    catch: ['yakalamak', 'yetişmek', 'duymak', 'bit yeniği'], dead: ['ölü', 'bitmiş'], hard: ['zor', 'sert', 'sıkı'], shot: ['atış', 'deneme', 'iğne', 'içki', 'çekim'], check: ['kontrol etmek', 'hesap', 'çek'], figure: ['düşünmek', 'rakam', 'vücut'],
+    pass: ['geçmek', 'uzatmak', 'giriş kartı'], cover: ['örtmek', 'kapak', 'korumak'], blow: ['üflemek', 'patlamak', 'darbe'], lost: ['kaybetti', 'kaybolmuş'], closed: ['kapalı'], missing: ['kayıp', 'özlemek'], lead: ['ipucu'], wire: ['mikrofon'], order: ['sipariş', 'emir', 'sıra']
+  };
+  const missing = Object.entries(senses).flatMap(([word, list]) => list.filter(sense => !c.StudyTools.dictionaryLookup(word).meaning.includes(sense)).map(sense => `${word}: ${sense}`));
+  assert.deepEqual(missing, []);
+});
+test('aynı kelime cümlede iki kez geçiyorsa kart dokunulan kelimeyi açıklar', () => {
+  const c = withDom(app());
+  const open = (text, offset, word) => {
+    c.__line = { text, offset, word };
+    vm.runInContext(`
+      state.rawCues = [{ start: 0, end: 3, text: __line.text }];
+      rebuildEnglishCues(false);
+      state.current = 0;
+      selectWord(0, __line.offset, __line.word, 0, false);
+    `, c);
+    return vm.runInContext('$("popover-meaning").textContent', c);
+  };
+  const shoe = 'I left my left shoe here.';
+  assert.match(open(shoe, 2, 'left'), /bırak/);
+  assert.equal(open(shoe, 10, 'left'), 'sol');
+  const good = 'Well, I am not feeling well.';
+  assert.match(open(good, 0, 'Well'), /şey|eh/);
+  assert.match(open(good, 23, 'well'), /^iyi/);
+});
+test('sık fiil kalıpları tanınır: "turn off" kapatmak, "look for" aramak, "get out" çıkmaktır', () => {
+  const c = app();
+  const cases = [
+    ['*Turn off the light.', /kapat|söndür/], ['Can you turn it *off?', /kapat|söndür/], ['*Turn on the TV.', /aç/], ['What are you *looking for?', /aramak/], ['What does he *look like?', /görün|benze/], ['*Leave me alone!', /rahat bırak/], ['*Get out of my house!', /çık|defol/],
+    ['*Get off me!', /kalk|in|çekil/], ['*Get away from her!', /uzak|kaç/], ['*Get down!', /eğil|yat|in/], ['You *made it!', /başar|yetiş/], ['I *screwed up.', /berbat|batır/], ['He *asked me out.', /çıkma teklif/], ['Did you *hit on her?', /asıl|kur yap/],
+    ['*Settle down, class.', /sakin/], ['They *called it off.', /iptal/], ["Don't *mess with me.", /bulaş|uğraş/], ["Stop *picking on him.", /sataş|uğraş/], ['*Put it down slowly.', /bırak/], ['Did you *hear from him?', /haber/], ['*Knock it off!', /kes/], ["I don't *feel like dancing.", /canı iste/]
+  ];
+  assert.deepEqual(cases.map(([marked, right]) => [marked, cardMeaning(c, marked), right]).filter(([, shown, right]) => !right.test(shown)).map(([marked, shown]) => `${marked} → ${shown}`), []);
+});
+test('düz kullanım kalıp sanılmaz: "what kind of" biraz, "get over here" atlatmak, "put it on the table" giymek değildir', () => {
+  const c = app();
+  const found = text => [...vm.runInContext(`findIdiomMatches(${JSON.stringify(text)}).map(m => m.canonical)`, c)];
+  const literal = [
+    ['What kind of man are you?', 'kind of'], ['This is the kind of thing I hate.', 'kind of'], ['What sort of music do you like?', 'sort of'], ["We're going on a trip.", 'go on'], ['Are you going on vacation?', 'go on'], ['Get over here!', 'get over'],
+    ['Put it on the table.', 'put on'], ['Put them on my desk.', 'put on'], ['Take it off the list.', 'take off'], ["I'm used to it.", 'used to'], ["It's so far away.", 'so far'], ['Look into my eyes.', 'look into'], ['He looked out the window.', 'look out'],
+    ['Look up at the sky.', 'look up'], ['I ran into the kitchen.', 'run into'], ['Check in the kitchen.', 'check in'], ['He was sitting in the dark.', 'in the dark'], ['Put your hands up in the air!', 'up in the air'], ['Would you like a piece of cake?', 'piece of cake'],
+    ['The meeting will be held on Monday.', 'hold on'], ["There's a painting hanging on the wall.", 'hang on'], ['I work on Sundays.', 'work on'], ['They broke down the door.', 'break down'], ['I have a coupon for good shoes.', 'for good'], ['We walked through the park.', 'walk through'],
+    ['Go through the door on your left.', 'go through'], ['Come over here.', 'come over'], ['See through the window.', 'see through'], ['We had better food at home.', 'had better'], ['He made a deal with the devil.', 'deal with'], ['The lights came on.', 'come on'], ['Get off at the next stop and turn off the road.', 'turn off'],
+    ["That's very kind of you.", 'kind of'], ['He climbed back up the ladder.', 'back up'], ['Can you bring me up to speed?', 'bring up'], ['We were left out of the loop.', 'leave out'],
+    ['So what do we do now?', 'so what'], ["That's not too bad.", 'too bad'], ['Wait for a minute.', 'wait for'], ['Vegetables are good for you.', 'good for you'], ['Is Friday good for you?', 'good for you'], ["I guess what he says is true.", 'guess what'], ['He wears a ring on the other hand.', 'on the other hand'],
+    ["They're all the same.", 'all the same'], ["It's been so long.", 'so long'], ['He stood up against the wall.', 'up against'], ['Do you know what this is?', 'you know what'], ['You might as well sit down.', 'as well'], ['Who knows about this?', 'who knows'], ['Now that was fun!', 'now that'], ["There's no more milk.", 'no more'],
+    ['Put your hands behind your back.', 'behind your back'], ['You sleep on your side of the bed.', 'on your side'], ['We have all the time in the world.', 'all the time'], ['He stood in the middle of the road.', 'in the middle of'], ['Is there life on earth?', 'on earth'], ['I had a car just like that one.', 'just like that'], ['Stop turning the lights on and off.', 'on and off']
+  ];
+  assert.deepEqual(literal.filter(([text, phrase]) => found(text).includes(phrase)).map(([text]) => text), []);
+  const real = [
+    ["I'm kind of tired.", 'kind of'], ['Please go on.', 'go on'], ["What's going on here?", 'go on'], ["You'll get over it.", 'get over it'], ['She never got over him.', 'get over'], ['Put it on, it suits you.', 'put on'], ['Take it off.', 'take off'], ['I used to live here.', 'used to'],
+    ['So far, so good.', 'so far'], ["We're looking into it.", 'look into'], ['Look out!', 'look out'], ['Look it up online.', 'look up'], ['I ran into an old friend.', 'run into'], ["I'll check in with you later.", 'check in'], ["Don't keep me in the dark.", 'in the dark'],
+    ['Our plans are still up in the air.', 'up in the air'], ['The test was a piece of cake.', 'piece of cake'], ['Hold on a second.', 'hold on'], ['Hang on!', 'hang on'], ["We're working on it.", 'work on'], ['My car broke down.', 'break down'], ["He's gone for good.", 'for good'],
+    ["You don't know what I'm going through.", 'go through'], ['Do you want to come over tonight?', 'come over'], ['You had better go.', 'had better'], ["I'll deal with him later.", 'deal with'], ['Come on!', 'come on'], ['Walk me through it again.', 'walk through'], ['Back up, please!', 'back up'], ["Don't leave me out.", 'leave out'],
+    ['So what?', 'so what'], ["Too bad you can't come.", 'too bad'], ['Wait for me!', 'wait for'], ['Good for you!', 'good for you'], ['Guess what!', 'guess what'], ['On the other hand, he may be right.', 'on the other hand'], ['All the same, be careful.', 'all the same'], ['So long, old friend.', 'so long'],
+    ["You don't know what you're up against.", 'up against'], ['You know what? I quit.', 'you know what'], ['I want one as well.', 'as well'], ['Who knows?', 'who knows'], ["Now that you're here, sit down.", 'now that'], ['No more lies!', 'no more'], ["He's been talking behind your back.", 'behind your back'], ["I'm on your side.", 'on your side'],
+    ['He lies all the time.', 'all the time'], ["I'm in the middle of something.", 'in the middle of'], ['What on earth are you doing?', 'on earth'], ['He left, just like that.', 'just like that'], ['We dated on and off for years.', 'on and off'], ['I know it by heart.', 'by heart'], ['At ease, men.', 'at ease'], ["He's up to something.", 'up to something'], ['She fell in love with him.', 'fall in love'], ['Suit yourself.', 'suit yourself'], ['Keeping the rest of the crew in the dark could backfire.', 'in the dark'], ['Could you walk through the onboarding screens for the demo?', 'walk through'], ['We ran out of milk.', 'run out of'], ['Time is running out.', 'run out']
+  ];
+  assert.deepEqual(real.filter(([text, phrase]) => !found(text).includes(phrase)).map(([text]) => `${text} ${found(text)}`), []);
+});
 test('çok anlamlı kelimenin anlamı yanındaki sözcüklerden seçilir, cümlenin başka yerindeki kelimeden değil', () => {
   const c = app();
   const cases = [
     ['right', 'You’re right, I left my keys at home.', 'haklı / doğru'], ['right', 'He left right after you did.', 'hemen / tam'], ['right', "Stay right there and don't turn around.", 'hemen / tam'],
     ['right', 'Turn right at the corner.', 'sağ'], ['right', "It's on your right, next to the bank.", 'sağ'], ['right', 'I broke my right arm.', 'sağ'], ['right', 'You came to the right place.', null],
     ['right', 'You have the right to remain silent.', 'hak'], ['right', 'You had no right!', 'hak'], ['rights', 'Read him his rights.', 'hak'], ['right', "It's my turn, right?", 'değil mi'], ['right', 'Is everything all right?', 'iyi / tamam'],
-    ['mean', 'Why do you have to be so mean?', 'kaba / kötü davranan'], ['mean', "What did I do? You're mean.", 'kaba / kötü davranan'], ['mean', 'What does this word mean?', 'anlamına gelmek / kastetmek'], ['mean', 'I really mean it.', 'anlamına gelmek / kastetmek'],
+    ['mean', 'Why do you have to be so mean?', 'kaba / kötü davranan'], ['mean', "What did I do? You're mean.", 'kaba / kötü davranan'], ['mean', 'What does this word mean?', 'anlamına gelmek / kastetmek'], ['mean', 'I really mean it.', 'ciddi olmak / içtenlikle söylemek'],
     ['book', 'I left my book on the table.', 'kitap'], ['book', 'I read that book in the hotel.', 'kitap'], ['books', 'Put the books in my room.', 'kitap'], ['book', 'We need to book a hotel room.', 'rezervasyon yapmak'], ['booked', 'I booked a table for two.', 'rezervasyon yapmak'],
     ['watch', 'Show me your watch.', 'kol saati'], ['watch', 'He gave me a gold watch.', 'kol saati'], ['watch', "What are you going to wear? I'll watch.", null], ['watch', 'Let her watch the movie.', 'izlemek'], ['watch', 'Watch your step.', 'dikkat etmek'], ['watch', 'Not on my watch.', 'nöbet'],
     ['break', "Don't break the coffee cup.", 'kırmak'], ['break', 'You will take a fall and break your leg.', 'kırmak'], ['break', 'I need a break from work.', 'mola'], ['break', "It's my lunch break.", 'mola'], ['broke', 'You broke the rules.', 'çiğnemek / bozmak'], ['broke', "I can't pay, I'm broke.", 'parasız'],
@@ -5092,7 +5360,7 @@ const storedNames = (tabs, idb) => ({
 
 test('tüm verileri silmek sitenin çevrimdışı kopyasına dokunmaz', async () => {
   const deleted = [];
-  const c = withDom(app({}, { caches: { async keys() { return ['altsatir-shell-v26']; }, async delete(key) { deleted.push(key); return true; } } }));
+  const c = withDom(app({}, { caches: { async keys() { return ['altsatir-shell-v27']; }, async delete(key) { deleted.push(key); return true; } } }));
   vm.runInContext(clearEverything, c);
   await settleTabs();
   assert.deepEqual(deleted, [], 'önbellek silinirse site internetsiz açılmaz');
